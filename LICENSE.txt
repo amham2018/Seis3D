@@ -1,0 +1,16 @@
+Seis3D 0.1 | Proprietary limited evaluation license
+Copyright 2026. All rights reserved by the rights holder.
+
+By using this software you accept these terms. Only a person or organization
+expressly authorized by the rights holder may install and run this release,
+solely for private internal evaluation. One backup copy is permitted.
+No permission is granted to redistribute, publish, sublicense, sell, host for
+third parties, modify or create derivative works, except with separate written
+permission or where applicable law requires otherwise. These restrictions
+apply to recipients and do not limit the rights holder's own rights.
+No rights to user data are claimed. This license does not cover third-party
+runtimes or browsers. No open-source license is granted.
+
+The software is provided as is, without warranties to the extent permitted
+by law. Independently verify results before making operational decisions.
+On termination of authorization, discontinue use and delete all copies.

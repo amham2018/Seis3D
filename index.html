@@ -1,0 +1,331 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Seis3D • Survey workstation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1017;color:#e5ecf5;font:13px system-ui;--line:#293341;--a:#52e2cc;--mut:#94a5bb;color-scheme:dark}header,footer,.row,nav,.bar{display:flex;align-items:center;gap:10px}header,footer,.bar{background:#121a25;padding:0 20px;border-bottom:1px solid var(--line)}header{height:64px}b.logo{font-size:21px;letter-spacing:-1px;margin-right:24px}em{color:var(--a);font-style:normal}button,select,input{font:inherit;background:#1b2634;border:1px solid #354355;color:inherit;padding:8px 11px;border-radius:6px;min-width:0}button,select{cursor:pointer}button:hover,select:hover{border-color:var(--a)}button:disabled{opacity:.35;cursor:default}.primary{background:var(--a);color:#072824;font-weight:700}nav button{border:0;background:none;color:var(--mut);height:63px;border-radius:0}nav .on{color:var(--a);box-shadow:inset 0 -2px var(--a)}.push{margin-left:auto}main{display:grid;grid-template-columns:268px 1fr;height:calc(100dvh - 95px)}aside{overflow:auto;background:#131c27;border-right:1px solid var(--line)}section{padding:18px;border-bottom:1px solid var(--line)}h3{font:600 10px system-ui;letter-spacing:1.7px;color:var(--mut);text-transform:uppercase;margin:0 0 14px}small,footer,.muted{color:var(--mut);font-size:12px}footer{height:31px;border-top:1px solid var(--line);font:11px monospace}article{min-width:0;display:flex;flex-direction:column}.bar{min-height:53px;flex-wrap:wrap;padding:8px 16px}#stage{position:relative;flex:1;min-height:0;background:radial-gradient(ellipse at center,#1a2736,#0a1019 85%)}canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:crosshair}#panel{position:absolute;inset:0;overflow:auto;padding:20px;background:#0e1621}table{border-collapse:collapse;width:100%;font:12px monospace;white-space:nowrap}td,th{padding:10px 14px;border-bottom:1px solid var(--line);text-align:right}th{position:sticky;top:0;background:#213043;color:var(--a)}tr:hover{background:#1c2a38}pre{font:14px/1.7 monospace}input[type=range]{width:100%;padding:0;height:4px;margin:15px 0 20px;accent-color:var(--a)}input[type=number]{width:76px;padding:4px;text-align:right;font:12px monospace}aside select,aside button{width:100%}#name{font-weight:600;overflow-wrap:anywhere;margin-bottom:7px}#info{line-height:1.8}#legend{height:9px;border-radius:4px;margin:13px 0 5px}.tag{color:var(--a);font:11px monospace}#note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}dialog{background:#141e2b;border:1px solid #394654;border-radius:12px;max-width:90vw;width:460px}dialog::backdrop{background:#020710bb}dialog .row{margin:12px 0;overflow-wrap:anywhere}#tools{flex-wrap:wrap}label{cursor:pointer}input{accent-color:var(--a)}[hidden]{display:none!important}@media(max-width:950px){header{height:auto;flex-wrap:wrap;padding:6px}nav{order:5;width:100%;overflow:auto}nav button{height:36px;white-space:nowrap}main{height:calc(100dvh - 130px);grid-template-columns:210px minmax(380px,1fr)}section{padding:12px}body{min-width:600px}}
+</style>
+<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden type=file accept=".sgy,.segy,.npy"></header>
+<main><aside>
+<section><h3 class=row>Survey <span class="tag push" id=kind></span></h3><div id=name></div><small id=info></small><div style="margin-top:12px"><button id=save onclick="saveCache()">Cache locally</button></div></section>
+<section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode><option>Intersecting slices</option><option>Solid block</option></select></div></section>
+<section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><div id=legend></div><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
+<section><h3>Import mode</h3><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option></select><p><small>Applies to the next SEG-Y file.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.1<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
+<footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
+<script id=worker type=text/plain>
+onmessage=async({data:f})=>{
+try{
+const check=(ok,msg)=>{if(!ok)throw Error(msg)},first=new DataView(await f.slice(0,65536).arrayBuffer()),str=(p,n)=>new TextDecoder().decode(new Uint8Array(first.buffer,p,n))
+let np=f.name.toLowerCase().endsWith('.npy'),little=false,start,n,dt=0,count,fmt,bytes,shape,text='',bin=null,rev=0
+if(np){
+check(first.getUint8(0)==147&&str(1,5)=='NUMPY','Invalid NPY')
+let v=first.getUint8(6),p=v==1?10:12,h=str(p,v==1?first.getUint16(8,true):first.getUint32(8,true))
+check(/fortran_order['"]\s*:\s*False/.test(h),'Save as C-contiguous NPY')
+shape=h.match(/shape['"]\s*:\s*\(([^)]+)/)[1].split(',').filter(s=>s.trim()).map(Number)
+check([2,3].includes(shape.length)&&shape.every(x=>Number.isSafeInteger(x)&&x>0),'Expected [trace,sample] or [inline,crossline,sample]')
+let m=h.match(/descr['"]\s*:\s*['"]([<>|=])(f4|f8|i2|i4|u1|i1|u2|u4)['"]/)
+check(m,'Unsupported NPY dtype')
+little=m[1]!='>';fmt=m[2];bytes=+fmt[1];start=p+h.length;n=shape.at(-1);count=shape.slice(0,-1).reduce((a,b)=>a*b);text=h
+}else{
+check(f.size>=3840,'File too short for SEG-Y')
+const u=p=>first.getUint16(p,little),sizes={1:4,2:4,3:2,5:4,6:8,8:1}
+little=!sizes[u(3224)];fmt=u(3224);bytes=sizes[fmt];check(bytes,'Unsupported SEG-Y sample format')
+n=u(3220);dt=u(3216)/1000;rev=u(3500)/256
+let ext=rev?first.getInt16(3504,little):0
+check(ext>=0&&rev<2,'Requires SEG-Y rev 0/1 with known extended header count')
+start=3600+3200*ext;count=(f.size-start)/(240+n*bytes);bin=first.buffer.slice(3200,3600)
+check(start<=16777216,'Extended text too large')
+let raw=new Uint8Array(await f.slice(0,start).arrayBuffer()),eb=raw.slice(0,3200).filter(x=>x==64).length>raw.slice(0,3200).filter(x=>x==32).length
+for(let i=0;i<start;i+=80)if(i<3200||i>=3600)text+=Array.from(raw.slice(i,i+80),x=>eb?E[x]:String.fromCharCode(x)).join('')+'\n'
+}
+let stride=n*bytes+(np?0:240)
+check(n&&count>0&&Number.isInteger(count)&&start+stride*count==f.size,'Check shape or fixed trace length. Variable-length traces unsupported.')
+check(count<=1000000&&count*(4*n+260)<=600000000,'Decoded survey exceeds preview edition memory limit')
+const values=new Float32Array(count*n),headers=new Uint8Array(np?0:count*240),step=Math.max(1,Math.floor(8388608/stride))
+let meta={name:f.name,n,dt,count,fmt,shape,little,text,bin,rev}
+for(let base=0;base<count;){
+let end=Math.min(count,base+(base?step:Math.min(step,256))),d=new DataView(await f.slice(start+stride*base,start+stride*end).arrayBuffer())
+for(let j=base;j<end;j++){
+let p=(j-base)*stride
+if(!np){
+headers.set(new Uint8Array(d.buffer,p,240),j*240)
+let len=d.getUint16(p+114,little);check(!len||len==n,'Variable trace length at trace '+(j+1));p+=240
+}
+for(let k=0;k<n;k++,p+=bytes){
+let x
+switch(fmt){
+case 1:let a=d.getUint32(p,little);x=(a>>>31?-1:1)*(a&16777215)*16**(((a>>>24)&127)-70);break
+case 5:case 'f4':x=d.getFloat32(p,little);break
+case 6:case 'f8':x=d.getFloat64(p,little);break
+case 2:case 'i4':x=d.getInt32(p,little);break
+case 3:case 'i2':x=d.getInt16(p,little);break
+case 'u1':x=d.getUint8(p);break
+case 'u2':x=d.getUint16(p,little);break
+case 'u4':x=d.getUint32(p,little);break
+default:x=d.getInt8(p)
+}
+values[j*n+k]=Math.abs(x)<=3.40282346e38?x:NaN
+}}
+if(!base&&end<count&&end*n<5000000)postMessage({...meta,count:end,values:values.slice(0,end*n),headers:headers.slice(0,end*240),preview:true})
+base=end;postMessage({progress:Math.round(base/count*100)})
+}
+postMessage({...meta,values,headers},[values.buffer,headers.buffer])
+}catch(e){postMessage({error:e.message})}}
+const E="\u0000\u0001\u0002\u0003\u009c\t\u0086\u007f\u0097\u008d\u008e\u000b\f\r\u000e\u000f\u0010\u0011\u0012\u0013\u009d\u0085\b\u0087\u0018\u0019\u0092\u008f\u001c\u001d\u001e\u001f\u0080\u0081\u0082\u0083\u0084\n\u0017\u001b\u0088\u0089\u008a\u008b\u008c\u0005\u0006\u0007\u0090\u0091\u0016\u0093\u0094\u0095\u0096\u0004\u0098\u0099\u009a\u009b\u0014\u0015\u009e\u001a \u00a0\u00e2\u00e4\u00e0\u00e1\u00e3\u00e5\u00e7\u00f1\u00a2.<(+|&\u00e9\u00ea\u00eb\u00e8\u00ed\u00ee\u00ef\u00ec\u00df!$*);\u00ac-/\u00c2\u00c4\u00c0\u00c1\u00c3\u00c5\u00c7\u00d1\u00a6,%_>?\u00f8\u00c9\u00ca\u00cb\u00c8\u00cd\u00ce\u00cf\u00cc`:#@'=\"\u00d8abcdefghi\u00ab\u00bb\u00f0\u00fd\u00fe\u00b1\u00b0jklmnopqr\u00aa\u00ba\u00e6\u00b8\u00c6\u00a4\u00b5~stuvwxyz\u00a1\u00bf\u00d0\u00dd\u00de\u00ae^\u00a3\u00a5\u00b7\u00a9\u00a7\u00b6\u00bc\u00bd\u00be[]\u00af\u00a8\u00b4\u00d7{ABCDEFGHI\u00ad\u00f4\u00f6\u00f2\u00f3\u00f5}JKLMNOPQR\u00b9\u00fb\u00fc\u00f9\u00fa\u00ff\\\u00f7STUVWXYZ\u00b2\u00d4\u00d6\u00d2\u00d3\u00d50123456789\u00b3\u00db\u00dc\u00d9\u00da\u009f"
+</script><script>
+'use strict'
+const $=s=>document.getElementById(s),cv=$('view'),c=cv.getContext('2d'),say=s=>$('note').textContent=s
+let D,H,X,Y,G,shots,groups,volume,tab,A,B,Z,S,clip,worker,zoom,yaw,pitch,dx,dy,drag,probe,page,field=4,custom=61,width=4,sectionType=0,trace=0,style=0,coords=0
+const fields=[['Sequence',1],['Shot',9],['Channel',13],['CDP',21],['Fold',33,2],['Offset',37],['Receiver elev.',41],['Source elev.',45],['Source depth',49],['Water depth · source',61],['Water depth · receiver',65],['Source X',73],['Source Y',77],['Group X',81],['Group Y',85],['Delay',109,2],['Samples',115,2],['Interval',117,2],['CDP X',181],['CDP Y',185],['Inline',189],['Crossline',193],['Custom / seabed',61]]
+function raw(j,p,w=4){return H['getInt'+w*8](j*240+p-1,D.little)}
+function val(j,i){
+if(D.shape)return i==20?Math.floor(j/D.shape.at(-2)):i==21?j%D.shape.at(-2):i==16?D.n:j+1
+let [,p,w]=fields[i],v=raw(j,p,w)
+if(i==16||i==17)return v&65535
+if(i>=6&&i<=14||i==18||i==19){let s=raw(j,i<=10?69:71,2);return s<0?v/-s:v*(s||1)}
+return v}
+function demo(){
+worker?.terminate();worker=null
+let n=320,count=132*168,values=new Float32Array(n*count),headers=new Uint8Array(count*240),h=new DataView(headers.buffer)
+for(let j=0;j<count;j++){
+let x=j%168,y=Math.floor(j/168),r=Math.sin(x*.047+y*.021),t=Math.cos(y*.06-x*.015)
+for(let [p,v] of [[1,j+1],[9,100+y],[13,x+1],[21,j+500],[61,Math.round(180+30*r+15*t)],[65,Math.round(185+30*r+15*t)],[181,455000+x*25],[185,6210000+y*25],[189,1000+y],[193,2000+x]])h.setInt32(j*240+p-1,v)
+h.setInt16(j*240+32,Math.round(44+12*t+4*r));h.setUint16(j*240+114,n);h.setUint16(j*240+116,4000)
+for(let z=0;z<n;z++){
+let u=z+(.3+z/240)*(11*r+6*t+4*Math.sin(x*.074+y*.043+z*.012))+ (x>78+y*.21-z*.064?Math.max(0,z-40)*.078:0),a=u*.47
+values[j*n+z]=(.56*Math.sin(a)+.37*Math.sin(a*1.52)+.28*Math.sin(a*1.97)+.22*Math.cos(a*.43))*(.58+.32*Math.cos(u*.086)+.22*Math.sin(x*.07+y*.04))+.06*Math.sin(843*j+z*231)+1.45*Math.exp(-((u-122)**2)/12)-1.1*Math.exp(-((u-127)**2)/14)
+}}
+loadData({name:'Nordbank · Synthetic',demo:true,n,count,headers,values,dt:4,fmt:5,text:'C01  NORDBANK    SYNTHETIC DEMONSTRATION SURVEY\nC02  132 INLINES    168 CROSSLINES    25 M GRID\nC03  320 SAMPLES    4 MS    SIMULATED FAULT AND FOLDS\nC04  WATER DEPTH AT BYTE 61    FOLD AT BYTE 33'})}
+function openFile(f){
+if(!f)return
+worker?.terminate();say('Reading '+f.name)
+let gatherOnly=$('importMode').selectedIndex==1;let url=URL.createObjectURL(new Blob([$('worker').textContent],{type:'text/javascript'}))
+worker=new Worker(url);URL.revokeObjectURL(url)
+worker.onerror=e=>say('Reader failed • '+e.message)
+worker.onmessage=({data:d})=>{
+if(d.error){say(d.error);return}
+if(d.progress){say('Decoding • '+d.progress+'%');return}
+d.gatherOnly=gatherOnly&&!d.shape;loadData(d)}
+worker.postMessage(f)}
+$('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
+document.ondragover=e=>e.preventDefault()
+document.ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])}
+const unique=a=>[...new Set(a)].sort((a,b)=>a-b)
+function loadData(d){
+D=d;H=new DataView(d.headers.buffer);let ids=Array.from({length:d.count},(_,j)=>j)
+X=unique(ids.map(j=>val(j,21)));Y=unique(ids.map(j=>val(j,20)))
+volume=!d.gatherOnly&&!(d.bin&&new DataView(d.bin).getInt16(28,d.little)==5)&&!d.preview&&X.length>1&&Y.length>1&&X.length*Y.length<=d.count*4&&X.length*Y.length>=d.count
+if(volume){
+G=new Int32Array(X.length*Y.length).fill(-1)
+let ix=new Map(X.map((v,i)=>[v,i])),iy=new Map(Y.map((v,i)=>[v,i]))
+for(let j of ids){let k=iy.get(val(j,20))*X.length+ix.get(val(j,21));if(G[k]!=-1){volume=false;break}G[k]=j}}
+groups=new Map()
+if(!d.shape&&!d.preview)for(let j of ids){let k=val(j,1);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(j)}
+shots=[...groups.keys()];S=0;A=Math.floor(Y.length*.48);B=Math.floor(X.length*.54);Z=Math.floor(d.n*.52);page=trace=0
+sectionType=volume?0:(!d.preview&&shots.length&&(d.gatherOnly||shots.length<d.count)?2:3)
+let sample=[]
+for(let i=0;i<d.values.length;i+=Math.max(1,Math.floor(d.values.length/80000)))if(Number.isFinite(d.values[i]))sample.push(Math.abs(d.values[i]))
+sample.sort((a,b)=>a-b);clip=sample[Math.floor(sample.length*.99)]||sample.at(-1)||1
+$('name').textContent=d.name;$('kind').textContent=d.preview?'PREVIEW':d.demo?'DEMO':d.shape?'NPY':'SEG-Y'
+$('info').innerHTML=(volume?Y.length+' × '+X.length+' bins · ':'')+d.count.toLocaleString()+' traces<br>'+d.n+' samples · '+(d.dt?d.dt+' ms':'sample index')+' · '+(d.shape?d.fmt:({1:'IBM32',2:'Int32',3:'Int16',5:'IEEE32',6:'IEEE64',8:'Int8'})[d.fmt])
+$('save').disabled=!!(d.preview||d.demo)
+coords=volume?0:d.shape?4:1;field=d.shape?0:4
+$('tabs').innerHTML=['3D volume','Section','Headers','Trace table','Map','Trace plot'].map((s,i)=>'<button onclick="switchTab('+i+')" '+(!i&&!volume?'disabled title="Requires unique inline and crossline bins"':'')+'>'+s+'</button>').join('')
+switchTab(volume?0:1);say(d.preview?'Reading traces…':volume?'3D grid • Drag to orbit · Shift-drag to pan · Scroll to zoom':'2D traces • No unique 3D grid detected')}
+function select(a,i,fn){return '<select onchange="'+fn+'">'+a.map((t,k)=>'<option value="'+k+'" '+(i==k?'selected':'')+'>'+t+'</option>').join('')+'</select>'}
+function axis(label,key,i,len,arr,step=1){
+let value=k=>arr?arr[k]:+(k*step).toFixed(6)
+return '<div class=row>'+label+'<input aria-label="'+label+'" class=push id="n'+key+'" type=number step="any" value="'+value(i)+'" onchange="moveAxis(\''+key+'\',+this.value,true)"></div><input aria-label="'+label+' slider" id="r'+key+'" type=range min=0 max="'+(len-1)+'" value="'+i+'" oninput="moveAxis(\''+key+'\',+this.value)">'}
+function moveAxis(key,v,typed=false){
+let arr={A:Y,B:X,S:shots}[key],step=key=='Z'?D.dt||1:1
+if(typed)v=arr?arr.reduce((b,x,i)=>Math.abs(x-v)<Math.abs(arr[b]-v)?i:b,0):Math.round(v/step)
+let r=$('r'+key);r.value=v;v=+r.value;$('n'+key).value=arr?arr[v]:+(v*step).toFixed(6)
+if(key=='A')A=v;if(key=='B')B=v;if(key=='Z')Z=v;if(key=='S')S=v
+paint()}
+const zlabel=()=>D.dt?'Time (ms)':'Sample'
+function switchTab(i){
+if(!volume&&!i)return
+tab=i;[...$('tabs').children].forEach((el,k)=>el.classList.toggle('on',k==i))
+$('panel').hidden=![2,3].includes(i);$('camera').hidden=[2,3].includes(i);$('modeRow').hidden=i!=0
+let axes='',tools=''
+if(!i&&!$('mode').selectedIndex||i==1&&sectionType==0)axes+=axis('Inline','A',A,Y.length,Y)
+if(!i&&!$('mode').selectedIndex||i==1&&sectionType==1)axes+=axis('Crossline','B',B,X.length,X)
+if(!i&&!$('mode').selectedIndex||i==1&&sectionType==4)axes+=axis(zlabel(),'Z',Z,D.n,null,D.dt||1)
+if(i==1&&sectionType==2)axes+=axis('Shot ID','S',S,shots.length,shots)
+$('position').parentElement.hidden=!axes&&i!=0;$('axes').innerHTML=axes
+if(!i)tools='<em>◈</em> Orthographic <small> / </small> <small>Inline × Crossline × '+zlabel()+'</small>'
+if(i==1)tools='<select onchange="sectionType=+this.value;switchTab(1)">'+['Inline','Crossline','Shot gather','All traces','Time / sample slice'].map((s,k)=>([0,1,4].includes(k)&&!volume||k==2&&!shots.length)?'':'<option value="'+k+'" '+(sectionType==k?'selected':'')+'>'+s+'</option>').join('')+'</select>'+select(['Density','Wiggle','Overlay'],style,'style=+this.value;paint()')
+if(i==2)tools=select(['Text header','Binary header','Trace bytes'],0,'headers(+this.value)')+traceInput()
+if(i==3)tools='<button onclick="page=Math.max(0,page-1);table()">‹</button><span id=pages></span><button onclick="page=Math.min(Math.floor((D.count-1)/100),page+1);table()">›</button><button onclick="csv()">CSV</button>'
+if((i==4||i==3)&&!D.shape)tools+=' Byte <input type=number min=1 max=240 value="'+custom+'" onchange="custom=Math.max(1,Math.min(241-width,Math.round(+this.value)));this.value=custom;refresh()"> '+select(['Int8','Int16','Int32'],Math.log2(width),'width=2**this.value;custom=Math.min(custom,241-width);switchTab(tab)')
+if(i==4)tools+=select(fields.map(a=>a[0]),field,'field=+this.value;paint()')+select(['Inline grid','Source XY','Receiver XY','CDP XY','Trace index'],coords,'coords=+this.value;paint()')
+if(i==5)tools='<button onclick="trace=Math.max(0,trace-1);switchTab(5)">‹</button>'+traceInput()+'<button onclick="trace=Math.min(D.count-1,trace+1);switchTab(5)">›</button>'
+$('tools').innerHTML=tools;reset();refresh()}
+function refresh(){fields.at(-1)[1]=custom;fields.at(-1)[2]=width;if(tab==2)headers(0);else if(tab==3)table();else paint()}
+function traceInput(){return 'Trace <input type=number min=1 max="'+D.count+'" value="'+(trace+1)+'" onchange="trace=Math.max(0,Math.min(D.count-1,Math.round(+this.value)-1));this.value=trace+1;tab==2?headers(+$('+"'tools'"+').firstChild.value):paint()">'}
+function headers(i){
+let p=$('panel');p.innerHTML='<pre></pre>'
+if(!i){p.firstChild.textContent=D.text;return}
+let b=i==1?D.bin:D.headers.slice(trace*240,trace*240+240).buffer
+if(!b?.byteLength){p.textContent='No SEG-Y header in this dataset';return}
+let h=new DataView(b),s=(D.little?'Little':'Big')+' endian    '+(i==1?'Revision '+D.rev+'   Format '+D.fmt+'   Samples '+D.n+'   Interval '+D.dt+' ms':fields.map(([name,k],a)=>name+' ['+k+']  '+val(trace,a)).join('\n'))+'\n\nByte     Hex    UInt16    Int16      Int32     Float32\n'
+for(let k=0;k<b.byteLength;k+=2)s+=[k+(i==1?3201:1),h.getUint16(k).toString(16).padStart(4,'0'),h.getUint16(k,D.little),h.getInt16(k,D.little),...(k+4<=b.byteLength?[h.getInt32(k,D.little),h.getFloat32(k,D.little).toPrecision(5)]:[])].map((x,l)=>String(x).padStart([4,8,10,9,11,14][l])).join('')+'\n'
+p.firstChild.textContent=s}
+function cols(){return D.shape?[20,21,16]:fields.map((_,i)=>i)}
+function row(j){return j<0?['Trace',...cols().map(i=>fields[i][0])]:[j+1,...cols().map(i=>val(j,i))]}
+function table(){
+$('pages').textContent=(page+1)+' / '+Math.ceil(D.count/100)
+let s='<table><thead><tr><th>'+row(-1).join('</th><th>')+'</th></tr></thead>'
+for(let j=page*100;j<Math.min(D.count,page*100+100);j++)s+='<tr style="cursor:pointer" onclick="trace='+j+';switchTab(5)"><td>'+row(j).join('</td><td>')+'</td></tr>'
+$('panel').innerHTML=s+'</table>';$('panel').scrollTop=0}
+function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function csv(){let chunks=[],s='';for(let j=-1;j<D.count;j++){s+=row(j).join(',')+'\n';if(j%5000==0){chunks.push(s);s=''}}download(new Blob([...chunks,s]),'headers.csv')}
+function snapshot(){cv.toBlob(b=>download(b,'Seis3D.png'))}
+const ramps=[['#092875','#276cbb','#b1d5ef','#f9f7ef','#f3b09a','#d23e34','#740e26'],['#10151d','#fafafa'],['#21205c','#286295','#18b9ac','#f6df73','#ff744d'],['#10102a','#702467','#dd5147','#ffbd67','#fffcdd']]
+let lut,W,L,limit,V,rate
+function ramp(colors){
+return Array.from({length:1024},(_,i)=>{
+let k=i/1023*(colors.length-1),a=Math.min(colors.length-2,Math.floor(k))
+return [1,3,5].map(p=>{let x=j=>parseInt(colors[j].slice(p,p+2),16);return Math.round(x(a)+(x(a+1)-x(a))*(k-a))})})}
+function raster(w,h,get){
+let el=document.createElement('canvas'),m=el.getContext('2d'),u=el.width=Math.min(w,2200),v=el.height=Math.min(h,1800),im=m.createImageData(u,v)
+for(let y=0,p=0;y<v;y++)for(let x=0;x<u;x++,p+=4){
+let a=get(Math.floor(x*w/u),Math.floor(y*h/v))
+if(!Number.isFinite(a))continue
+let rgb=lut[Math.max(0,Math.min(1023,Math.round(511.5+a*rate)))]
+im.data[p]=rgb[0];im.data[p+1]=rgb[1];im.data[p+2]=rgb[2];im.data[p+3]=255}
+m.putImageData(im,0,0);return el}
+const at=(x,y)=>G[y*X.length+x],amp=(j,z)=>j<0?NaN:D.values[j*D.n+z]
+function label(s,x,y,color='#a8bdd3',align='left'){c.fillStyle=color;c.textAlign=align;c.font='12px monospace';c.fillText(s,x,y)}
+function line(a,b,color='#53677f'){c.strokeStyle=color;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke()}
+function reset(){yaw=.64;pitch=.43;zoom=1;dx=dy=0;paint()}
+function scale(f){zoom=Math.max(.3,Math.min(20,zoom*f));paint()}
+function paint(){
+if(!D||[2,3].includes(tab))return
+probe=null;$('read').textContent=''
+W=cv.clientWidth;L=cv.clientHeight;if(!W||!L)return
+let d=Math.min(devicePixelRatio,2);cv.width=W*d;cv.height=L*d;c.scale(d,d)
+let colors=ramps[$('palette').selectedIndex].slice()
+limit=clip*100/+$('gain').value;V=$('vert').value/100
+if($('flip').checked)colors.reverse()
+lut=ramp(colors);rate=511.5/limit
+$('legend').style.background='linear-gradient(90deg,'+colors.join()+')'
+$('lo').textContent=(-limit).toPrecision(3);$('hi').textContent=limit.toPrecision(3)
+$('gval').textContent=(clip/limit).toFixed(2)+'×';$('vval').textContent=V.toFixed(2)+'×'
+c.fillStyle='#0d1520';c.fillRect(0,0,W,L)
+if(tab==0)scene();if(tab==1)section();if(tab==4)mapView();if(tab==5)plot()}
+function scene(){
+let w=X.length,h=Y.length,n=D.n,sa=Math.sin(yaw),ca=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch),size=Math.min(W*.56,L*.68)*zoom,depth=.83,height=.77*V
+function P(x,y,z){x-=.5;y=(y-.5)*depth;z=(z-.5)*height;return [W/2+dx+size*(x*ca-y*sa),L/2+dy+size*((x*sa+y*ca)*sp+z*cp)]}
+for(let i=-10;i<=20;i++){
+line(P(i/10,-1,1),P(i/10,2,1),'#1c2a39');line(P(-1,i/10,1),P(2,i/10,1),'#1c2a39')}
+for(let x of [0,1])for(let y of [0,1]){
+line(P(x,y,0),P(x,y,1));line(P(0,x,y),P(1,x,y));line(P(x,0,y),P(x,1,y))}
+let solid=$('mode').selectedIndex,near=[sa>0?1:0,ca>0?1:0,0],f=solid?near:[(B+.5)/w,(A+.5)/h,(Z+.5)/n],parts=[]
+let textures=[raster(h,n,(y,z)=>amp(at(solid?near[0]*(w-1):B,y),z)),raster(w,n,(x,z)=>amp(at(x,solid?near[1]*(h-1):A),z)),raster(w,h,(x,y)=>amp(at(x,y),solid?0:Z))]
+for(let axis=0;axis<3;axis++){
+let [u,v]=[0,1,2].filter(i=>i!=axis),im=textures[axis]
+function point(a,b){let p=f.slice();p[u]=a;p[v]=b;return P(...p)}
+let o=point(0,0),r=point(1,0),s=point(0,1)
+for(let a of [0,1])for(let b of [0,1]){
+if(solid&&(a||b))continue
+let x=solid?0:a?f[u]:0,y=solid?0:b?f[v]:0,m=solid?1:a?1-x:f[u],l=solid?1:b?1-y:f[v]
+parts.push({order:(a==near[u])+(b==near[v]),draw(){
+c.save();c.transform(r[0]-o[0],r[1]-o[1],s[0]-o[0],s[1]-o[1],...o)
+c.drawImage(im,x*im.width,y*im.height,m*im.width,l*im.height,x,y,m,l);c.restore()
+let q=[point(x,y),point(x+m,y),point(x+m,y+l),point(x,y+l)]
+q.forEach((p,i)=>line(p,q[(i+1)%4],'#b5fff3aa'))}})}}
+parts.sort((a,b)=>a.order-b.order).forEach(t=>t.draw())
+let [x,y]=near,left=[0,1].flatMap(x=>[0,1].map(y=>[x,y])).sort((a,b)=>P(...a,0)[0]-P(...b,0)[0])[0]
+for(let i=0;i<=4;i++){let p=P(...left,i/4);label(+(i*(n-1)*(D.dt||1)/4).toFixed(2),p[0]-11,p[1]+4,'#a7bcd2','right')}
+for(let k of [.15,.85]){
+let p=P(k,y,1),q=P(x,k,1)
+label('XL '+X[Math.round(k*(w-1))],p[0],p[1]+20,'#a7bcd2','center')
+label('IL '+Y[Math.round(k*(h-1))],q[0],q[1]+20,'#a7bcd2','center')}
+if(!solid)label('IL '+Y[A]+'   XL '+X[B]+'   '+ +(Z*(D.dt||1)).toFixed(4)+(D.dt?' ms':' samples'),20,30,'#52e2cc')
+label('Drag to orbit   /   Shift + drag to pan   /   Wheel to zoom',W/2,L-20,'#8498af','center')}
+function frame(w,h,xname,yname){
+let a=W/2+dx-w/2+15,b=L/2+dy-h/2
+c.strokeStyle='#45566a';c.strokeRect(a,b,w,h)
+for(let k=0;k<=5;k++){let t=k/5;label(xname(t),a+w*t,b-11,'#b2c6de','center');label(yname(t),a-9,b+t*h+4,'#b2c6de','right')}
+return [a,b]}
+function section(){
+let k=sectionType,flat=k==4,ids=k==2?groups.get(shots[S]):null,m=k==0||flat?X.length:k==1?Y.length:ids?ids.length:D.count,n=flat?Y.length:D.n
+let id=(x,z)=>flat?at(x,z):k==0?at(x,A):k==1?at(B,x):ids?ids[x]:x
+let get=(x,z)=>amp(id(x,z),flat?Z:z)
+let w=(W-144)*zoom,h=(L-135)*zoom*V
+let [a,b]=frame(w,h,t=>{let i=Math.round(t*(m-1));return k==0||flat?X[i]:k==1?Y[i]:ids?val(ids[i],2):i+1},t=>flat?Y[Math.round(t*(n-1))]:+(Math.round(t*(n-1))*(D.dt||1)).toFixed(4))
+if(style!=1||flat)c.drawImage(raster(m,n,get),a,b,w,h)
+if(style&&!flat){
+c.save();c.beginPath();c.rect(a,b,w,h);c.clip();c.strokeStyle=style==1?'#c6ebe5':'#172332'
+let step=Math.max(1,Math.ceil(m*10/w))
+for(let x=0;x<m;x+=step){
+let center=a+(x+.5)*w/m;if(center<0||center>W)continue
+c.beginPath();for(let z=0;z<n;z+=Math.ceil(n/2400))c.lineTo(center+get(x,z)*rate*w/m*step/650,b+(z+.5)*h/n);c.stroke()}c.restore()}
+label((['Crossline','Inline','Channel','Trace','Crossline'][k])+'  /  '+(flat?'Inline':zlabel()),20,23,'#52e2cc')
+probe=(u,v,click)=>{let x=Math.floor((u-a)/w*m),z=Math.floor((v-b)/h*n)
+if(x<0||x>=m||z<0||z>=n)return ''
+let j=id(x,z);if(j<0)return 'Missing bin'
+if(click){trace=j;switchTab(5)}
+return 'Trace '+(j+1)+'   Sample '+(flat?Z:z)+'   Amplitude '+get(x,z).toPrecision(5)}}
+function plot(){
+let n=D.n,w=(W-150)*zoom,h=(L-180)*zoom*V,[a,b]=frame(w,h,t=>+(t*(n-1)*(D.dt||1)).toFixed(3),t=>((1-2*t)*limit).toPrecision(3))
+for(let i=0;i<=10;i++){line([a+w*i/10,b],[a+w*i/10,b+h],'#233141');line([a,b+h*i/10],[a+w,b+h*i/10],i==5?'#74879b':'#233141')}
+c.beginPath();let sum=0,peak=0
+for(let i=0;i<n;i++){let v=amp(trace,i);sum+=v*v;peak=Math.max(peak,Math.abs(v));c.lineTo(a+w*i/Math.max(1,n-1),b+h*(1-v/limit*($('flip').checked?-1:1))/2)}
+c.strokeStyle='#52e2cc';c.stroke()
+label('Trace '+(trace+1)+'    RMS '+Math.sqrt(sum/n).toPrecision(4)+'    Peak '+peak.toPrecision(4),22,30,'#52e2cc')
+label(zlabel(),W/2,L-25)
+probe=u=>{let z=Math.round((u-a)/w*(n-1));return z>=0&&z<n?'Sample '+z+' • '+amp(trace,z).toPrecision(6):''}}
+function mapView(){
+if(D.shape&&field!=0&&![20,21,16].includes(field)){label('No SEG-Y fields in NPY. Select Sequence or a grid index.',20,50);return}
+let count=D.count,data=new Float64Array(3*count),min=Infinity,max=-Infinity,x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity
+if(D.shape&&coords>0&&coords<4){label('NPY has no XY coordinates. Choose grid or trace index.',20,50);return}
+for(let j=0;j<count;j++){
+let x=coords==4?j+1:val(j,[21,11,13,18][coords]),y=coords==4?val(j,field):val(j,[20,12,14,19][coords]),v=val(j,field)
+data[3*j]=x;data[3*j+1]=y;data[3*j+2]=v
+min=Math.min(min,v);max=Math.max(max,v);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+let w=(W-165)*zoom,h=(L-185)*zoom,[a,b]=frame(w,h,t=>+(x0+t*(x1-x0)).toFixed(2),t=>+(y1-t*(y1-y0)).toFixed(2))
+let colors=ramp(ramps[2]).map(rgb=>'rgb('+rgb+')'),size=coords==0&&volume?Math.max(2,Math.min(w/X.length,h/Y.length)+1):4
+for(let j=0;j<count;j++){
+let x=data[3*j]=a+w*(x1==x0?.5:(data[3*j]-x0)/(x1-x0)),y=data[3*j+1]=b+h*(y1==y0?.5:(y1-data[3*j+1])/(y1-y0))
+c.fillStyle=colors[Math.round((data[3*j+2]-min)/(max-min||1)*1023)];c.fillRect(x-size/2,y-size/2,size,size)}
+label(fields[field][0]+(x0==x1&&y0==y1?' • Coincident points. Try trace index.':''),20,26,'#52e2cc')
+colors.forEach((s,i)=>{c.fillStyle=s;c.fillRect(W/2-120+i*240/1024,L-40,1,9)})
+label(min,W/2-130,L-31,undefined,'right');label(max,W/2+130,L-31)
+probe=(x,y,click)=>{let best=144,k=-1;for(let j=0;j<count;j++){let d=(data[3*j]-x)**2+(data[3*j+1]-y)**2;if(d<best){k=j;best=d}}
+if(k<0)return '';if(click){trace=k;switchTab(5)}return 'Trace '+(k+1)+' • '+fields[field][0]+' '+data[3*k+2]}}
+cv.onwheel=e=>{e.preventDefault();scale(e.deltaY>0?.9:1.11)}
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,dx,dy,yaw,pitch]}
+cv.onpointermove=e=>{
+if(!drag){if(probe)$('read').textContent=probe(e.offsetX,e.offsetY);return}
+let x=e.clientX-drag[0],y=e.clientY-drag[1]
+if(tab||e.shiftKey){dx=drag[2]+x;dy=drag[3]+y}else{yaw=drag[4]+x*.01;pitch=Math.max(.05,Math.min(1.52,drag[5]+y*.008))}
+paint()}
+cv.onpointerup=e=>{if(drag&&probe&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4)probe(e.offsetX,e.offsetY,true);drag=null}
+cv.onpointercancel=()=>drag=null
+for(let id of ['mode','palette','gain','vert','flip'])$(id).oninput=paint
+$('mode').oninput=()=>switchTab(0)
+if(location.protocol!='file:'&&'serviceWorker' in navigator){
+let link=document.createElement('link');link.rel='manifest';link.href='manifest.webmanifest';document.head.append(link)
+navigator.serviceWorker.register('./sw.js').catch(()=>{})
+}
+new ResizeObserver(()=>paint()).observe(cv)
+async function cache(action,key,data){
+return new Promise((resolve,reject)=>{
+let r=indexedDB.open('Seis3D-1',1)
+r.onupgradeneeded=()=>r.result.createObjectStore('volumes')
+r.onerror=()=>reject(r.error)
+r.onsuccess=()=>{
+let db=r.result,t=db.transaction('volumes','readwrite'),s=t.objectStore('volumes'),q=action=='put'?s.put(data,key):action=='getAllKeys'?s.getAllKeys():s[action](key)
+t.oncomplete=()=>{db.close();resolve(q.result)};t.onabort=()=>reject(t.error)}})}
+async function saveCache(){
+try{say('Saving decoded traces…');await cache('put',D.name+' • '+new Date().toISOString(),D);say('Saved locally • Open Cache to reload')}catch(e){say('Cache unavailable • '+e.message)}}
+async function library(){
+try{let keys=await cache('getAllKeys'),list=$('list');list.textContent=keys.length?'':'No saved surveys.'
+for(let k of keys){
+let r=document.createElement('div');r.className='row'
+let b=document.createElement('button');b.textContent=k;b.onclick=async()=>{try{$('dlg').close();worker?.terminate();let token=worker={terminate(){}};let d=await cache('get',k);if(worker===token)loadData(d)}catch(e){say(e.message)}}
+let del=document.createElement('button');del.textContent='Delete';del.onclick=async()=>{if(confirm('Delete this cached copy?')){await cache('delete',k);r.remove()}}
+r.append(b,del);list.append(r)}
+$('dlg').showModal()}catch(e){say(e.message)}}
+demo()
+</script></html>
