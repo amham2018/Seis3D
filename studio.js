@@ -10,7 +10,7 @@ const traceStart=j=>D.shape||D.demo?0:val(j,15)*(D.su||!D.rev?1:scalar(raw(j,215
 function scalar(s){return s<0?-1/s:s||1}
 function prepare(d){
  processor?.terminate();clearInterval(shotTimer);shotTimer=null;if(gpu){gpu.source=null;gpu.mask=null}
- processed=overlayData=stats=fold=backup=null;pipeline='';undo=[];picks=[];pathIds=[];order=0;showProcessed=true
+ processed=overlayData=stats=fold=backup=null;pipeline='';undo=[];picks=horizons[0].values;pathIds=[];order=0;showProcessed=true
  pool=Array.from({length:d.count},(_,i)=>i)
  H=new DataView(d.headers.buffer)
  originTime=traceStart(0)
@@ -23,6 +23,7 @@ function summary(){
 }
 function updateStatus(uncertain){
  let msg=[]
+ if(D.lengthConflicts)msg.push(D.lengthConflicts+' trace sample counts conflict with the fixed layout. Using '+D.n+' samples from the binary header.')
  if(D.preview)msg.push('Preview only • validating input')
  if(isWindow())msg.push('2D window • '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+'. QC and exports cover this window only.'+(D.source?'<div class=row>Start <input id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div><div class=row><button onclick="jump(-1)">Previous</button><button onclick="jump(1)">Next</button></div>':''))
  if(uncertain)msg.push('Possible gathers. Verify shot and channel headers. For stacked data choose Confirmed stacked grid under Import mode and reopen.')
@@ -80,10 +81,7 @@ function drawSection(a,b,w,h,m,n,get,id,flat){
   }
   ctx.putImageData(pixels,0,0);c.drawImage(mask,...rect)
  }
- if(!flat&&picks.length)for(let x=x0;x<x1;x++){
-  let j=id(x,0),z=picks[j];if(z===undefined)continue
-  c.fillStyle='#00ffcb';c.fillRect(a+w*(x+.5)/m-2,b+h*(z+.5)/n-2,5,5)
- }
+
 }
 function measure(){
  if(stats)return
@@ -107,13 +105,13 @@ function attribute(j,i){
 const lab=$('lab'),closeLab=()=>lab.close(),num=id=>Number($(id).value)
 function panel(title,html){
  lab.innerHTML='<button class=close onclick="closeLab()">Close</button><h2>'+title+'</h2>'+html+'<output id=warning></output>'
- if(!lab.open)lab.showModal()
+ if(!lab.open)lab.showModal();lab.scrollTop=0
 }
 function warn(msg){if(lab.open)$('warning').textContent=msg;else say(msg)}
 function input(id,title,value='',step='any'){return '<label>'+title+' <input type=number id="'+id+'" value="'+value+'" step="'+step+'"></label>'}
 function choice(id,items,index=0){return '<select id="'+id+'">'+items.map((s,i)=>'<option value="'+i+'" '+(i==index?'selected':'')+'>'+s.replaceAll('<','&lt;')+'</option>').join('')+'</select>'}
 function listFields(id,idx){
- return '<select id="'+id+'">'+[...D.shape?[20,21,16,24,25,26]:fields.keys(),-1].map(i=>'<option value="'+i+'" '+(i==idx?'selected':'')+'>'+(i==-1?'Trace number':fields[i][0])+'</option>').join('')+'</select>'
+ return '<select id="'+id+'">'+[...D.shape?[20,21,16,24,25,26,31]:fields.keys(),-1].map(i=>'<option value="'+i+'" '+(i==idx?'selected':'')+'>'+(i==-1?'Trace number':fields[i][0])+'</option>').join('')+'</select>'
 }
 const metric=(j,k)=>k<0?j+1+(D.offset||0):val(j,k)
 function queryPanel(){
@@ -148,6 +146,7 @@ function qc(){
  measure()
  issues={'Dead traces':[],'Non-finite samples':[],'Peak > 8× median nonzero peak':[]}
  let peaks=pool.map(j=>stats[j*4+1]).filter(Boolean).sort((a,b)=>a-b),med=peaks[Math.floor(peaks.length/2)]||0
+ if(D.lengthConflicts)issues['Fixed trace length conflict']=pool.filter(j=>val(j,16)&&val(j,16)!=D.n)
  if(!D.shape)Object.assign(issues,{'Zero source XY':[],'Timing differs from first trace':[],'Repeated inline / crossline':[]})
  let bins=new Set()
  for(let j of pool){
@@ -189,7 +188,7 @@ function editValues(){
  try{
   let [p,t,w]=definition(),v=num('replacement'),test=new DataView(new ArrayBuffer(8))
   if(!$('replacement').value)throw Error('Enter a value')
-  if([[9,16],[109,118],[189,196],[215,216]].some(([a,b])=>p<=b&&p+w>a))throw Error('Protected trace identification, geometry or timing field')
+  if([[fields[20][1],fields[20][1]+3],[fields[21][1],fields[21][1]+3],[9,16],[109,118],[189,196],[215,216]].some(([a,b])=>p<=b&&p+w>a))throw Error('Protected trace identification, geometry or timing field')
   test['set'+t](0,v);if(!Number.isFinite(test['get'+t](0))||(!t.startsWith('Float')&&test['get'+t](0)!=v))throw Error('Value outside field range')
   let data=new Uint8Array(pool.length*w)
   pool.forEach((j,k)=>{let a=j*240+p-1;data.set(D.headers.subarray(a,a+w),k*w);H['set'+t](a,v,D.little)})
@@ -341,11 +340,12 @@ function drawSpec(){
 }
 function linePanel(){
  panel('Lines & picks',`<p>Click a section to inspect a trace. Shift-click without dragging to pick a sample. Pick positions are in sample index space.</p>
- <div class=row><button onclick="savePicks()">Picks CSV</button><button onclick="picks=[];paint();closeLab()">Clear picks</button></div>
+ <div class=row><button onclick="savePicks()">Picks CSV</button><button onclick="clearCurrent();paint();closeLab()">Clear picks</button></div>
  <div class=row>${input('percentPeak','First break · % of trace peak',20)}<button onclick="autoPick()">Pick selection</button></div>
  ${volume?'<p>Random line through the 3D grid. Enter inline, crossline pairs on separate lines.</p><textarea id=vertices rows=4>'+Y[0]+','+X[0]+'\n'+Y.at(-1)+','+X.at(-1)+'</textarea><button onclick="makeLine()">Open section</button>':''}`)
 }
 function autoPick(){
+ rememberPicks()
  let pct=num('percentPeak')/100;if(!(pct>0&&pct<=1))return warn('Choose 1–100%')
  for(let j of pool){
   let peak=0;delete picks[j]
@@ -482,6 +482,7 @@ async function exportData(type){
     if(segy){
      if(!D.shape)new Uint8Array(d.buffer,p,240).set(D.headers.subarray(j*240,j*240+240))
      else {d.setInt32(p+188,val(j,20),little);d.setInt32(p+192,val(j,21),little)}
+     if(D.mapping){d.setInt32(p+188,val(j,20),little);d.setInt32(p+192,val(j,21),little)}
      d.setInt32(p+4,k+r+1,little);d.setInt16(p+108,delay,little);d.setInt16(p+214,1,little);d.setUint16(p+114,n,little);d.setUint16(p+116,dt,little);p+=240
     }
     for(let z=start;z<=end;z++,p+=4){
@@ -532,7 +533,7 @@ async function restoreFile(f){
   if(end+len+4*d.count*d.n!==b.byteLength)throw Error('Inconsistent cache')
   d.headers=new Uint8Array(b.slice(end,end+=len));d.values=new Float32Array(b.slice(end));d.source=null;d.preview=false
   for(let k of ['offset','total','capacity','rev'])if(d[k]!=null&&!Number.isFinite(d[k]))throw Error('Invalid metadata')
-  loadData(d)
+  validateMetadata(d);fileIndex=null;loadData(d)
  }catch(e){failLoad(e.message)}
 }
 // Linked views share survey indices with section, table and trace navigation.

@@ -1,5 +1,5 @@
-const version = 'seis3d-shell-02b'
-const files = ['./','./studio.js','./index.html','./manifest.webmanifest','./icon192.png','./icon512.png','./LICENSE.txt']
+const version = 'seis3d-shell-03'
+const files = ['./','./studio.js','./interpret.js','./index.html','./manifest.webmanifest','./icon192.png','./icon512.png','./LICENSE.txt']
 self.addEventListener('install', e => e.waitUntil(
   caches.open(version).then(cache => cache.addAll(files)).then(() => self.skipWaiting())
 ))

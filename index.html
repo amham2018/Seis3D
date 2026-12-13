@@ -4,14 +4,15 @@
 #bench{padding:14px 16px}#bench h3{margin-bottom:9px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.grid button{font-size:12px;padding:7px 2px}#summary{display:block;margin-top:9px;color:var(--a)}#status:not(:empty){background:#382d21;color:#ffcf91;padding:12px;line-height:1.6}#status input{width:100px}#lab{width:680px;padding:22px;max-height:90vh}#lab .row{flex-wrap:wrap}#lab h2{margin-top:4px}#lab select{max-width:210px}#lab canvas{position:static;width:100%;height:auto}#lab p{line-height:1.6;color:#b4c5d9}#lab input[type=range]{width:160px}#lab table{white-space:normal}#lab th{text-align:left}#lab textarea{width:100%}#lab button{padding:7px 10px}#lab output{color:#ffcb83}#lab .close{float:right}#lab input[type=file]{max-width:100%}#bench button:hover{background:#234043}
 @media(max-width:700px){body{min-width:0}main{display:flex;flex-direction:column-reverse;height:auto}article{height:65dvh}aside{height:auto;overflow:visible}nav{gap:0}nav button{padding:7px}header{gap:6px}.bar{padding:6px}#camera{margin:0}footer{position:sticky;bottom:0;background:#121a25}#bench .grid{grid-template-columns:repeat(4,1fr)}}
 @media print{body>*:not(#lab),#lab button{display:none!important}#lab{position:static;width:100%;max-height:none;color:black;background:white;overflow:visible}#lab *{color:black;background:white}}
+.focusTool{border-color:#316860;background:#153533;color:#7de9d8}#lab .hint{color:#9dacbf;line-height:1.55}#lab .numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}#lab .numbers>div{border-radius:7px;background:#1c2a39;padding:12px;overflow-wrap:anywhere}#lab .numbers em{display:block;font-size:17px;margin-top:4px;font-weight:600}#lab h3{margin-top:18px}#lab .horizontal{overflow:auto;max-height:215px}#lab .horizontal td{white-space:nowrap}#lab .horizontal th{text-align:right}#lab .notice{color:#ffcb83}#lab progress{accent-color:var(--a);width:100%}#lab .mini{padding:6px 10px}#lab input[type=text]{width:170px}#lab .swatch{width:12px;height:12px;border-radius:50%}#comparison{padding:12px 16px;background:#10252d}#comparison select{margin-top:7px}#comparison input{margin-bottom:10px}#lab .row label{line-height:1.8}#lab .strip{border-top:1px solid var(--line);padding:6px 0}#lab .strip span{overflow-wrap:anywhere;max-width:230px}#lab button:disabled{cursor:default}#lab code{color:#89e4d6}#lab .horizontal button{white-space:nowrap}
 </style>
 <header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden type=file accept=".sgy,.segy,.su,.npy,.npz,.bin,.raw,.s3dc"></header>
-<main><aside><div id=status></div><section id=bench><h3 class=row>Workbench <em class=push>02</em></h3>
-<div class=grid><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div><small id=summary></small></section>
+<main><aside><div id=status></div><section hidden id=comparison><div class=row><em>A / B</em><small id=refName></small><button class=push style="width:auto" onclick="detachReference()">×</button></div><select id=compareMode onchange="setComparison(this.value)"><option value="a">A · working section</option><option value="b">B · reference</option><option value="diff">Difference · A − B</option><option value="wipe">Swipe · A | B</option><option value="blend">Blend · A + B</option></select><input type=range id=split aria-label="Comparison position" min=0 max=100 value=50 oninput="paint()"><small id=compareLabel></small></section><section id=bench><h3 class=row>Workbench <em class=push>03</em></h3>
+<div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div><small id=summary></small></section>
 <section><h3 class=row>Survey <span class="tag push" id=kind></span></h3><div id=name></div><small id=info></small><div style="margin-top:12px"><button id=save onclick="saveCache()">Cache locally</button></div></section>
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><div id=legend></div><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
-<section><h3>Import mode</h3><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to the next SEG-Y file.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.2<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<section><h3>Import mode</h3><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to the next SEG-Y file.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.3<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -38,9 +39,11 @@ little=m[1]!='>';fmt=m[2];bytes=+fmt[1];start=p+h.length;n=shape.at(-1);count=sh
 check(f.size>=3840,'File too short for SEG-Y')
 const u=p=>first.getUint16(p,little),sizes={1:4,2:4,3:2,5:4,6:8,8:1,10:4,11:2,16:1}
 little=!sizes[u(3224)];fmt=u(3224);bytes=sizes[fmt];check(bytes,'Unsupported SEG-Y sample format')
-n=u(3220);dt=u(3216)/1000;rev=u(3500)/256
+n=u(3220);dt=u(3216)/1000;let major=first.getUint8(3500),minor=first.getUint8(3501)
+if(little&&(major===0&&minor>0||minor===2&&major===1))[major,minor]=[minor,major]
+rev=major+minor/10
 let ext=rev?first.getInt16(3504,little):0
-check(ext>=0&&rev<=2.01,'Requires known extended header count and SEG-Y through 2.1')
+check(ext>=0&&rev<=2.1&&minor<=1,'Requires known extended header count and SEG-Y through 2.1')
 if(rev>=2){
  check(!first.getUint32(3506,little)&&!first.getInt32(3528,little),'Extra trace headers or trailers unsupported')
  let pos=Number(first.getBigUint64(3520,little))
@@ -55,6 +58,7 @@ for(let i=0;i<start;i+=80)if(i<3200||i>=3600)text+=Array.from(raw.slice(i,i+80),
 let stride=n*bytes+(np?0:240)
 if(np)check(start+count*stride===f.size,'NumPy shape does not match payload')
 check(Number.isSafeInteger(n)&&n>0&&Number.isFinite(dt)&&dt>=0,'Invalid sample count or interval')
+if(!np&&!su&&rev>=1&&first.getUint16(3502,little)===1)check(Number.isInteger(count),'Fixed-length file size conflicts with binary sample count')
 if(!np&&!su&&(!Number.isInteger(count)||(!first.getUint16(3502,little)&&rev>=1&&f.size<300000000))){
  let pos=start,reader=new FileReaderSync(),buffer,base=-1,offsets=[],longest=0
  while(pos<f.size){
@@ -75,14 +79,15 @@ check(!overlay||total===count,'Overlay too large for current window')
 const posAt=i=>variable?(variable[i+offset]??f.size):start+(i+offset)*stride
 const values=new Float32Array(count*n),headers=new Uint8Array(np?0:count*240),step=Math.max(1,Math.floor(8388608/stride))
 if(variable)values.fill(NaN)
-let meta={offset,total,capacity,su,variable:!!variable,name:f.name,n,dt,count,fmt,shape,little,text,bin,rev}
+let fixed=!np&&!su&&!variable&&rev>=1&&first.getUint16(3502,little)===1
+let meta={fixed,lengthConflicts:0,start,stride,offset,total,capacity,su,variable:!!variable,name:f.name,n,dt,count,fmt,shape,little,text,bin,rev}
 for(let base=0;base<count;){
 let end=Math.min(count,base+(base?step:Math.min(step,256))),d=new DataView(await f.slice(posAt(base),posAt(end)).arrayBuffer())
 for(let j=base;j<end;j++){
 let p=posAt(j)-posAt(base),length=n
 if(!np){
 headers.set(new Uint8Array(d.buffer,p,240),j*240)
-let len=d.getUint16(p+114,little);if(variable)length=len||n;else check(!len||len==n||n>65535,'Trace length mismatch at '+(offset+j+1));p+=240
+let len=d.getUint16(p+114,little);if(variable)length=len||n;else if(fixed&&len&&len!==n)meta.lengthConflicts++;else check(!len||len==n||n>65535,'Trace length mismatch at '+(offset+j+1));p+=240
 }
 for(let k=0;k<length;k++,p+=bytes){
 let x
@@ -112,7 +117,9 @@ let D,H,X,Y,G,shots,groups,volume,tab,A,B,Z,S,clip,worker,zoom,yaw,pitch,dx,dy,d
 const fields=[['Sequence',1],['Shot',9],['Channel',13],['CDP',21],['Fold',33,2],['Offset',37],['Receiver elev.',41],['Source elev.',45],['Source depth',49],['Water depth · source',61],['Water depth · receiver',65],['Source X',73],['Source Y',77],['Group X',81],['Group Y',85],['Delay',109,2],['Samples',115,2],['Interval',117,2],['CDP X',181],['CDP Y',185],['Inline',189],['Crossline',193],['Custom / seabed',61]]
 function raw(j,p,w=4){return H['getInt'+w*8](j*240+p-1,D.little)}
 function val(j,i){
+if(i===31)return currentHorizonValue(j)
 if(i>=23)return attribute(j,i)
+if(D.shape&&D.cropAxis&&(i==20||i==21))return i==20?D.cropAxis.y[Math.floor(j/D.shape[1])]:D.cropAxis.x[j%D.shape[1]]
 if(D.shape)return i==20?Math.floor((j+(D.offset||0))/D.shape.at(-2)):i==21?(j+(D.offset||0))%D.shape.at(-2):i==16?D.n:j+1
 if(i==22)return H['get'+dtype](j*240+custom-1,D.little)*factor
 let [,p,w]=fields[i],v=raw(j,p,w)
@@ -151,8 +158,8 @@ $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
 document.ondragover=e=>e.preventDefault()
 document.ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])}
 const unique=a=>[...new Set(a)].sort((a,b)=>a-b)
-function loadData(d){
-D=d;prepare(d);if(!d.preview){previousData=null;sourceFile=null;}H=new DataView(d.headers.buffer);let ids=Array.from({length:d.count},(_,j)=>j)
+function loadData(d,remap=false){
+D=d;initInterpret(d,remap);if(!remap)prepare(d);if(!d.preview){previousData=null;sourceFile=null;}H=new DataView(d.headers.buffer);let ids=Array.from({length:d.count},(_,j)=>j)
 X=unique(ids.map(j=>val(j,21)));Y=unique(ids.map(j=>val(j,20)))
 volume=!d.gatherOnly&&!isWindow()&&!d.variable&&!timingIssue&&!(d.bin&&new DataView(d.bin).getInt16(28,d.little)==5)&&!d.preview&&X.length>1&&Y.length>1&&X.length*Y.length<=d.count*4&&X.length*Y.length>=d.count
 if(volume){
@@ -176,7 +183,7 @@ $('info').innerHTML=(volume?Y.length+' × '+X.length+' bins · ':'')+d.count.toL
 $('save').disabled=!!(d.preview||d.demo)
 coords=volume?0:d.shape?4:1;field=d.shape?0:4
 $('tabs').innerHTML=['3D volume','Section','Headers','Trace table','Map','Trace plot'].map((s,i)=>'<button onclick="switchTab('+i+')" '+(!i&&!volume?'disabled title="Requires unique inline and crossline bins"':'')+'>'+s+'</button>').join('')
-updateStatus(uncertain);switchTab(volume?0:1);say(d.preview?'Reading traces…':volume?'3D grid • Drag to orbit · Shift-drag to pan · Scroll to zoom':'2D traces • No unique 3D grid detected')}
+updateStatus(uncertain);if(d.region)showRegion();switchTab(volume?0:1);say(d.preview?'Reading traces…':volume?'3D grid • Drag to orbit · Shift-drag to pan · Scroll to zoom':'2D traces • No unique 3D grid detected')}
 function select(a,i,fn){return '<select onchange="'+fn+'">'+a.map((t,k)=>'<option value="'+k+'" '+(i==k?'selected':'')+'>'+t+'</option>').join('')+'</select>'}
 function axis(label,key,i,len,arr,step=1){
 let value=k=>arr?arr[k]:+(k*step+(key=="Z"?originTime:0)).toFixed(6)
@@ -185,11 +192,11 @@ function moveAxis(key,v,typed=false){
 let arr={A:Y,B:X,S:shots}[key],step=key=='Z'?D.dt||1:1
 if(typed)v=arr?arr.reduce((b,x,i)=>Math.abs(x-v)<Math.abs(arr[b]-v)?i:b,0):Math.round((v-(key=="Z"?originTime:0))/step)
 let r=$('r'+key);r.value=v;v=+r.value;$('n'+key).value=arr?arr[v]:+(v*step+(key=="Z"?originTime:0)).toFixed(6)
-if(key=='A')A=v;if(key=='B')B=v;if(key=='Z')Z=v;if(key=='S'){S=v;trace=groups.get(shots[S])[0]}else if(volume&&at(B,A)>=0)trace=at(B,A)
+if(key=='A')A=v;if(key=='B')B=v;if(key=='Z')Z=v;if(key=='S'){ruler=null;S=v;trace=groups.get(shots[S])[0]}else if(volume&&at(B,A)>=0)trace=at(B,A)
 paint()}
 const zlabel=()=>timingIssue?tab==5&&val(trace,17)?'Time (ms)':'Sample • mixed timing':D.dt?'Time (ms)':'Sample'
 function switchTab(i){
-if(!volume&&!i)return;if(i==5)linkTrace(trace)
+if(!volume&&!i)return;if(i==5)linkTrace(trace);if(i!=1)pencil=false;if(i!==1||sectionType!==2)ruler=null
 $('gpuSettings').hidden=i!=0||$('mode').selectedIndex!=3;tab=i;[...$('tabs').children].forEach((el,k)=>el.classList.toggle('on',k==i))
 $('panel').hidden=![2,3].includes(i);$('camera').hidden=[2,3].includes(i);$('modeRow').hidden=i!=0
 let axes='',tools=''
@@ -198,19 +205,22 @@ if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==1)axes+=axis(
 if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==4)axes+=axis(zlabel(),'Z',Z,D.n,null,D.dt||1)
 if(i==1&&sectionType==2)axes+=axis('Shot ID','S',S,shots.length,shots)
 $('position').parentElement.hidden=!axes&&i!=0;$('axes').innerHTML=axes
-if(!i)tools='<em>◈</em> Survey <small> / </small> <small>Inline × Crossline × '+zlabel()+'</small>'
+if(!i)tools='<em>◈</em> <small>Inline × Crossline × '+zlabel()+'</small>'
 if(i==1)tools='<select onchange="sectionType=+this.value;switchTab(1)">'+['Inline','Crossline','Shot gather','All traces','Time / sample slice',...(pathIds.length?['Random line']:[])].map((s,k)=>([0,1,4].includes(k)&&!volume||k==2&&!shots.length)?'':'<option value="'+k+'" '+(sectionType==k?'selected':'')+'>'+s+'</option>').join('')+'</select>'+select(['Density','Wiggle','Overlay','Positive fill','Negative fill'],style,'style=+this.value;paint()')
 if(i==2)tools=select(['Text header','Binary header','Trace bytes'],0,'headers(+this.value)')+traceInput()
 if(i==3)tools='<button onclick="page=Math.max(0,page-1);table()">‹</button><span id=pages></span><button onclick="page=Math.min(Math.max(0,Math.floor((pool.length-1)/100)),page+1);table()">›</button><button onclick="csv()">CSV</button>'
 if((i==4||i==3)&&!D.shape)tools+=' Byte <input type=number min=1 max=240 value="'+custom+'" onchange="custom=Math.max(1,Math.min(241-width,Math.round(+this.value)));this.value=custom;refresh()"> '+select(types,types.indexOf(dtype),'setType(this.value)')+' × <input aria-label="Custom multiplier" type=number step=any value="'+factor+'" onchange="factor=+this.value;refresh()">'
 if(i==4)tools+=listFields('mapField',field).replace('<select ','<select onchange="field=+this.value;paint()" ')+select(['Inline grid','Source XY','Receiver XY','CDP XY','Trace index'],coords,'coords=+this.value;paint()')
 if(i==5)tools='<button onclick="trace=Math.max(0,trace-1);switchTab(5)">‹</button>'+traceInput()+'<button onclick="trace=Math.min(D.count-1,trace+1);switchTab(5)">›</button>'
+if(i==4)tools+='<button onclick="horizonPanel()">Horizons</button>'
 if(i==4&&!D.shape)tools+='<button onclick="mapTools()">Grid QC</button>'
-if(i==1&&sectionType==2)tools+='<button id=runShots onclick="playShots()">Play</button><button onclick="gatherPanel()">Moveout</button>'
+if(i==1&&sectionType==2)tools+='<button id=runShots onclick="playShots()">Play</button><button onclick="gatherPanel()">Moveout</button><button onclick="velocityPanel()">Velocity</button>'
 if(i==5)tools+='<button onclick="spectrum()">Spectrum</button>'
 if(i==3||i==4)tools+='<button onclick="queryPanel()">Filter</button>'
 if(i==1&&sectionType==2)tools+=select(['File order','Offset','Channel','Group X'],order,'order=+this.value;paint()')
-$('tools').innerHTML=tools;reset(false);refresh()}
+if(i==1)tools+='<button id=pickTool onclick="togglePencil()">'+(pencil?'✓ Picking':'Pick')+'</button>'
+if(i==0||i==1)tools+='<button onclick="surveyPanel()">Geometry</button>'
+$('tools').innerHTML=tools;refreshComparison();reset(false);refresh()}
 function refresh(){fields[22][1]=custom;fields[22][2]=width;if(tab==2)headers(0);else if(tab==3)table();else paint()}
 function traceInput(){return 'Trace <input type=number min=1 max="'+D.count+'" value="'+(trace+1)+'" onchange="trace=Math.max(0,Math.min(D.count-1,Math.round(+this.value)-1));this.value=trace+1;linkTrace(trace);tab==2?headers(+$('+"'tools'"+').firstChild.value):paint()">'}
 function headers(i){
@@ -218,7 +228,7 @@ let p=$('panel');p.innerHTML='<pre></pre>'
 if(!i){p.firstChild.textContent=D.text;return}
 let b=i==1?D.bin:D.headers.slice(trace*240,trace*240+240).buffer
 if(!b?.byteLength){p.textContent='No SEG-Y header in this dataset';return}
-let h=new DataView(b),s=(D.little?'Little':'Big')+' endian    '+(i==1?'Revision '+D.rev+'   Format '+D.fmt+'   Samples '+D.n+'   Interval '+D.dt+' ms':fields.map(([name,k],a)=>name+' ['+k+']  '+val(trace,a)).join('\n'))+'\n\nByte     Hex    UInt16    Int16      Int32     Float32\n'
+let h=new DataView(b),s=(D.little?'Little':'Big')+' endian    '+(i==1?'Revision '+D.rev+'   Format '+D.fmt+'   Samples '+D.n+'   Interval '+D.dt+' ms':fields.map(([name,k],a)=>name+(k?' ['+k+']':' (derived)')+'  '+val(trace,a)).join('\n'))+'\n\nByte     Hex    UInt16    Int16      Int32     Float32\n'
 for(let k=0;k<b.byteLength;k+=2)s+=[k+(i==1?3201:1),h.getUint16(k).toString(16).padStart(4,'0'),h.getUint16(k,D.little),h.getInt16(k,D.little),...(k+4<=b.byteLength?[h.getInt32(k,D.little),h.getFloat32(k,D.little).toPrecision(5)]:[])].map((x,l)=>String(x).padStart([4,8,10,9,11,14][l])).join('')+'\n'
 p.firstChild.textContent=s}
 function cols(){return D.shape?[20,21,16,24,25]:fields.slice(0,23).map((_,i)=>i)}
@@ -230,7 +240,7 @@ for(let index=page*100;index<Math.min(pool.length,page*100+100);index++){let j=p
 $('panel').innerHTML=s+'</table>';$('panel').scrollTop=0}
 function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 function csv(){let chunks=[],s='';for(let j of [-1,...pool]){s+=row(j).join(',')+'\n';if(j%5000==0){chunks.push(s);s=''}}download(new Blob([...chunks,s]),'headers.csv')}
-function snapshot(){cv.toBlob(b=>download(b,'Seis3D.png'))}
+function snapshot(){saveImage()}
 const ramps=[['#092875','#276cbb','#b1d5ef','#f9f7ef','#f3b09a','#d23e34','#740e26'],['#10151d','#fafafa'],['#21205c','#286295','#18b9ac','#f6df73','#ff744d'],['#10102a','#702467','#dd5147','#ffbd67','#fffcdd']]
 let lut,W,L,limit,V,rate
 function ramp(colors){
@@ -254,7 +264,7 @@ function paint(){
 if(!D||[2,3].includes(tab))return
 probe=null;$('read').textContent=''
 W=cv.clientWidth;L=cv.clientHeight;if(!W||!L)return
-let d=Math.min(devicePixelRatio,2);cv.width=W*d;cv.height=L*d;c.scale(d,d)
+let d=exportScale||Math.min(devicePixelRatio,2);cv.width=W*d;cv.height=L*d;c.scale(d,d)
 let colors=ramps[$('palette').selectedIndex].slice()
 limit=clip*100/+$('gain').value;V=$('vert').value/100
 if($('flip').checked)colors.reverse()
@@ -288,6 +298,7 @@ c.drawImage(im,x*im.width,y*im.height,m*im.width,l*im.height,x,y,m,l);c.restore(
 let q=[point(x,y),point(x+m,y),point(x+m,y+l),point(x,y+l)]
 q.forEach((p,i)=>line(p,q[(i+1)%4],'#b5fff3aa'))}})}}
 parts.sort((a,b)=>a.order-b.order).forEach(t=>t.draw())
+if(!solid)draw3DHorizons(P,w,h,n)
 let [x,y]=near,left=[0,1].flatMap(x=>[0,1].map(y=>[x,y])).sort((a,b)=>P(...a,0)[0]-P(...b,0)[0])[0]
 for(let i=0;i<=4;i++){let p=P(...left,i/4);label(+(originTime+i*(n-1)*(D.dt||1)/4).toFixed(2),p[0]-11,p[1]+4,'#a7bcd2','right')}
 for(let k of [.15,.85]){
@@ -302,25 +313,29 @@ c.strokeStyle='#45566a';c.strokeRect(a,b,w,h)
 for(let k=0;k<=5;k++){let t=k/5;label(xname(t),a+w*t,b-11,'#b2c6de','center');label(yname(t),a-9,b+t*h+4,'#b2c6de','right')}
 return [a,b]}
 function section(){
+mixFactor=num("split")/100
 let k=sectionType,flat=k==4,ids=k==2?gather():k==3?pool:k==5?pathIds:null,m=k==0||flat?X.length:k==1?Y.length:ids?ids.length:D.count,n=flat?Y.length:D.n
 let id=(x,z)=>flat?at(x,z):k==0?at(x,A):k==1?at(B,x):ids?ids[x]:x
-let get=(x,z)=>amp(id(x,z),flat?Z:z)
+let get=(x,z)=>viewValue(id(x,z),flat?Z:z,x,m)
 let w=(W-144)*zoom,h=(L-135)*zoom*V
-let [a,b]=frame(w,h,t=>{let i=Math.round(t*(m-1));return k==0||flat?X[i]:k==1?Y[i]:k==2?val(ids[i],2):ids?ids[i]+1+(D.offset||0):i+1},t=>flat?Y[Math.round(t*(n-1))]:+(originTime+Math.round(t*(n-1))*(D.dt||1)).toFixed(4))
+let [a,b]=frame(w,h,t=>{let i=Math.round(t*(m-1));return k==0||flat?X[i]:k==1?Y[i]:k==2?val(ids[i],2):ids?ids[i]+1+(D.offset||0):i+1},t=>flat?Y[Math.round(t*(n-1))]:verticalValue(Math.round(t*(n-1))))
 if(!m)return
 if(style!=1&&style!=3&&style!=4||flat)drawSection(a,b,w,h,m,n,get,id,flat)
 if(style&&!flat){
 c.save();c.beginPath();c.rect(a,b,w,h);c.clip();c.strokeStyle=style==1?'#c6ebe5':'#172332'
-let step=Math.max(1,Math.ceil(m*10/w))
+let step=Math.max(1,Math.ceil(m*wiggleSpace/w))
 for(let x=0;x<m;x+=step){
 let center=a+(x+.5)*w/m;if(center<0||center>W)continue
-c.beginPath();c.moveTo(center,b);for(let z=0;z<n;z++){let v=get(x,z)*($('flip').checked?-1:1);c.lineTo(center+(style==3?Math.max(v,0):style==4?Math.min(v,0):v)*rate*w/m*step/650,b+(z+.5)*h/n)}if(style>=3){c.lineTo(center,b+h);c.fillStyle='#84dfd4';c.fill()}c.stroke()}c.restore()}
-label((['Crossline','Inline','Channel','Trace','Crossline','Line'][k])+'  /  '+(flat?'Inline':zlabel()),20,23,'#52e2cc')
+c.beginPath();c.moveTo(center,b);for(let z=0;z<n;z++){let v=get(x,z)*($('flip').checked?-1:1);c.lineTo(center+(style==3?Math.max(v,0):style==4?Math.min(v,0):v)*rate*w/m*step*wiggleGain/650,b+(z+.5)*h/n)}if(style>=3){c.lineTo(center,b+h);c.fillStyle='#84dfd4';c.fill()}c.stroke()}c.restore()}
+if(!flat)drawHorizons(a,b,w,h,m,n,id)
+drawDivider(a,b,w,h);drawRuler(a,b,w,h,m,n,id)
+label((['Crossline','Inline','Channel','Trace','Crossline','Line'][k])+'  /  '+(flat?'Inline':verticalTitle()),20,23,'#52e2cc')
 probe=(u,v,click)=>{let x=Math.floor((u-a)/w*m),z=Math.floor((v-b)/h*n)
 if(x<0||x>=m||z<0||z>=n)return ''
 let j=id(x,z);if(j<0)return 'Missing bin'
-if(click==='pick'&&!flat){picks[j]=z;paint();say('Picked sample '+z);return ''}if(click){Z=flat?Z:z;linkTrace(j);switchTab(5)}
-return 'Trace '+(j+1)+'   Sample '+(flat?Z:z)+'   Amplitude '+get(x,z).toPrecision(5)}}
+if(click&&k===2&&ruler&&ruler.points.length<2){velocityPoint(j,z);return ''}
+if(click&&!flat&&(click==='pick'||pencil)){pickHorizon(j,z);return ''}if(click){Z=flat?Z:z;linkTrace(j);switchTab(5)}
+return 'Trace '+metric(j,-1)+' · '+verticalTitle()+' '+verticalValue(flat?Z:z)+' · '+readValues(j,flat?Z:z)}}
 function plot(){
 let n=D.variable?Math.min(val(trace,16)||D.n,D.n):D.n,w=(W-150)*zoom,h=(L-180)*zoom*V,[a,b]=frame(w,h,t=>+(traceStart(trace)+t*(n-1)*traceStep(trace)).toFixed(3),t=>((1-2*t)*limit).toPrecision(3))
 for(let i=0;i<=10;i++){line([a+w*i/10,b],[a+w*i/10,b+h],'#233141');line([a,b+h*i/10],[a+w,b+h*i/10],i==5?'#74879b':'#233141')}
@@ -331,13 +346,13 @@ label('Trace '+(trace+1)+'    RMS '+Math.sqrt(sum/n).toPrecision(4)+'    Peak '+
 label(zlabel(),W/2,L-25)
 probe=u=>{let z=Math.round((u-a)/w*(n-1));return z>=0&&z<n?'Sample '+z+' • '+amp(trace,z).toPrecision(6):''}}
 function mapView(){
-if(D.shape&&field!=-1&&field!=0&&![20,21,16,24,25,26].includes(field)){label('No SEG-Y fields in NPY. Select Sequence or a grid index.',20,50);return}
+if(D.shape&&field!=-1&&field!=0&&![20,21,16,24,25,26,31].includes(field)){label('No SEG-Y fields in NPY. Select Sequence or a grid index.',20,50);return}
 let count=pool.length,data=new Float64Array(3*count),min=Infinity,max=-Infinity,x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity
 if(D.shape&&coords>0&&coords<4){label('NPY has no XY coordinates. Choose grid or trace index.',20,50);return}
 if(!count)return;for(let l=0;l<count;l++){let j=pool[l]
 let x=coords==4?metric(j,-1):val(j,[21,11,13,18][coords]),y=coords==4?metric(j,field):val(j,[20,12,14,19][coords]),v=metric(j,field)
 data[3*l]=x;data[3*l+1]=y;data[3*l+2]=v
-if(Number.isFinite(v)){min=Math.min(min,v);max=Math.max(max,v)}x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+if(!Number.isFinite(v))continue;min=Math.min(min,v);max=Math.max(max,v);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
 if(!Number.isFinite(min))return label('No finite header values',20,32)
 let w=(W-165)*zoom,h=(L-185)*zoom
 if(coords>0&&coords<4&&x1>x0&&y1>y0){let scale=Math.min(w/(x1-x0),h/(y1-y0));w=scale*(x1-x0);h=scale*(y1-y0)}
@@ -386,4 +401,4 @@ let b=document.createElement('button');b.textContent=k;b.onclick=async()=>{try{$
 let del=document.createElement('button');del.textContent='Delete';del.onclick=async()=>{if(confirm('Delete this cached copy?')){await cache('delete',k);r.remove()}}
 r.append(b,del);list.append(r)}
 $('dlg').showModal()}catch(e){say(e.message)}}
-</script><script src="studio.js"></script><script>demo()</script></html>
+</script><script src="studio.js"></script><script src="interpret.js"></script><script>demo()</script></html>

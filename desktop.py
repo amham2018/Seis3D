@@ -7,7 +7,7 @@ import threading
 import webbrowser
 
 ROOT = Path(__file__).resolve().parent
-FILES = {"/" + name for name in ("index.html", "studio.js", "sw.js",
+FILES = {"/" + name for name in ("index.html", "studio.js", "interpret.js", "sw.js",
          "manifest.webmanifest", "icon192.png", "icon512.png", "LICENSE.txt")}
 
 class Static(http.server.SimpleHTTPRequestHandler):

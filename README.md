@@ -1,8 +1,18 @@
-# Seis3D 0.2 · Survey workstation
+# Seis3D 0.3 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## New in 0.3
+
+[Read the comparative review, evidence and limitations](REVIEW.md).
+
+- **Survey scan** displays loaded geometry, repeat counts, coverage, sampled coordinate units and text-header CRS clues. Scan other signed 32-bit inline/crossline byte locations before applying them. Applying a mapping clears the reference and prediction layer. A SEG-Y export writes mapped IL and XL into the standard words. A fixed-length conflict is flagged in QC and original trace words remain inspectable.
+- **Index whole file** appears for eligible windowed fixed-record files and 3D arrays. For SEG-Y or SU verify stacked geometry first. An in-memory index supports up to three million traces. The scan can read most of the file. Closing the dialog cancels it. Choose a fully populated rectangle within the displayed memory budget. The region is a new dataset with local trace numbers. Use Change region to reuse the index. Save edits, picks and exports before changing windows. Reopen the original file to rebuild an index after closing the app.
+- **Compare** loads a second SEG-Y, SU or NPY that fits memory. Confirm registration first. Use the same header mapping for both stacked SEG-Y files. Stacked files align by bin. A 3D array follows ascending grid positions. Unstructured inputs use trace order. Swipe, blend or subtract in Section. Metrics compare the selected samples of current A and unprocessed B. Exports and the trace plot still use A. No automatic spatial or temporal resampling is performed.
+- **Horizons** manages up to 12 named layers. Pick on a vertical Section with Shift-click or Pick. Use Esc to stop and Ctrl/Cmd+Z for pick undo. Fill between seeds uses displayed order, so do not fill across unrelated traces. Optional snapping searches a symmetric sample gate. Map the active layer or inspect projected guides on intersecting slices. Save and reload via the Horizons CSV controls. The simple Lines & picks CSV is a separate single-layer format.
+- **Display** controls approximate constant-velocity depth in vertical sections, wiggle spacing and swing, and scaled PNG redraws. Depth assumes two-way time and does not alter samples. On shot gathers choose Velocity for a two-point linear or hyperbolic fit using header offset. Confirm distance units before measuring.
 
 ## Start with a survey
 
@@ -46,6 +56,6 @@ python arrays.py input.npy prediction.npy --model model.onnx --squeeze
 
 ## Testing and deployment
 
-Run `python desktop.py --serve` and in another terminal run `python -m pip install numpy playwright`, `python -m playwright install chromium` and `python test_viewer.py`. The suite uses synthetic fixtures. To test a deployment supply its URL as the first argument.
+Run `python desktop.py --serve` and in another terminal run `python -m pip install numpy playwright`, `python -m playwright install chromium` then `python test_viewer.py` and `python test_interpret.py`. The suite uses synthetic fixtures. To test a deployment supply its URL as the first argument.
 
 Under Settings → Pages → Build and deployment select **Deploy from a branch**, then choose main or any branch containing all viewer files, select **/ (root)** and save. Pushes to the selected branch publish automatically. This leaves the repository default branch unchanged.
