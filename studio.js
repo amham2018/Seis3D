@@ -1,0 +1,752 @@
+// Seis3D 0.2 • Proprietary • All rights reserved
+'use strict'
+let previousData,sourceFile,originTime=0,timingIssue=false,processed=null,overlayData=null,
+    opacity=.6,threshold=.5,order=0,pathIds=[],pool=[],stats,fold,undo=[],picks=[],pipeline='',factor=1,dtype='Int32',showProcessed=true,backup=null
+const types=['Int8','Int16','Int32','Uint8','Uint16','Uint32','Float32','Float64']
+fields.push(['Bin occupancy'],['RMS'],['Peak magnitude'],['Dead trace'],['Azimuth °'],['Absolute offset'],['Midpoint X'],['Midpoint Y'])
+const isWindow=()=>D.total>D.count&&!D.preview
+const traceStep=j=>D.shape||D.demo?D.dt||1:val(j,17)/1000||D.dt||1
+const traceStart=j=>D.shape||D.demo?0:val(j,15)*(D.su||!D.rev?1:scalar(raw(j,215,2)))
+function scalar(s){return s<0?-1/s:s||1}
+function prepare(d){
+ processor?.terminate();clearInterval(shotTimer);shotTimer=null;if(gpu){gpu.source=null;gpu.mask=null}
+ processed=overlayData=stats=fold=backup=null;pipeline='';undo=[];picks=[];pathIds=[];order=0;showProcessed=true
+ pool=Array.from({length:d.count},(_,i)=>i)
+ H=new DataView(d.headers.buffer)
+ originTime=traceStart(0)
+ timingIssue=!d.shape&&!d.demo&&pool.some(j=>traceStart(j)!=originTime||traceStep(j)!=traceStep(0))
+ if(!d.shape&&!d.demo){d.dt=timingIssue?0:val(0,17)/1000||d.dt;if(timingIssue)originTime=0}
+ summary()
+}
+function summary(){
+ $('summary').textContent=pool.length.toLocaleString()+' / '+D.count.toLocaleString()+' traces'+(pipeline?' · '+pipeline:'')+(overlayData?' · ML layer':'')
+}
+function updateStatus(uncertain){
+ let msg=[]
+ if(D.preview)msg.push('Preview only • validating input')
+ if(isWindow())msg.push('2D window • '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+'. QC and exports cover this window only.'+(D.source?'<div class=row>Start <input id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div><div class=row><button onclick="jump(-1)">Previous</button><button onclick="jump(1)">Next</button></div>':''))
+ if(uncertain)msg.push('Possible gathers. Verify shot and channel headers. For stacked data choose Confirmed stacked grid under Import mode and reopen.')
+ if(timingIssue)msg.push('Mixed delays or sample intervals. Sections use sample indices. Inspect individual traces for time.')
+ if(D.variable)msg.push('Variable lengths • blank padding. Displayed by sample.')
+ if(D.su)msg.push('SU assumed '+(D.little?'little':'big')+' endian IEEE32. Check headers.')
+ $('status').innerHTML=msg.join('<br>')
+ $('bench').inert=!!D.preview
+}
+function jump(dir=0){
+ let offset=dir?D.offset+dir*D.capacity:Math.round(+$('firstTrace').value)-1
+ if(offset>=D.total)return say('Already at last window')
+ openFile(D.source,Math.max(0,offset))
+}
+function failLoad(message){
+ if(D?.preview&&previousData)loadData(previousData)
+ else if(D?.preview)demo()
+ say('Import stopped • '+message)
+ $('status').prepend(document.createTextNode('Import failed. Showing previous survey. '+message+' '))
+}
+function setType(index){
+ dtype=types[index];width=parseInt(dtype.match(/\d+/)[0])/8;custom=Math.min(241-width,custom);switchTab(tab)
+}
+function gather(){
+ let ids=groups.get(shots[S])||[]
+ return order?ids.slice().sort((a,b)=>val(a,[0,5,2,13][order])-val(b,[0,5,2,13][order])):ids
+}
+function linkTrace(j){
+ trace=j
+ if(volume){A=Y.indexOf(val(j,20));B=X.indexOf(val(j,21))}
+ if(shots.length)S=Math.max(0,shots.indexOf(val(j,1)))
+}
+function peakCell(get,x,y,w,h,u,v){
+ let x0=Math.floor(x*w/u),y0=Math.floor(y*h/v),x1=Math.floor((x+1)*w/u),y1=Math.floor((y+1)*h/v)
+ let best=NaN,mag=-1
+ for(let i=x0;i<x1;i++)for(let j=y0;j<y1;j++){
+  let a=get(i,j)
+  if(Math.abs(a)>mag){best=a;mag=Math.abs(a)}
+ }
+ return best
+}
+function drawSection(a,b,w,h,m,n,get,id,flat){
+ let x0=Math.max(0,Math.floor(-a*m/w)),x1=Math.min(m,Math.ceil((W-a)*m/w))
+ let y0=Math.max(0,Math.floor(-b*n/h)),y1=Math.min(n,Math.ceil((L-b)*n/h))
+ if(x1<=x0||y1<=y0)return
+ let u=x1-x0,v=y1-y0,rect=[a+w*x0/m,b+h*y0/n,w*u/m,h*v/n]
+ let im=raster(u,v,(x,y)=>get(x+x0,y+y0))
+ c.imageSmoothingEnabled=false;c.drawImage(im,...rect)
+ if(overlayData){
+  const mask=document.createElement('canvas'),mw=mask.width=im.width,mh=mask.height=im.height,ctx=mask.getContext('2d'),pixels=ctx.createImageData(mw,mh)
+  for(let x=0;x<mw;x++)for(let y=0;y<mh;y++){
+   let p=4*(y*mw+x),xx=x0+Math.floor(x*u/mw),yy=y0+Math.floor(y*v/mh),j=id(xx,yy)
+   let value=overlayData[j*D.n+(flat?Z:yy)]
+   if(value>=threshold)pixels.data.set([255,196,0,Math.round(255*opacity)],p)
+  }
+  ctx.putImageData(pixels,0,0);c.drawImage(mask,...rect)
+ }
+ if(!flat&&picks.length)for(let x=x0;x<x1;x++){
+  let j=id(x,0),z=picks[j];if(z===undefined)continue
+  c.fillStyle='#00ffcb';c.fillRect(a+w*(x+.5)/m-2,b+h*(z+.5)/n-2,5,5)
+ }
+}
+function measure(){
+ if(stats)return
+ stats=new Float64Array(D.count*4)
+ for(let j=0;j<D.count;j++){
+  let sum=0,max=0,valid=0,length=D.variable?val(j,16)||D.n:D.n
+  for(let i=0;i<length;i++){let x=D.values[j*D.n+i];if(!Number.isFinite(x))continue;sum+=x*x;max=Math.max(max,Math.abs(x));valid++}
+  stats.set([Math.sqrt(sum/(valid||1)),max,+(valid>0&&!max),length-valid],4*j)
+ }
+}
+function binKey(j){return val(j,20)+','+val(j,21)}
+function attribute(j,i){
+ if(i==23){
+  if(!fold){fold=new Map();for(let k=0;k<D.count;k++){let key=binKey(k);fold.set(key,(fold.get(key)||0)+1)}}
+  return fold.get(binKey(j))
+ }
+ if(i<=26){measure();return stats[4*j+i-24]}
+ let sx=val(j,11),sy=val(j,12),gx=val(j,13),gy=val(j,14)
+ return i==27?(Math.atan2(gx-sx,gy-sy)*180/Math.PI+360)%360:i==28?Math.abs(val(j,5)):i==29?(sx+gx)/2:(sy+gy)/2
+}
+const lab=$('lab'),closeLab=()=>lab.close(),num=id=>Number($(id).value)
+function panel(title,html){
+ lab.innerHTML='<button class=close onclick="closeLab()">Close</button><h2>'+title+'</h2>'+html+'<output id=warning></output>'
+ if(!lab.open)lab.showModal()
+}
+function warn(msg){if(lab.open)$('warning').textContent=msg;else say(msg)}
+function input(id,title,value='',step='any'){return '<label>'+title+' <input type=number id="'+id+'" value="'+value+'" step="'+step+'"></label>'}
+function choice(id,items,index=0){return '<select id="'+id+'">'+items.map((s,i)=>'<option value="'+i+'" '+(i==index?'selected':'')+'>'+s.replaceAll('<','&lt;')+'</option>').join('')+'</select>'}
+function listFields(id,idx){
+ return '<select id="'+id+'">'+[...D.shape?[20,21,16,24,25,26]:fields.keys(),-1].map(i=>'<option value="'+i+'" '+(i==idx?'selected':'')+'>'+(i==-1?'Trace number':fields[i][0])+'</option>').join('')+'</select>'
+}
+const metric=(j,k)=>k<0?j+1+(D.offset||0):val(j,k)
+function queryPanel(){
+ panel('Select traces',`<p>Combine inclusive ranges. Leave bounds empty to ignore them. The selection controls the table, map, All traces section, processing exports and QC.</p>
+ ${[0,1,2].map(i=>'<div class=row>'+listFields('q'+i,[-1,20,21][i])+input('from'+i,'Min')+input('to'+i,'Max')+'</div>').join('')}
+ <div class=row>Sort by ${listFields('sortBy',-1)} ${choice('direction',['Ascending','Descending'])}</div>
+ <div class=row><button class=primary onclick="filterTraces()">Apply</button><button onclick="chooseAll()">Clear</button><button onclick="distribution()">Histogram of first field</button></div><div id=hist></div>`)
+}
+function distribution(){
+ let k=num('q0'),data=pool.map(j=>metric(j,k)).filter(Number.isFinite).sort((a,b)=>a-b)
+ if(!data.length)return warn('No finite values')
+ let low=data[0],high=data.at(-1),mean=data.reduce((a,b)=>a+b,0)/data.length,sd=Math.sqrt(data.reduce((s,x)=>s+(x-mean)**2,0)/data.length)
+ let bins=new Array(32).fill(0)
+ data.forEach(v=>bins[Math.min(31,Math.floor(32*(v-low)/(high-low||1)))]++)
+ $('hist').innerHTML='<p>Range '+low+' to '+high+' · Mean '+mean.toPrecision(5)+' · SD '+sd.toPrecision(5)+' · '+new Set(data).size+' unique</p><canvas id=bars width=600 height=100></canvas>'
+ let g=$('bars').getContext('2d');g.fillStyle='#52e2cc';bins.forEach((v,i)=>g.fillRect(i*18,100,16,-98*v/Math.max(...bins)))
+}
+function chooseAll(){usePool(Array.from({length:D.count},(_,j)=>j))}
+function usePool(ids){
+ if(!ids.length)return warn('No matching traces')
+ pool=ids;page=0;summary();closeLab()
+ if(tab==4||tab==3)switchTab(tab);else{sectionType=3;switchTab(1)}
+}
+function filterTraces(){
+ let cond=[0,1,2].map(i=>[num('q'+i),$('from'+i).value,$('to'+i).value])
+ let ids=[],sort=num('sortBy'),sign=num('direction')?-1:1
+ for(let j=0;j<D.count;j++)if(cond.every(([k,l,r])=>(!l||metric(j,k)>=+l)&&(!r||metric(j,k)<=+r)))ids.push(j)
+ ids.sort((a,b)=>sign*(metric(a,sort)-metric(b,sort)));usePool(ids)
+}
+let issues
+function qc(){
+ measure()
+ issues={'Dead traces':[],'Non-finite samples':[],'Peak > 8× median nonzero peak':[]}
+ let peaks=pool.map(j=>stats[j*4+1]).filter(Boolean).sort((a,b)=>a-b),med=peaks[Math.floor(peaks.length/2)]||0
+ if(!D.shape)Object.assign(issues,{'Zero source XY':[],'Timing differs from first trace':[],'Repeated inline / crossline':[]})
+ let bins=new Set()
+ for(let j of pool){
+  if(stats[j*4+2])issues['Dead traces'].push(j)
+  if(stats[j*4+3])issues['Non-finite samples'].push(j)
+  if(stats[j*4+1]>8*med)issues['Peak > 8× median nonzero peak'].push(j)
+  if(!D.shape){
+   if(!val(j,11)&&!val(j,12))issues['Zero source XY'].push(j)
+   if(traceStart(j)!=traceStart(0)||traceStep(j)!=traceStep(0))issues['Timing differs from first trace'].push(j)
+   if(val(j,20)||val(j,21)){bins.add(binKey(j));if(attribute(j,23)>1)issues['Repeated inline / crossline'].push(j)}
+  }
+ }
+ let gaps=volume?G.reduce((a,j)=>a+(j<0),0):null
+ panel('Survey QC',`<p id=surveyName></p><p>Original samples · ${pool.length} selected traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
+ <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
+ <p>Flags are screening checks. Repeated bins use the entire loaded window and can be expected in prestack data. Empty bins exclude wholly absent lines.</p>
+ <div class=row><button onclick="report()">CSV report</button><button onclick="window.print()">Print / PDF</button><button onclick="chooseAll()">All traces</button></div>`)
+ $('surveyName').textContent=D.name
+}
+function report(){download(new Blob(['Check,Count,Trace numbers\n'+Object.entries(issues).map(([k,v])=>k+','+v.length+',"'+v.map(j=>metric(j,-1)).join(' ')+'"').join('\n')]),'QC.csv')}
+function editPanel(){
+ if(D.shape)return say('NPY arrays have no SEG-Y headers')
+ panel('Trace header editor',`<p>Define the custom field or replace its raw value across ${pool.length} selected traces. Geometry and timing fields are protected. Export a copy to retain changes.</p>
+ <div class=row>${input('byte','Byte',custom,1)} ${choice('typ',types,types.indexOf(dtype))} ${input('mult','Scale',factor)}</div>
+ <div class=row><button onclick="defineField()">Set field</button><button onclick="saveTemplate()">Save template</button><button onclick="useTemplate()">Load template</button></div>
+ <div class=row>${input('replacement','Raw value')}<button onclick="editValues()">Replace selected</button><button onclick="undoEdit()">Undo</button></div>`)
+}
+function definition(){
+ let p=num('byte'),t=types[num('typ')],w=parseInt(t.match(/\d+/)[0])/8,f=num('mult')
+ if(!Number.isInteger(p)||p<1||p+w>241||!f)throw Error('Check byte range and nonzero scalar')
+ return [p,t,w,f]
+}
+function defineField(){
+ try{[custom,dtype,width,factor]=definition();field=22;closeLab();switchTab(3)}catch(e){warn(e.message)}
+}
+function saveTemplate(){try{localStorage.setItem('Seis3D-field',JSON.stringify(definition()));warn('Saved in this browser')}catch(e){warn(e.message)}}
+function useTemplate(){let v=JSON.parse(localStorage.getItem('Seis3D-field'));if(!v)return warn('No saved template');$('byte').value=v[0];$('typ').value=types.indexOf(v[1]);$('mult').value=v[3]}
+function editValues(){
+ try{
+  let [p,t,w]=definition(),v=num('replacement'),test=new DataView(new ArrayBuffer(8))
+  if(!$('replacement').value)throw Error('Enter a value')
+  if([[9,16],[109,118],[189,196],[215,216]].some(([a,b])=>p<=b&&p+w>a))throw Error('Protected trace identification, geometry or timing field')
+  test['set'+t](0,v);if(!Number.isFinite(test['get'+t](0))||(!t.startsWith('Float')&&test['get'+t](0)!=v))throw Error('Value outside field range')
+  let data=new Uint8Array(pool.length*w)
+  pool.forEach((j,k)=>{let a=j*240+p-1;data.set(D.headers.subarray(a,a+w),k*w);H['set'+t](a,v,D.little)})
+  undo.push({p,w,data,ids:pool.slice()});if(undo.length>8)undo.shift()
+  defineField()
+ }catch(e){warn(e.message)}
+}
+function undoEdit(){
+ let op=undo.pop();if(!op)return warn('No edits to undo')
+ op.ids.forEach((j,k)=>D.headers.set(op.data.subarray(k*op.w,(k+1)*op.w),j*240+op.p-1));closeLab();switchTab(3)
+}
+// Radix-2 transform shared by trace processing and spectrum views
+function fft(r,i,inverse=false){
+ const n=r.length
+ for(let a=1,b=0;a<n;a++){
+  let mask=n>>1;while(b&mask){b^=mask;mask>>=1}b|=mask
+  if(a<b){[r[a],r[b]]=[r[b],r[a]];[i[a],i[b]]=[i[b],i[a]]}
+ }
+ for(let len=2;len<=n;len*=2){
+  const angle=(inverse?2:-2)*Math.PI/len,cs=Math.cos(angle),sn=Math.sin(angle)
+  for(let p=0;p<n;p+=len){
+   let x=1,y=0
+   for(let k=p;k<p+len/2;k++){
+    const j=k+len/2,u=x*r[j]-y*i[j],v=x*i[j]+y*r[j]
+    r[j]=r[k]-u;i[j]=i[k]-v;r[k]+=u;i[k]+=v
+    const z=x*cs-y*sn;y=x*sn+y*cs;x=z
+   }
+  }
+ }
+ if(inverse)for(let j=0;j<n;j++){r[j]/=n;i[j]/=n}
+}
+function transform(values,n,dt,opt){
+ const out=new Float32Array(values.length),size=2**Math.ceil(Math.log2(n)),r=new Float64Array(size),im=new Float64Array(size),power=new Float64Array(n+1)
+ for(let base=0;base<values.length;base+=n){
+  r.fill(0);im.fill(0);let avg=0
+  for(let k=0;k<n;k++)avg+=r[k]=values[base+k]||0
+  if(opt.dc)for(let k=0;k<n;k++)r[k]-=avg/n
+  if(opt.low||opt.high||opt.notch||opt.phase||opt.attr>=3){
+   fft(r,im)
+   for(let k=0;k<size;k++){
+    let freq=Math.min(k,size-k)*1000/(dt*size),sgn=k>size/2?-1:1,theta=sgn*opt.phase*Math.PI/180
+    let gain=freq<opt.low||opt.high&&freq>opt.high||opt.notch&&Math.abs(opt.notch-freq)<opt.band/2?0:1
+    if(opt.attr>=3)gain*=k>size/2?0:k==0||k==size/2?1:2
+    let tmp=r[k];r[k]=gain*(tmp*Math.cos(theta)-im[k]*Math.sin(theta));im[k]=gain*(tmp*Math.sin(theta)+im[k]*Math.cos(theta))
+   }
+   fft(r,im,true)
+  }
+  let last=0
+  for(let k=0;k<n;k++){
+   let phase=Math.atan2(im[k],r[k]),v=r[k]
+   switch(opt.attr){
+    case 1:v=k?(r[k]-r[k-1])*1000/dt:0;break
+    case 2:v=(k?out[base+k-1]:0)+r[k]*dt/1000;break
+    case 3:v=im[k];break
+    case 4:v=Math.hypot(v,im[k]);break
+    case 5:v=phase*180/Math.PI;break
+    case 6:v=k?Math.atan2(Math.sin(phase-last),Math.cos(phase-last))*1000/(2*Math.PI*dt):0;break
+   }
+   last=phase;out[base+k]=v;power[k+1]=power[k]+v*v
+  }
+  for(let k=0;k<n;k++){
+   let a=opt.agc?Math.max(0,k-opt.agc):0,b=opt.agc?Math.min(n,k+opt.agc+1):n
+   let div=opt.agc||opt.rms?Math.sqrt(Math.max(0,power[b]-power[a])/(b-a))||1:1
+   out[base+k]=Number.isFinite(values[base+k])?out[base+k]*(1+k*dt/1000)**opt.timeGain/div:NaN
+  }
+ }
+ return out
+}
+let processor=null,originalClip=1,newClip=1
+function processPanel(){
+ panel('Trace processing',`<p>Recompute the entire loaded window from original samples. Filters use FFT cutoffs. Zero means off. AGC takes precedence over full-trace RMS.</p>
+ <div class=row>${input('dtp','Interval ms',D.dt||1)} ${input('agc','AGC ms',0)} ${input('tg','Gain (1+t)ⁿ',0)}</div>
+ <div class=row><label><input type=checkbox id=dc> Remove DC</label><label><input type=checkbox id=rms> RMS normalize</label></div>
+ <div class=row>${input('low','Low Hz',0)} ${input('high','High Hz',0)} ${input('notch','Notch Hz',0)} ${input('band','Width Hz',4)}</div>
+ <div class=row>${input('phase','Phase °',0)} ${choice('attr',['Amplitude','Derivative','Integral','Hilbert','Envelope','Instantaneous phase °','Instantaneous frequency Hz'])}</div>
+ <div class=row>${input('percent','Clip percentile',99)}<button onclick="clip=percentClip(processed||D.values,num('percent'));paint();closeLab()">Set clip only</button></div>
+ <div class=row><button class=primary onclick="applyProcess()">Apply</button><button onclick="toggleProcess()">Compare A / B</button><button onclick="clearProcess()">Restore original</button></div>`)
+}
+function percentClip(arr,p){
+ let s=[];for(let j=0;j<arr.length;j+=Math.ceil(arr.length/150000))if(Number.isFinite(arr[j]))s.push(Math.abs(arr[j]))
+ s.sort((a,b)=>a-b);return s[Math.floor((s.length-1)*Math.min(100,Math.max(0,p))/100)]||s.at(-1)||1
+}
+function applyProcess(){
+ let dt=num('dtp'),opt={agc:num('agc')?Math.max(1,Math.round(num('agc')/(2*dt))):0,dc:$('dc').checked,rms:$('rms').checked,timeGain:num('tg'),low:num('low'),high:num('high'),notch:num('notch'),band:num('band'),phase:num('phase'),attr:num('attr')}
+ if(timingIssue||D.variable)return warn('Requires uniform trace lengths and timing')
+ if(dt<=0||num('agc')<0||opt.low<0||opt.high>500/dt||opt.low>500/dt||opt.high&&opt.low>=opt.high||opt.notch<0||opt.notch>500/dt||opt.band<=0||Math.abs(opt.timeGain)>6)return warn('Check interval, filter limits, Nyquist and gain exponent (±6)')
+ let d=D,p=num('percent')
+ processor?.terminate()
+ let url=URL.createObjectURL(new Blob([fft.toString(),'\n',transform.toString(),'\nonmessage=e=>{let a=transform(...e.data);postMessage(a,[a.buffer])}']))
+ processor=new Worker(url);URL.revokeObjectURL(url)
+ processor.onmessage=e=>{
+  if(D!==d)return
+  if(!backup)originalClip=clip
+  processed=backup=e.data;newClip=clip=percentClip(processed,p);pipeline='Processed';summary();paint();say('Processing complete • B toggles original')
+ }
+ processor.onerror=e=>say(e.message)
+ processor.postMessage([D.values,D.n,dt,opt]);closeLab();say('Processing traces…')
+}
+function toggleProcess(){
+ if(!backup)return warn('Apply processing first')
+ processed=processed?null:backup;clip=processed?newClip:originalClip;pipeline=processed?'Processed':'Original';summary();paint();closeLab()
+}
+function clearProcess(){processor?.terminate();if(backup)clip=originalClip;backup=processed=null;pipeline='';summary();paint();closeLab()}
+function spectrum(){
+ panel('Frequency analysis',`<div class=row>Trace ${trace+1} ${input('freqdt','Interval ms',traceStep(trace))} ${choice('spec',['Single trace','Mean of selection','Spectrogram','F–K • selection order'])}<button onclick="drawSpec()">Calculate</button></div><canvas width=900 height=400 id=sp></canvas><p id=spInfo></p><button onclick="$('sp').toBlob(b=>download(b,'spectrum.png'))">Save PNG</button>`)
+ drawSpec()
+}
+function drawSpec(){
+ const dt=num('freqdt'),kind=num('spec'),el=$('sp'),g=el.getContext('2d'),n=D.n
+ if(!(dt>0)||n<4)return warn('Need a positive sample interval and at least four samples')
+ if(kind==1&&timingIssue)return warn('Choose a consistent sample interval before averaging')
+ let N=2**Math.ceil(Math.log2(kind==2?Math.min(128,n):n)),m=kind==3?2**Math.ceil(Math.log2(Math.min(256,pool.length))):1
+ if(N*m>4194304)return warn('Reduce the trace count for F–K')
+ function spec(j,start=0){
+  let r=new Float64Array(N),i=new Float64Array(N),len=Math.min(N,n-start)
+  for(let k=0;k<len;k++)r[k]=(amp(j,k+start)||0)*(.5-.5*Math.cos(2*Math.PI*k/(len-1)))
+  fft(r,i);return [r,i]
+ }
+ let peaks=0,at=0,sums=new Float64Array(N/2+1),grid=[]
+ if(kind==3){
+  let pairs=pool.slice(0,m).map(j=>spec(j))
+  for(let x=0;x<m;x++)grid.push(new Float32Array(N/2+1))
+  for(let k=0;k<=N/2;k++){
+   let r=new Float64Array(m),i=new Float64Array(m)
+   pairs.forEach(([a,b],x)=>{r[x]=a[k];i[x]=b[k]});fft(r,i)
+   for(let x=0;x<m;x++)grid[(x+Math.floor(m/2))%m][k]=Math.hypot(r[x],i[x])
+  }
+ }else{
+  let ids=kind==1?pool:[trace],steps=kind==2?Math.max(1,Math.min(512,n-N+1)):1
+  for(let j of ids)for(let x=0;x<steps;x++){
+   let [r,i]=spec(j,Math.floor(x*(n-N)/Math.max(1,steps-1))),col=new Float32Array(N/2+1)
+   for(let k=0;k<=N/2;k++){col[k]=Math.hypot(r[k],i[k]);sums[k]+=col[k]/ids.length}
+   if(kind==2)grid.push(col)
+  }
+ }
+ g.fillStyle='#0a1019';g.fillRect(0,0,900,400);g.fillStyle='#dcebf4';g.font='16px monospace'
+ if(kind<2){
+  sums.forEach((a,k)=>{if(a>peaks){peaks=a;at=k}})
+  g.beginPath();sums.forEach((v,k)=>g.lineTo(50+805*k/(N/2),345-310*v/(peaks||1)));g.strokeStyle='#52e2cc';g.stroke()
+  for(let k=0;k<=5;k++)g.fillText((100*k/dt).toFixed(1),40+161*k,375)
+  $('spInfo').textContent='Frequency (Hz) · normalized Hann amplitude · peak '+(1000*at/(N*dt)).toFixed(2)+' Hz'+(!D.dt?' · verify assumed interval':'')
+ }else{
+  let colors=ramp(ramps[3]).map(a=>'rgb('+a+')')
+  for(let col of grid)for(let v of col)peaks=Math.max(peaks,v)
+  grid.forEach((col,x)=>{for(let k=0;k<col.length;k+=Math.ceil(col.length/320)){g.fillStyle=colors[Math.round(1023*Math.sqrt(col[k]/(peaks||1)))];g.fillRect(75+x*800/grid.length,340-k*310/col.length,Math.ceil(800/grid.length),Math.ceil(310/col.length)+1)}})
+  g.fillStyle='white';g.fillText((500/dt).toFixed(1),4,35);g.fillText('0 Hz',4,345)
+  $('spInfo').textContent=kind==3?'Spatial frequency −0.5 to <0.5 cycles/trace · first '+Math.min(256,pool.length)+' selected traces · assumes uniform spacing':'Window centers along trace · '+N+' samples/window'
+ }
+}
+function linePanel(){
+ panel('Lines & picks',`<p>Click a section to inspect a trace. Shift-click without dragging to pick a sample. Pick positions are in sample index space.</p>
+ <div class=row><button onclick="savePicks()">Picks CSV</button><button onclick="picks=[];paint();closeLab()">Clear picks</button></div>
+ <div class=row>${input('percentPeak','First break · % of trace peak',20)}<button onclick="autoPick()">Pick selection</button></div>
+ ${volume?'<p>Random line through the 3D grid. Enter inline, crossline pairs on separate lines.</p><textarea id=vertices rows=4>'+Y[0]+','+X[0]+'\n'+Y.at(-1)+','+X.at(-1)+'</textarea><button onclick="makeLine()">Open section</button>':''}`)
+}
+function autoPick(){
+ let pct=num('percentPeak')/100;if(!(pct>0&&pct<=1))return warn('Choose 1–100%')
+ for(let j of pool){
+  let peak=0;delete picks[j]
+  for(let k=0;k<D.n;k++)peak=Math.max(peak,Math.abs(amp(j,k)||0))
+  if(peak)for(let k=0;k<D.n;k++)if(Math.abs(amp(j,k))>=pct*peak){picks[j]=k;break}
+ }
+ closeLab();if(tab!=1){sectionType=3;switchTab(1)}else paint()
+}
+function savePicks(){let s='Trace,Sample,Time_ms\n';picks.forEach((z,j)=>s+=[metric(j,-1),z,D.dt||!D.shape&&val(j,17)?traceStart(j)+z*traceStep(j):''].join(',')+'\n');download(new Blob([s]),'picks.csv')}
+function makeLine(){
+ let nodes=$('vertices').value.trim().split(/\n/).map(s=>s.split(',').map(Number)).map(([y,x])=>[Y.indexOf(y),X.indexOf(x)])
+ if(nodes.length<2||nodes.some(v=>v.includes(-1)))return warn('Use inline and crossline numbers present in this volume')
+ let ids=[]
+ for(let k=1;k<nodes.length;k++){
+  let [a,b]=nodes[k-1],[u,v]=nodes[k],s=Math.max(Math.abs(a-u),Math.abs(b-v))
+  for(let i=k==1?0:1;i<=s&&s;i++)ids.push(at(Math.round(b+(v-b)*i/s),Math.round(a+(u-a)*i/s)))
+ }
+ if(!ids.length)return warn('Line has no length')
+ pathIds=ids;sectionType=5;closeLab();switchTab(1)
+}
+document.addEventListener('keydown',e=>{
+ if(lab.open||$('dlg').open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return
+ if(e.key.toLowerCase()=='b'&&backup)toggleProcess()
+ if(e.key=='Home')reset()
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){
+  let dir=e.key=='ArrowLeft'?-1:1
+  if(tab==5){linkTrace(Math.max(0,Math.min(D.count-1,trace+dir)));switchTab(5)}
+  else{let key=tab==0?(e.shiftKey?'B':e.altKey?'Z':'A'):['A','B','S','','Z'][sectionType];if(key&&$('r'+key))moveAxis(key,+$('r'+key).value+dir)}
+ }
+})
+function mlPanel(){
+ panel('Prediction layer',`<p>Choose a co-registered, trace-major NumPy array. For a 3D prediction use ascending [inline, crossline, sample]. Confirm spatial alignment before interpreting.</p>
+ <input type=file id=layer accept=".npy,.npz,.bin,.raw"><div class=row>${input('level','Threshold',threshold)} ${input('alpha','Opacity 0–1',opacity)}</div>
+ <div class=row><button class=primary onclick="applyLayer()">Apply to section</button><button onclick="overlayData=null;summary();paint();closeLab()">Remove</button></div><p>Yellow marks values at or above threshold in density and overlay sections. Export training data from the Export panel.</p>`)
+}
+function applyLayer(){
+ let f=$('layer').files[0]
+ if(num('alpha')<0||num('alpha')>1)return warn('Choose opacity between 0 and 1')
+ opacity=num('alpha');threshold=num('level')
+ if(f){closeLab();openFile(f,0,true)}else if(overlayData){closeLab();switchTab(1)}else warn('Select an array')
+}
+function attach(d){
+ if(!d.shape||d.n!=D.n||d.count!=D.count)return warn('Array must match trace count and sample count')
+ if(d.shape.length==3){
+  if(!volume||d.shape[0]!=Y.length||d.shape[1]!=X.length||G.length!=D.count)return warn('3D predictions require a matching complete grid')
+  overlayData=new Float32Array(d.values.length)
+  G.forEach((j,k)=>overlayData.set(d.values.subarray(k*D.n,(k+1)*D.n),j*D.n))
+ }else overlayData=d.values
+ summary();switchTab(1);say('Prediction overlay • yellow ≥ '+threshold)
+}
+function npHeader(shape,fmt='<f4'){
+ let h="{'descr': '"+fmt+"', 'fortran_order': False, 'shape': ("+shape.join(', ')+"), }"
+ let data=new TextEncoder().encode(h.padEnd(Math.ceil((h.length+11)/64)*64-11,' ')+'\n')
+ return new Uint8Array([147,78,85,77,80,89,1,0,data.length&255,data.length>>8,...data])
+}
+let pendingArray
+async function convertArray(f,overlay){
+ pendingArray={f,overlay}
+ if(!/\.npz$/i.test(f.name)){
+  panel('Raw binary array','<p>Enter dimensions in storage order, samples last. No header or padding.</p><div class=row><input id=dims placeholder="60,300,1000">'+choice('rawtype',['<f4','>f4','<f8','>f8','<i2','>i2','|u1'])+'<button onclick="rawArray()">Open</button></div>')
+  return
+ }
+ try{
+  let tail=new DataView(await f.slice(Math.max(0,f.size-65557)).arrayBuffer()),end=tail.byteLength-22
+  while(end>=0&&tail.getUint32(end,true)!=0x06054b50)end--
+  if(end<0)throw Error('Invalid NPZ directory')
+  let start=tail.getUint32(end+16,true),length=tail.getUint32(end+12,true)
+  if(length>8388608)throw Error('Directory too large')
+  let d=new DataView(await f.slice(start,start+length).arrayBuffer()),entries=[]
+  for(let p=0;p<length;){
+   if(d.getUint32(p,true)!=0x02014b50)throw Error('Invalid archive')
+   let len=d.getUint16(p+28,true),name=new TextDecoder().decode(new Uint8Array(d.buffer,p+46,len))
+   if(name.endsWith('.npy'))entries.push({name,method:d.getUint16(p+10,true),len:d.getUint32(p+20,true),size:d.getUint32(p+24,true),pos:d.getUint32(p+42,true),crc:d.getUint32(p+16,true)})
+   p+=46+len+d.getUint16(p+30,true)+d.getUint16(p+32,true)
+  }
+  if(!entries.length)throw Error('No NumPy arrays found')
+  pendingArray.entries=entries;panel('Choose an array','<div class=row><select id=entry></select><button onclick="unpack()">Open</button></div>')
+  entries.forEach((e,i)=>$('entry').add(new Option(e.name,i)))
+ }catch(e){warn(e.message)}
+}
+function rawArray(){
+ let {f,overlay}=pendingArray,shape=$('dims').value.split(',').map(Number),fmt=$('rawtype').selectedOptions[0].text
+ if(![2,3].includes(shape.length)||!shape.every(x=>Number.isSafeInteger(x)&&x>0)||shape.reduce((a,b)=>a*b)*Number(fmt.at(-1))!=f.size)return warn('Dimensions do not match file size')
+ closeLab();openFile(new File([npHeader(shape,fmt),f],f.name+'.npy'),0,overlay)
+}
+async function unpack(){
+ try{
+  let {f,overlay,entries}=pendingArray,{name,method,len,size,pos,crc}=entries[num('entry')]
+  if(![0,8].includes(method)||size>192000000)throw Error('Choose an array under 192 MB with stored or deflate compression')
+  let h=new DataView(await f.slice(pos,pos+30).arrayBuffer()),start=pos+30+h.getUint16(26,true)+h.getUint16(28,true)
+  let stream=f.slice(start,start+len).stream()
+  if(method)stream=stream.pipeThrough(new DecompressionStream('deflate-raw'))
+  let reader=stream.getReader(),chunks=[],total=0,sum=-1
+  let table=Int32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=(i>>>1)^((i&1)?0xedb88320:0);return i})
+  while(true){let {done,value}=await reader.read();if(done)break;total+=value.length;if(total>size){reader.cancel();throw Error('Invalid size')}chunks.push(value);for(let byte of value)sum=(sum>>>8)^table[(sum^byte)&255]}
+  if(total!=size||(~sum>>>0)!=crc)throw Error('NPZ checksum mismatch')
+  closeLab();openFile(new File(chunks,name),0,overlay)
+ }catch(e){warn(e.message)}
+}
+function exportPanel(){
+ panel('Export & cache',`<p>${pool.length} traces in selection order. Sample indices start at zero and include the final sample. Exports use ${processed?'processed':'original'} amplitudes. NPY files use [trace, sample] order.</p>
+ <div class=row>${input('begin','From',0,1)} ${input('end','Through',D.n-1,1)} ${input('exportDt','Interval µs',Math.round(D.dt*1000),1)}</div>
+ <div class=row><button onclick="exportData('sgy')">SEG-Y IEEE</button><button onclick="exportData('ibm')">SEG-Y IBM</button><button onclick="exportData('npy')">NumPy</button><button onclick="csv()">Header CSV</button></div>
+ <div class=row><button onclick="geo()">GeoJSON points</button><button onclick="portable()">Save .s3dc</button></div>
+ <p>SEG-Y writes a new rev 1 file with standard 240-byte trace headers, source byte order and a regenerated text header. Extended metadata is excluded. Verify output before use.</p>
+ <p>Portable cache includes the loaded window, current headers and original amplitudes, independent of selection. Use Open file to restore.</p>`)
+}
+function ibm(x){
+ if(!x||!Number.isFinite(x))return 0
+ let v=Math.abs(x),e=Math.floor(Math.log2(v)/4)+65,m=Math.round(v*16**(70-e))
+ if(m>=16777216){m=1048576;e++}
+ return ((x<0?0x80000000:0)|(e<<24)|m)>>>0
+}
+async function exportData(type){
+ try{
+  let start=num('begin'),end=num('end'),n=end-start+1,dt=num('exportDt'),little=!!D.little,segy=type!='npy',format=type=='ibm'?1:5
+  if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||n<1)throw Error('Check sample bounds')
+  if(segy&&(D.variable||timingIssue||!Number.isInteger(dt)||dt<1||dt>65535||n>65535))throw Error('Requires uniform timing, valid interval and at most 65535 samples')
+  let delay=originTime+dt*start/1000
+  if(segy&&(!Number.isInteger(delay)||Math.abs(delay)>32767))throw Error('Choose bounds giving a whole millisecond delay within Int16')
+  let stride=(segy?240:0)+4*n,parts=[]
+  if(segy){
+   let h=new DataView(new ArrayBuffer(3600))
+   let cards=['SEIS3D SUBSET • REV 1'.replace('•','-'),'TRACE COUNT '+pool.length+'    INTERVAL US '+dt,'SOURCE SAMPLE RANGE '+start+' THROUGH '+end,'SAMPLE FORMAT '+format]
+   for(let i=1;i<=40;i++)new Uint8Array(h.buffer).set(new TextEncoder().encode(('C'+String(i).padStart(2,'0')+' '+(cards[i-1]||(i==40?'END TEXTUAL HEADER':''))).padEnd(80)),80*(i-1))
+   for(let [p,v] of [[3216,dt],[3218,dt],[3220,n],[3222,n],[3224,format],[3228,volume?4:0],[3254,D.bin?new DataView(D.bin).getUint16(54,little):0],[3500,256],[3502,1]])h.setUint16(p,v,little)
+   parts.push(h.buffer)
+  }else parts.push(npHeader([pool.length,n]))
+  let block=Math.max(1,Math.floor(4194304/stride))
+  for(let k=0;k<pool.length;k+=block){
+   let count=Math.min(block,pool.length-k),d=new DataView(new ArrayBuffer(count*stride))
+   for(let r=0;r<count;r++){
+    let j=pool[k+r],p=r*stride
+    if(segy){
+     if(!D.shape)new Uint8Array(d.buffer,p,240).set(D.headers.subarray(j*240,j*240+240))
+     else {d.setInt32(p+188,val(j,20),little);d.setInt32(p+192,val(j,21),little)}
+     d.setInt32(p+4,k+r+1,little);d.setInt16(p+108,delay,little);d.setInt16(p+214,1,little);d.setUint16(p+114,n,little);d.setUint16(p+116,dt,little);p+=240
+    }
+    for(let z=start;z<=end;z++,p+=4){
+     let v=amp(j,z);if(segy&&!Number.isFinite(v))throw Error('Invalid sample in SEG-Y selection')
+     if(type=='ibm')d.setUint32(p,ibm(v),little);else d.setFloat32(p,v,segy?little:true)
+    }
+   }
+   parts.push(d.buffer)
+  }
+  let blob=new Blob(parts)
+  if(segy){
+   let first=new DataView(await blob.slice(3600,3600+stride).arrayBuffer())
+   if(blob.size!=3600+pool.length*stride||first.getUint16(114,little)!=n)throw Error('Export validation failed')
+  }
+  download(blob,'Seis3D-'+type+(segy?'.sgy':'.npy'))
+ }catch(e){warn(e.message)}
+}
+function geo(){
+ if(D.shape||![1,2,3].includes(coords))return warn('Choose source, receiver or CDP XY in Map and verify geographic degree units first')
+ let features=[]
+ for(let j of pool){
+  let x=val(j,[0,11,13,18][coords]),y=val(j,[0,12,14,19][coords]),units=raw(j,89,2)
+  if(units==2){x/=3600;y/=3600}
+  if(![2,3].includes(units)||Math.abs(x)>180||Math.abs(y)>90) return warn('Requires geographic coordinates in arc seconds or decimal degrees. Projected XY can be exported in CSV.')
+  features.push({type:'Feature',geometry:{type:'Point',coordinates:[x,y]},properties:{trace:metric(j,-1),[field<0?'Trace':fields[field][0]]:metric(j,field)}})
+ }
+ download(new Blob([JSON.stringify({type:'FeatureCollection',features})]),'map.geojson')
+}
+async function portable(){
+ let {source,bin,headers,values,...info}=D
+ let meta=new TextEncoder().encode(JSON.stringify({...info,binary:!!bin})),head=new DataView(new ArrayBuffer(12))
+ head.setUint32(0,0x53334443);head.setUint32(4,1);head.setUint32(8,meta.length)
+ let blob=new Blob([head.buffer,meta,...bin?[bin]:[],headers,values])
+ let hash=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())
+ download(new Blob([blob,hash]),'Seis3D.s3dc')
+}
+async function restoreFile(f){
+ try{
+  if(f.size>235000000||f.size<44)throw Error('Invalid cache length')
+  let b=await f.slice(0,-32).arrayBuffer(),view=new DataView(b),end=12+view.getUint32(8)
+  if(view.getUint32(0)!=0x53334443||view.getUint32(4)!=1||end>b.byteLength)throw Error('Unsupported cache')
+  let hash=new Uint8Array(await crypto.subtle.digest('SHA-256',b)),stored=new Uint8Array(await f.slice(-32).arrayBuffer())
+  if(hash.some((v,i)=>v!==stored[i]))throw Error('Cache checksum failed')
+  let d=JSON.parse(new TextDecoder().decode(b.slice(12,end)))
+  if(!Number.isInteger(d.n)||!Number.isInteger(d.count)||d.n<=0||d.count<=0||d.count>300000||!Number.isFinite(d.dt)||d.dt<0||typeof d.name!='string'||typeof d.text!='string'||d.shape&&(!Array.isArray(d.shape)||![2,3].includes(d.shape.length)||!d.shape.every(v=>Number.isSafeInteger(v)&&v>0))||!/^(1|2|3|5|6|8|10|11|16|[fiu][1248])$/.test(d.fmt))throw Error('Invalid cache metadata')
+  d.bin=d.binary?b.slice(end,end+=400):null
+  let len=d.shape?0:240*d.count
+  if(end+len+4*d.count*d.n!==b.byteLength)throw Error('Inconsistent cache')
+  d.headers=new Uint8Array(b.slice(end,end+=len));d.values=new Float32Array(b.slice(end));d.source=null;d.preview=false
+  for(let k of ['offset','total','capacity','rev'])if(d[k]!=null&&!Number.isFinite(d[k]))throw Error('Invalid metadata')
+  loadData(d)
+ }catch(e){failLoad(e.message)}
+}
+// Linked views share survey indices with section, table and trace navigation.
+function linked(){
+ let nx=X.length,ny=Y.length,n=D.n,w=W/2-60,h=L/2-65
+ if(w<80||h<40){label('Enlarge viewport for linked slices',10,30);return}
+ let tiles=[
+  ['Inline '+Y[A],nx,n,(x,z)=>amp(at(x,A),z), (x,z)=>[x,A,z],B,Z],
+  ['Crossline '+X[B],ny,n,(y,z)=>amp(at(B,y),z),(y,z)=>[B,y,z],A,Z],
+  [zlabel()+' '+(originTime+Z*(D.dt||1)).toFixed(2),nx,ny,(x,y)=>amp(at(x,y),Z),(x,y)=>[x,y,Z],B,A]
+ ]
+ tiles.forEach(([name,u,v,get,loc,i,j],k)=>{
+  let a=36+k%2*W/2,b=40+Math.floor(k/2)*L/2
+  label(name,a,b-12,'#52e2cc');c.drawImage(raster(u,v,get),a,b,w,h)
+  let x=a+w*(i+.5)/u,y=b+h*(j+.5)/v
+  line([x,b],[x,b+h],'#00ffbb');line([a,y],[a+w,y],'#00ffbb')
+ })
+ let x=W/2+36,y=L/2+40,j=at(B,A)
+ label('IL '+Y[A]+'   XL '+X[B]+'   Sample '+Z,x,y-12,'#52e2cc')
+ if(j>=0){
+  line([x,y+h/2],[x+w,y+h/2]);c.strokeStyle='#59dccb';c.beginPath()
+  for(let k=0;k<n;k++)c.lineTo(x+k*w/n,y+h/2-Math.max(-1,Math.min(1,amp(j,k)/limit))*h*.48)
+  c.stroke();line([x+Z*w/n,y],[x+Z*w/n,y+h],'#ffa052');label('Trace '+metric(j,-1)+'   Amplitude '+amp(j,Z).toPrecision(5),x,y+h+16)
+ }else label('Missing bin',x,y+25)
+ probe=(x,y,click)=>{
+  let k=+(x>=W/2)+2*(y>=L/2),fx=(x% (W/2)-36)/w,fy=(y%(L/2)-40)/h
+  if(k==3||fx<0||fy<0||fx>=1||fy>=1)return ''
+  let [,u,v,,loc]=tiles[k],[xx,yy,z]=loc(Math.floor(fx*u),Math.floor(fy*v))
+  if(click){B=xx;A=yy;Z=z;if(at(B,A)>=0)trace=at(B,A);switchTab(0)}
+  return 'IL '+Y[yy]+' • XL '+X[xx]+' • Sample '+z
+ }
+ label('Click any slice to move the shared cursor',28,L-6)
+}
+let gpu=null
+function volumeGPU(){
+ try{
+  if(!gpu)gpu=initGL()
+  let {gl,canvas,program}=gpu
+  let nx=X.length,ny=Y.length,n=D.n
+  if(nx*ny*n>48000000||Math.max(nx,ny,n)>gl.getParameter(gl.MAX_3D_TEXTURE_SIZE))throw Error('Volume exceeds GPU texture limit. Choose intersecting slices.')
+  canvas.width=Math.min(1280,Math.round(W));canvas.height=Math.min(900,Math.round(L))
+  gl.viewport(0,0,canvas.width,canvas.height)
+  gl.activeTexture(gl.TEXTURE0)
+  if(gpu.source!==(processed||D.values)||gpu.mask!==overlayData||gpu.clip!==clip){
+   let bytes=new Uint8Array(nx*ny*n*2)
+   G.forEach((j,k)=>{if(j<0)return
+    for(let z=0;z<n;z++){
+     let p=(k*n+z)*2,v=amp(j,z)
+     bytes[p]=Number.isFinite(v)?Math.max(1,Math.min(255,128+Math.round(100*v/clip))):0
+     bytes[p+1]=Math.min(255,Math.max(0,Math.round((overlayData?.[j*n+z]||0)*255)))
+    }
+   })
+   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
+   gl.texImage3D(gl.TEXTURE_3D,0,gl.RG8,n,nx,ny,0,gl.RG,gl.UNSIGNED_BYTE,bytes)
+   if(gl.getError())throw Error('GPU allocation failed')
+   gpu.source=processed||D.values;gpu.mask=overlayData;gpu.clip=clip
+  }
+  let uniform=k=>gl.getUniformLocation(program,k)
+  gl.activeTexture(gl.TEXTURE1)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1024,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array(lut.flat()))
+  gl.uniform1i(uniform('pal'),1)
+  gl.uniform4f(uniform('camera'),yaw,pitch,zoom,V)
+  gl.uniform4f(uniform('screen'),W/L,dx/L,dy/L,clip/limit)
+  gl.uniform4f(uniform('cut'),num('iso')/100,num('density')/100,overlayData?threshold:2,opacity)
+  gl.uniform3f(uniform('sides'),num('clipX')/100,num('clipY')/100,num('clipZ')/100)
+  gl.drawArrays(gl.TRIANGLES,0,3);c.drawImage(canvas,0,0,W,L)
+  label('GPU volume • amplitude preview • drag to orbit',18,25,'#52e2cc')
+ }catch(e){label(e.message,15,45,'#ffbf85');say(e.message)}
+}
+function initGL(){
+ const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true})
+ if(!gl)throw Error('WebGL2 unavailable • use intersecting slices')
+ const program=gl.createProgram()
+ function shader(type,source){
+  let sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh)
+  if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh))
+  gl.attachShader(program,sh)
+ }
+ shader(gl.VERTEX_SHADER,`#version 300 es
+ out vec2 uv;
+ void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);uv=p*.5;gl_Position=vec4(p,0.,1.);}`)
+ shader(gl.FRAGMENT_SHADER,`#version 300 es
+ precision highp float;
+ precision highp sampler3D;
+ in vec2 uv;out vec4 pixel;
+ uniform sampler3D samples3;
+ uniform sampler2D pal;
+ uniform vec4 camera,screen,cut;
+ uniform vec3 sides;
+ void main(){
+ float a=camera.x,b=camera.y;
+ vec3 right=vec3(cos(a),-sin(a),0.),down=vec3(sin(a)*sin(b),cos(a)*sin(b),cos(b));
+ vec3 dir=cross(right,down);
+ vec2 xy=vec2(uv.x*screen.x-screen.y,-uv.y-screen.z)*1.65/camera.z;
+ vec3 dims=vec3(1.,.83,.77*camera.w);
+ vec3 p=(right*xy.x+down*xy.y)/dims+.5;
+ dir/=dims;
+ vec3 inv=1./(dir+vec3(.000001)),q=-p*inv,r=(sides-p)*inv;
+ vec3 low=min(q,r),high=max(q,r);
+ float t=max(max(low.x,low.y),low.z),farT=min(min(high.x,high.y),high.z);
+ vec4 result=vec4(0.);
+ if(farT>t)for(int i=0;i<192;i++){
+  vec3 pos=p+dir*mix(t,farT,(float(i)+.5)/192.);
+  vec2 data=texture(samples3,pos.zxy).rg;
+  if(data.r<.003)continue;
+  float v=(data.r*255.-128.)*.01*screen.w;
+  vec3 rgb=texture(pal,vec2(clamp(.5+.5*v,0.,1.),.5)).rgb;
+  float alpha=smoothstep(cut.x,cut.x+.2,abs(v))*cut.y;
+  if(data.g>=cut.z){rgb=mix(rgb,vec3(1.,.76,.01),cut.w);alpha=max(alpha,cut.w*.18);}
+  result+=vec4(rgb,1.)*alpha*(1.-result.a);
+  if(result.a>.99)break;
+ }
+ pixel=vec4(result.rgb+vec3(.05,.083,.125)*(1.-result.a),1.);
+ }`)
+ gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+ gl.useProgram(program)
+ for(let [k,target] of [gl.TEXTURE_3D,gl.TEXTURE_2D].entries()){
+  gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(target,gl.createTexture())
+  for(let a of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(target,a,gl.LINEAR)
+  for(let a of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(target,a,gl.CLAMP_TO_EDGE)
+ }
+ return {canvas,gl,program}
+}
+let shotTimer
+function playShots(){
+ if(shotTimer){clearInterval(shotTimer);shotTimer=null;return switchTab(1)}
+ $('runShots').textContent='Pause'
+ const source=D
+ shotTimer=setInterval(()=>{
+  if(source!==D||tab!=1||sectionType!=2||lab.open||!$('runShots')){
+   clearInterval(shotTimer);shotTimer=null;return
+  }
+  moveAxis('S',(S+1)%shots.length)
+ },700)
+}
+function gatherPanel(){
+ if(D.shape||timingIssue||!D.dt||D.variable)return say('Gather processing requires consistent SEG-Y / SU timing')
+ panel('Gather processing',`<p>Preview one shot with header offsets in distance units. Use velocity in the same units per second. Each operation starts from original samples. Out-of-range samples are muted.</p>
+ <div class=row>${choice('move',['Linear moveout','Normal moveout','Early linear mute','F–K fan pass','Linear Radon preview'])}</div>
+ <div class=row>${input('vel','Velocity',1500)} ${input('intercept','Intercept ms',0)} ${input('space','Spacing',12.5)}</div>
+ <p>F–K passes apparent speeds at or above the velocity cutoff. Requires evenly spaced traces in displayed order. Radon uses signed offset and 101 trial slopes between ±1/velocity.</p>
+ <button class=primary onclick="gatherProcess()">Calculate</button> <button onclick="clearProcess()">Restore</button><div id=radon></div>`)
+}
+function gatherProcess(){
+ const ids=gather(),vel=num('vel'),t0=num('intercept'),dx=num('space'),kind=num('move'),n=D.n,dt=D.dt
+ if(vel<=0||dx<=0||!ids.length||ids.length*n>4000000)return warn('Check positive velocity, spacing and gather size (4M samples max)')
+ function interp(j,z){if(z<0||z>n-1)return 0;let a=Math.floor(z),p=j*n+a;return D.values[p]+(z-a)*((a+1<n?D.values[p+1]:D.values[p])-D.values[p])}
+ if(kind==4){
+  const width=101,height=Math.min(600,n),data=new Float32Array(width*height)
+  for(let x=0;x<width;x++)for(let y=0;y<height;y++){
+   let sum=0
+   for(let j of ids)sum+=interp(j,y*n/height+(t0+val(j,5)*(x/50-1)*1000/vel)/dt)
+   data[y*width+x]=sum/ids.length
+  }
+  let im=raster(width,height,(x,y)=>data[y*width+x]);$('radon').innerHTML='<p>Slowness −'+(1000/vel).toFixed(3)+' to +'+(1000/vel).toFixed(3)+' ms/unit · intercept time down</p>';im.style.height='300px';$('radon').append(im);return
+ }
+ let out=D.values.slice()
+ if(kind==3){
+  let N=2**Math.ceil(Math.log2(n)),M=2**Math.ceil(Math.log2(ids.length))
+  if(M*N>4194304)return warn('F–K padding exceeds 4 million cells')
+  let a=[],b=[]
+  for(let x=0;x<M;x++){
+   let r=new Float64Array(N),i=new Float64Array(N)
+   if(x<ids.length)r.set(D.values.subarray(ids[x]*n,(ids[x]+1)*n))
+   fft(r,i);a.push(r);b.push(i)
+  }
+  const r=new Float64Array(M),i=new Float64Array(M)
+  for(let z=0;z<N;z++){
+   let f=Math.min(z,N-z)*1000/(dt*N)
+   for(let x=0;x<M;x++){r[x]=a[x][z];i[x]=b[x][z]}
+   fft(r,i)
+   for(let x=0;x<M;x++)if(f<vel*Math.min(x,M-x)/(dx*M))r[x]=i[x]=0
+   fft(r,i,true)
+   for(let x=0;x<M;x++){a[x][z]=r[x];b[x][z]=i[x]}
+  }
+  ids.forEach((j,x)=>{fft(a[x],b[x],true);out.set(a[x].subarray(0,n),j*n)})
+ }else for(let j of ids){
+  let move=Math.abs(val(j,5))*1000/vel
+  for(let k=0;k<n;k++){
+   let t=originTime+k*dt
+   out[j*n+k]=kind==2?(t<t0+move?0:D.values[j*n+k]):interp(j,((kind==1?Math.hypot(t,move):t+move)+t0-originTime)/dt)
+  }
+ }
+ if(!backup)originalClip=clip
+ processed=backup=out;newClip=clip=percentClip(out,99);pipeline='Shot '+shots[S]+' processed';summary();closeLab();paint()
+}
+function mapTools(){
+ panel('Map analysis',`<p>Grid statistics use the current selection. XY measurements assume projected linear coordinates. No automatic CRS conversion.</p>
+ <div class=row>Coordinates ${choice('points',['Source','Receiver','CDP','Midpoint'],coords>=1&&coords<=3?coords-1:2)}</div>
+ <div class=row>${input('leftTrace','From trace',1)} ${input('rightTrace','To trace',D.count)} <button onclick="measureDistance()">Measure</button></div>
+ <div class=row>${input('cell','Cell size',25)}<button onclick="binMap()">Compute fold</button></div><div id=mapResult></div>`)
+}
+function xy(j){
+ let index=[11,13,18,29][num('points')]
+ return [val(j,index),val(j,index+1)]
+}
+function measureDistance(){
+ let i=num('leftTrace')-1,j=num('rightTrace')-1
+ if(![i,j].every(k=>Number.isInteger(k)&&k>=0&&k<D.count))return warn('Enter local trace numbers')
+ let [x,y]=xy(i),[a,b]=xy(j)
+ $('mapResult').textContent='Distance '+Math.hypot(a-x,b-y).toFixed(3)+' coordinate units · bearing '+((360+Math.atan2(a-x,b-y)*180/Math.PI)%360).toFixed(2)+'°'
+}
+function binMap(){
+ let cell=num('cell'),bins=new Map()
+ if(!(cell>0))return warn('Use a positive grid spacing')
+ let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity,max=0
+ for(let j of pool){
+  let [x,y]=xy(j).map(a=>Math.floor(a/cell)),key=x+','+y,v=bins.get(key)||{x,y,count:0,near:Infinity,far:0}
+  let off=Math.abs(val(j,5));v.near=Math.min(v.near,off);v.far=Math.max(v.far,off);max=Math.max(max,++v.count);bins.set(key,v)
+  xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y)
+ }
+ let w=xmax-xmin+1,h=ymax-ymin+1,s=Math.min(590/w,340/h),colors=ramp(ramps[2])
+ $('mapResult').innerHTML='<canvas width=600 height=350 id=foldMap></canvas><p>'+bins.size+' occupied bins · max fold '+max+' · north up · grid origin (0,0)</p><button id=foldCSV>Export cells CSV</button>'
+ let ctx=$('foldMap').getContext('2d')
+ bins.forEach(v=>{ctx.fillStyle='rgb('+colors[Math.round(1023*v.count/max)]+')';ctx.fillRect(5+(v.x-xmin)*s,5+(ymax-v.y)*s,Math.max(1,s),Math.max(1,s))})
+ $('foldCSV').onclick=()=>download(new Blob(['CenterX,CenterY,Fold,MinAbsOffset,MaxAbsOffset\n'+Array.from(bins.values(),v=>[(v.x+.5)*cell,(v.y+.5)*cell,v.count,v.near,v.far].join(',')).join('\n')]),'bins.csv')
+}

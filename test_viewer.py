@@ -1,0 +1,115 @@
+"""Run against a local server or a deployment with Python, numpy and playwright."""
+import sys
+import tempfile
+from pathlib import Path
+import shutil
+import struct
+import numpy as np
+from playwright.sync_api import sync_playwright
+
+url = sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:8173/'
+
+def fixture(file, lengths, order='>', fmt=5, sort=4, mixed=False):
+    data = bytearray('C01 CHECK'.ljust(3200).encode('cp037') + bytes(400))
+    for p,value in [(3216,2000),(3220,8),(3224,fmt),(3228,sort),(3500,256)]:
+        struct.pack_into(order+'H',data,p,value)
+    for i,n in enumerate(lengths):
+        header = bytearray(240)
+        for p,value in [(8,i//2+1),(12,i%2+1),(188,i//2+1),(192,i%2+1)]:
+            struct.pack_into(order+'i',header,p,value)
+        for p,value in [(108,100),(114,n),(116,4000 if mixed and i%2 else 2000)]:
+            struct.pack_into(order+'H',header,p,value)
+        data.extend(header)
+        code={1:'I',2:'i',3:'h',5:'f',6:'d',8:'b'}[fmt]
+        values = ([0x41100000,0xc1200000,0,0x41400000] if fmt==1 else [1,-2,0,4])*2
+        data.extend(struct.pack(order+str(n)+code,*values[:n]))
+    file.write_bytes(data)
+
+with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+    root=Path(tmp)
+    browser=p.chromium.launch(executable_path=shutil.which('chromium'),args=['--enable-unsafe-swiftshader'])
+    t=browser.new_page(viewport={'width':1366,'height':850})
+    t.set_default_timeout(30000)
+    errors=[]
+    t.on('pageerror',lambda e:errors.append(str(e)))
+    t.goto(url)
+    ev=t.evaluate
+    t.wait_for_function("typeof gpu!=='undefined' && D.demo")
+    assert ev('volume')
+    for mode in [2,3,0]:
+        t.select_option('#mode',index=mode)
+        if mode==3:
+            print('WebGL2 active:',ev('!!gpu'))
+    def load(file):
+        t.set_input_files('#file',str(file))
+        t.wait_for_function('name=>D.name===name&&!D.preview',arg=file.name)
+    for order in ['<','>']:
+        for fmt in [1,2,3,5,6,8]:
+            f=root/f'fmt{fmt}{order==">"}.sgy'
+            fixture(f,[8]*6,order,fmt)
+            load(f)
+            assert ev('Array.from(D.values.slice(0,4))')==[1,-2,0,4]
+            assert ev('D.text.startsWith("C01 CHECK")&&volume&&originTime===100')
+    f=root/'variable.sgy'
+    fixture(f,[8,4,8,6])
+    load(f)
+    assert ev('D.variable && Number.isNaN(amp(1,4))')
+    f=root/'mixed.sgy'
+    fixture(f,[8]*6,mixed=True)
+    load(f)
+    assert ev('timingIssue&&!volume')
+    f=root/'shot.sgy'
+    fixture(f,[8]*6,sort=0)
+    load(f)
+    assert ev('!volume&&sectionType===2')
+    for method in range(5):
+        ev(f'gatherPanel();$("move").value={method};gatherProcess();closeLab()')
+    ev('clearProcess();switchTab(4);mapTools();binMap();closeLab()')
+    ev('editPanel()')
+    t.fill('#byte','201')
+    t.select_option('#typ','6')
+    t.fill('#replacement','123.5')
+    ev('editValues()')
+    assert ev('val(0,22)===123.5')
+    ev('editPanel();undoEdit()')
+    assert ev('val(0,22)===0')
+    assert ev('peakCell((x,y)=>x===2200&&y===1800?10:0,2199,1799,2201,1801,2200,1800)===10')
+    a=np.arange(4*5*32,dtype='f').reshape(4,5,32)
+    np.save(root/'cube.npy',a)
+    load(root/'cube.npy')
+    ev('qc();closeLab();queryPanel()')
+    t.fill('#to0','10')
+    ev('filterTraces();exportPanel()')
+    t.fill('#exportDt','2000')
+    for button,name in [('NumPy','slice.npy'),('SEG-Y IEEE','ieee.sgy'),('SEG-Y IBM','ibm.sgy'),('Save .s3dc','session.s3dc')]:
+        with t.expect_download() as result:
+            t.get_by_text(button,exact=True).last.click()
+        result.value.save_as(root/name)
+    ev('closeLab()')
+    for file in ['slice.npy','ieee.sgy','ibm.sgy']:
+        load(root/file)
+        assert np.allclose(ev('Array.from(D.values)'),a.flatten()[:320])
+    t.set_input_files('#file',str(root/'session.s3dc'))
+    t.wait_for_function('D.name==="cube.npy"')
+    ev('processPanel()')
+    t.fill('#agc','20')
+    ev('applyProcess()')
+    t.wait_for_function('!!processed')
+    ev('spectrum()')
+    for k in range(4):
+        ev(f"$('spec').value={k};drawSpec()")
+    ev('closeLab();linePanel();makeLine()')
+    np.savez_compressed(root/'mask.npz',prob=np.ones_like(a))
+    ev('mlPanel()')
+    t.set_input_files('#layer',str(root/'mask.npz'))
+    ev('applyLayer()')
+    t.wait_for_selector('#entry')
+    ev('unpack()')
+    t.wait_for_function('!!overlayData')
+    t.wait_for_function('navigator.serviceWorker.ready.then(()=>true)')
+    t.context.set_offline(True)
+    t.reload()
+    t.wait_for_function('D.demo')
+    assert not errors, errors
+    print('Reader, geometry, rendering, processing, export, cache, overlay and offline checks passed.')
+    browser.close()

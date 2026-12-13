@@ -1,5 +1,22 @@
-const version='seis3d-shell-1'
-self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(['./index.html','./manifest.webmanifest','./icon192.png','./icon512.png']))))
-self.addEventListener('fetch',e=>{
- if(e.request.method==='GET')e.respondWith(caches.open(version).then(async c=>{try{const r=await fetch(e.request,{cache:'no-cache'});if(r.ok&&e.request.url.startsWith(self.registration.scope))await c.put(e.request,r.clone());return r}catch(err){return (await c.match(e.request))||c.match('./index.html')}}))
+const version = 'seis3d-shell-02b'
+const files = ['./','./studio.js','./index.html','./manifest.webmanifest','./icon192.png','./icon512.png','./LICENSE.txt']
+self.addEventListener('install', e => e.waitUntil(
+  caches.open(version).then(cache => cache.addAll(files)).then(() => self.skipWaiting())
+))
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()))
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || !files.some(name => new URL(name,self.registration.scope).href === e.request.url)) return
+  e.respondWith((async () => {
+    const cache = await caches.open(version)
+    try {
+      const response = await fetch(e.request,{cache:'no-cache'})
+      if (response.ok) {
+        await cache.put(e.request,response.clone())
+        return response
+      }
+      return await cache.match(e.request) || response
+    } catch {
+      return await cache.match(e.request) || Response.error()
+    }
+  })())
 })
