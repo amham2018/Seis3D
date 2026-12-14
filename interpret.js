@@ -41,7 +41,7 @@ function surveyPanel(){
  ${!D.shape?'<div class=row><label><input id=stacked type=checkbox '+(D.gridConfirmed?'checked':'')+'> I verified this is a stacked grid</label><button onclick="mapGeometry()">Apply mapping</button></div>':''}
  <div id=indexTools></div><div class=row><button onclick="closeLab();switchTab(2)">Read headers</button><button onclick="headerReport()">Download text</button></div>`)
  inspectGrid()
- if((D.source&&isWindow()||D.region&&fileIndex)&&!D.variable&&!D.gatherOnly&&code!=5&&(!D.shape||D.shape.length==3)){
+ if((D.source&&isWindow()||D.region&&fileIndex)&&!D.variable&&!D.gatherOnly&&(code!=5||D.gridConfirmed)&&(!D.shape||D.shape.length==3)){
   $('indexTools').innerHTML='<h3>Whole-file access</h3><p>Index trace positions, then read a bounded region at full resolution. The original file stays local. Switching regions resets this workspace.</p><button id=indexBtn onclick="indexSource()">Index whole file</button><div id=indexProgress></div>'
   if(fileIndex)regionControls()
  }
@@ -77,7 +77,8 @@ function mapGeometry(){
  try{
   let m=mappingInput(),stats=gridStats(m)
   if(stats.duplicates||stats.xx.length<2||stats.yy.length<2||stats.cells>4*D.count)throw Error('This mapping does not form a unique, sufficiently populated 3D grid.')
-  if(D.gatherOnly||D.bin&&new DataView(D.bin).getInt16(28,D.little)===5)throw Error('Shot gathers stay in 2D.')
+  if(D.gatherOnly)throw Error('Reopen without Shot gathers only to apply a grid.')
+  if(D.bin&&new DataView(D.bin).getInt16(28,D.little)===5&&!$('stacked').checked)throw Error('Verify stacked geometry before overriding shot sorting.')
   if(timingIssue||D.variable)throw Error('Uniform timing and length are required for a 3D grid.')
   if(D.region)throw Error('Choose the mapping when indexing the original file.')
   D.mapping=m;D.gridConfirmed=$('stacked').checked;closeLab();loadData(D,true)
@@ -182,7 +183,7 @@ function readRegion(){
    if(shape)d.cropAxis={x:X.slice(x0,x1+1),y:Y.slice(y0,y1+1)}
    closeLab();loadData(d)
   }
-  job.postMessage({f,overlay:true})
+  job.postMessage({f,overlay:true,options:D.options})
  }catch(e){warn(e.message)}
 }
 function showRegion(){
@@ -539,4 +540,64 @@ function drawRuler(a,b,w,h,m,n,id){
  }
  c.restore()
  label(r.points.length===2?'V ≈ '+numberText(r.velocity)+' '+r.unit+'/s · t₀ '+numberText(r.t0*1000)+' ms':'Pick arrival '+(r.points.length+1)+' / 2',16,L-16,'#ffe75b')
+}
+
+// Probe with the same worker that decodes the survey. No amplitude allocation.
+function segyDialog(f){
+ const formats=[0,1,2,3,5,6,8,10,11,16]
+ panel('Open SEG-Y',`<p>${escapeText(f.name)} · ${numberText(f.size/1e6)} MB</p>
+ <div class=row><button class=primary id=readSegy>Load</button><button id=skipSegy>Skip · use defaults</button></div>
+ <form id=segySettings>
+ <label>Geometry ${choice('geometry',['Auto-detect','Shot gathers','3D stacked volume'],$('importMode').selectedIndex)}</label>
+ <div class=row>${input('lineByte','Inline',189,1)}${input('crossByte','Crossline',193,1)}</div>
+ <small>Trace header bytes 1–240 · signed 32-bit. Try 9 / 21 for legacy grids if documented.</small>
+ <div class=row><label>Revision ${choice('revision',['Auto','Rev 0','Rev 1','Rev 2','Rev 2.1'])}</label>
+ <label>Byte order ${choice('endian',['Auto','Big','Little'])}</label></div>
+ <details><summary>Record layout overrides</summary>
+ <p>Leave blank to read the file headers. A sample count forces fixed records.</p>
+ <label>Samples ${choice('encoding',['Auto','1 IBM32','2 Int32','3 Int16','5 IEEE32','6 IEEE64','8 Int8','10 UInt32','11 UInt16','16 UInt8'])}</label>
+ <div class=row>${input('sampleCount','Samples / trace','',1)}${input('sampleInterval','Interval (µs)')}</div>
+ ${input('firstByte','First trace byte (1-based)','',1)}</details></form>
+ <p id=layoutInfo aria-live=polite></p><div id=traceExamples></div>
+ <details><summary>Text header</summary><pre id=segyText style="overflow:auto;max-height:16em"></pre></details>`)
+ const mode=$('importMode').selectedIndex
+ let job
+ lab.addEventListener('close',()=>job?.terminate(),{once:true})
+ $('skipSegy').onclick=()=>{closeLab();openFile(f,0,false,{mode})}
+ function refresh(){
+  job?.terminate()
+  $('readSegy').disabled=true
+  $('traceExamples').replaceChildren()
+  $('segyText').textContent=''
+  $('layoutInfo').textContent='Reading headers…'
+  const mapping=[num('lineByte'),num('crossByte')]
+  const error=msg=>{$('layoutInfo').textContent=msg}
+  if(!validMap(mapping))return error('Choose two non-overlapping four-byte words within bytes 1–240.')
+  for(const id of ['sampleCount','sampleInterval','firstByte']){
+   const el=$(id)
+   if(!el.validity.valid||el.value!==''&&num(id)<(id==='firstByte'?3601:Number.MIN_VALUE))return error('Check the record layout values. First trace must start at byte 3601 or later.')
+  }
+  const options={mapping,mode:num('geometry'),rev:[undefined,0,1,2,2.1][num('revision')],
+   little:[undefined,false,true][num('endian')],fmt:formats[num('encoding')],
+   n:num('sampleCount'),interval:num('sampleInterval'),start:num('firstByte')?num('firstByte')-1:0}
+  job=decodeJob()
+  job.onerror=e=>error(e.message)
+  job.onmessage=({data:d})=>{
+   job.terminate()
+   if(d.error)return error(d.error)
+   $('layoutInfo').textContent='Rev '+d.rev+' · '+(d.little?'little':'big')+' endian · format '+d.fmt+' · sort '+d.sort+
+    ' · '+d.n+' samples · '+numberText(d.dt*1000)+' µs · first byte '+(d.start+1)+' · '+
+    (Number.isInteger(d.count)?d.count.toLocaleString()+' traces if fixed':'variable or inconsistent length')
+   $('segyText').textContent=d.text
+   const rows=d.samples.map(([i,h])=>[i,...mapping.map(p=>h.getInt32(p-1,d.little)),h.getInt32(8,d.little)])
+   $('traceExamples').innerHTML='<small>Estimated positions assuming fixed records</small><table><tr><th>Trace</th><th>Inline</th><th>Crossline</th><th>Shot</th></tr>'+
+    rows.map(row=>'<tr><td>'+row.join('</td><td>')+'</td></tr>').join('')+'</table>'
+   $('readSegy').disabled=false
+   $('readSegy').onclick=()=>{closeLab();openFile(f,0,false,options)}
+  }
+  job.postMessage({f,options,probe:true})
+ }
+ $('segySettings').oninput=refresh
+ $('segySettings').onsubmit=e=>e.preventDefault()
+ refresh()
 }

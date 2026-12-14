@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
     t.wait_for_function('D.demo')
     def load(name):
         t.set_input_files('#file',root/name)
+        if name.endswith(".sgy"): t.click("#skipSegy")
         t.wait_for_function('name=>D.name===name&&!D.preview',arg=name)
     make_file(root/'base.sgy',5,6,conflict=True)
     make_file(root/'reverse.sgy',5,6,reverse=True)
@@ -84,7 +85,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
     print('Header conflicts, depth, alignment, interpolation, CSV and mapping passed')
     make_file(root/'big.sgy',600,501,reverse=True)
     load('big.sgy')
-    assert ev('isWindow()&&!volume')
+    assert ev('isWindow()&&volume')
     ev('surveyPanel()')
     t.check('#stacked')
     t.click('#indexBtn')

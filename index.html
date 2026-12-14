@@ -52,7 +52,7 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
-onmessage=async({data:{f,offset=0,overlay=false}})=>{
+onmessage=async({data:{f,offset=0,overlay=false,options={},probe=false}})=>{
 try{
 const check=(ok,msg)=>{if(!ok)throw Error(msg)},first=new DataView(await f.slice(0,65536).arrayBuffer()),str=(p,n)=>new TextDecoder().decode(new Uint8Array(first.buffer,p,n))
 let np=f.name.toLowerCase().endsWith('.npy'),little=false,start,n,dt=0,count,fmt,bytes,shape,text='',bin=null,rev=0
@@ -74,28 +74,41 @@ little=m[1]!='>';fmt=m[2];bytes=+fmt[1];start=p+h.length;n=shape.at(-1);count=sh
 }else{
 check(f.size>=3840,'File too short for SEG-Y')
 const u=p=>first.getUint16(p,little),sizes={1:4,2:4,3:2,5:4,6:8,8:1,10:4,11:2,16:1}
-little=!sizes[u(3224)];fmt=u(3224);bytes=sizes[fmt];check(bytes,'Unsupported SEG-Y sample format')
+little=options.little??!sizes[u(3224)];fmt=options.fmt||u(3224);bytes=sizes[fmt];check(bytes,'Unsupported SEG-Y sample format')
 n=u(3220);dt=u(3216)/1000;let major=first.getUint8(3500),minor=first.getUint8(3501)
 if(little&&(major===0&&minor>0||minor===2&&major===1))[major,minor]=[minor,major]
-rev=major+minor/10
-let ext=rev?first.getInt16(3504,little):0
-check(ext>=0&&rev<=2.1&&minor<=1,'Requires known extended header count and SEG-Y through 2.1')
+rev=options.rev??(major+minor/10)
+let ext=options.start?0:rev?first.getInt16(3504,little):0
+check(ext>=0&&rev<=2.1&&(options.rev!=null||minor<=1),'Requires known extended header count and SEG-Y through 2.1')
 if(rev>=2){
  check(!first.getUint32(3506,little)&&!first.getInt32(3528,little),'Extra trace headers or trailers unsupported')
  let pos=Number(first.getBigUint64(3520,little))
- check(!pos||pos===3600+3200*ext,'Nonstandard first trace offset')
+ if(pos&&!options.start)check(pos>=3600+3200*ext,'Invalid first trace position')
  n=first.getUint32(3268,little)||n;dt=first.getFloat64(3272,little)/1000||dt
 }
-start=3600+3200*ext;count=(f.size-start)/(240+n*bytes);bin=first.buffer.slice(3200,3600)
+n=options.n||n
+if(options.interval)dt=options.interval/1000
+start=options.start||(rev>=2&&Number(first.getBigUint64(3520,little)))||3600+3200*ext
+check(start+240<=f.size,'First trace lies outside the file')
+count=(f.size-start)/(240+n*bytes);bin=first.buffer.slice(3200,3600)
 check(start<=16777216,'Extended text too large')
 let raw=new Uint8Array(await f.slice(0,start).arrayBuffer()),eb=raw.slice(0,3200).filter(x=>x==64).length>raw.slice(0,3200).filter(x=>x==32).length
-for(let i=0;i<start;i+=80)if(i<3200||i>=3600)text+=Array.from(raw.slice(i,i+80),x=>eb?E[x]:String.fromCharCode(x)).join('')+'\n'
+for(let i=0;i<start;i+=80)if(i<3200||i>=3600)text+=Array.from(raw.slice(i,Math.min(i+80,start)),x=>eb?E[x]:String.fromCharCode(x)).join('')+'\n'
 }
 let stride=n*bytes+(np?0:240)
 if(np)check(start+count*stride===f.size,'NumPy shape does not match payload')
 check(Number.isSafeInteger(n)&&n>0&&Number.isFinite(dt)&&dt>=0,'Invalid sample count or interval')
+if(probe){
+ const samples=[]
+ for(let i of new Set(Number.isInteger(count)?[0,1,Math.floor(count/2),count-1]:[0])){
+  if(i>=count&&i>0)continue
+  let p=start+i*stride
+  samples.push([i+1,new DataView(await f.slice(p,p+240).arrayBuffer())])
+ }
+ return postMessage({samples,rev,little,fmt,n,dt,start,text,count,sort:first.getInt16(3228,little)})
+}
 if(!np&&!su&&rev>=1&&first.getUint16(3502,little)===1)check(Number.isInteger(count),'Fixed-length file size conflicts with binary sample count')
-if(!np&&!su&&(!Number.isInteger(count)||(!first.getUint16(3502,little)&&rev>=1&&f.size<300000000))){
+if(!options.n&&!np&&!su&&(!Number.isInteger(count)||(!first.getUint16(3502,little)&&rev>=1&&f.size<300000000))){
  let pos=start,reader=new FileReaderSync(),buffer,base=-1,offsets=[],longest=0
  while(pos<f.size){
   check(pos+240<=f.size,'Incomplete trace header')
@@ -115,8 +128,8 @@ check(!overlay||total===count,'Overlay too large for current window')
 const posAt=i=>variable?(variable[i+offset]??f.size):start+(i+offset)*stride
 const values=new Float32Array(count*n),headers=new Uint8Array(np?0:count*240),step=Math.max(1,Math.floor(8388608/stride))
 if(variable)values.fill(NaN)
-let fixed=!np&&!su&&!variable&&rev>=1&&first.getUint16(3502,little)===1
-let meta={fixed,lengthConflicts:0,start,stride,offset,total,capacity,su,variable:!!variable,name:f.name,n,dt,count,fmt,shape,little,text,bin,rev}
+let fixed=!!options.n||!np&&!su&&!variable&&rev>=1&&first.getUint16(3502,little)===1
+let meta={options,fixed,lengthConflicts:0,start,stride,offset,total,capacity,su,variable:!!variable,name:f.name,n,dt,count,fmt,shape,little,text,bin,rev}
 for(let base=0;base<count;){
 let end=Math.min(count,base+(base?step:Math.min(step,256))),d=new DataView(await f.slice(posAt(base),posAt(end)).arrayBuffer())
 for(let j=base;j<end;j++){
@@ -174,22 +187,24 @@ let u=z+(.3+z/240)*(11*r+6*t+4*Math.sin(x*.074+y*.043+z*.012))+ (x>78+y*.21-z*.0
 values[j*n+z]=(.56*Math.sin(a)+.37*Math.sin(a*1.52)+.28*Math.sin(a*1.97)+.22*Math.cos(a*.43))*(.58+.32*Math.cos(u*.086)+.22*Math.sin(x*.07+y*.04))+.06*Math.sin(843*j+z*231)+1.45*Math.exp(-((u-122)**2)/12)-1.1*Math.exp(-((u-127)**2)/14)
 }}
 loadData({name:'Nordbank · Synthetic',demo:true,n,count,headers,values,dt:4,fmt:5,text:'C01  NORDBANK    SYNTHETIC DEMONSTRATION SURVEY\nC02  132 INLINES    168 CROSSLINES    25 M GRID\nC03  320 SAMPLES    4 MS    SIMULATED FAULT AND FOLDS\nC04  WATER DEPTH AT BYTE 61    FOLD AT BYTE 33'})}
-function openFile(f,offset=0,overlay=false){
+function openFile(f,offset=0,overlay=false,options=null){
 if(!f)return
 if(overlay&&D.preview)return say("Wait for the current file to finish")
+if(!overlay&&!options&&/\.(sgy|segy)$/i.test(f.name))return segyDialog(f)
+options??={}
 worker?.terminate();say('Reading '+f.name)
 if(!overlay&&/\.s3dc$/i.test(f.name))return restoreFile(f)
 if(/\.(npz|bin|raw)$/i.test(f.name))return convertArray(f,overlay)
 if(!overlay){sourceFile=f;previousData=D?.preview?previousData:D}
-let mode=$('importMode').selectedIndex;let url=URL.createObjectURL(new Blob([$('worker').textContent],{type:'text/javascript'}))
+let mode=options.mode??$('importMode').selectedIndex;let url=URL.createObjectURL(new Blob([$('worker').textContent],{type:'text/javascript'}))
 worker=new Worker(url);URL.revokeObjectURL(url)
 worker.onerror=e=>failLoad('Reader failed • '+e.message)
 worker.onmessage=({data:d})=>{
 if(d.error){if(overlay)say(d.error);else failLoad(d.error);return}
 if('progress' in d){say('Decoding • '+d.progress+'%');return}
 if(overlay)return attach(d)
-d.gatherOnly=mode==1&&!d.shape;d.gridConfirmed=mode==2;d.source=d.total>d.count&&!d.preview?f:null;loadData(d)}
-worker.postMessage({f,offset,overlay})}
+d.mapping=options.mapping;d.gatherOnly=mode==1&&!d.shape;d.gridConfirmed=mode==2;d.source=d.total>d.count&&!d.preview?f:null;loadData(d)}
+worker.postMessage({f,offset,overlay,options})}
 $('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
 document.ondragover=e=>e.preventDefault()
 document.ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])}
@@ -197,7 +212,7 @@ const unique=a=>[...new Set(a)].sort((a,b)=>a-b)
 function loadData(d,remap=false){
 D=d;initInterpret(d,remap);if(!remap)prepare(d);if(!d.preview){previousData=null;sourceFile=null;}H=new DataView(d.headers.buffer);let ids=Array.from({length:d.count},(_,j)=>j)
 X=unique(ids.map(j=>val(j,21)));Y=unique(ids.map(j=>val(j,20)))
-volume=!d.gatherOnly&&!isWindow()&&!d.variable&&!timingIssue&&!(d.bin&&new DataView(d.bin).getInt16(28,d.little)==5)&&!d.preview&&X.length>1&&Y.length>1&&X.length*Y.length<=d.count*4&&X.length*Y.length>=d.count
+volume=!d.gatherOnly&&(!isWindow()||!!d.bin)&&!d.variable&&!timingIssue&&(d.gridConfirmed||!(d.bin&&new DataView(d.bin).getInt16(28,d.little)==5))&&!d.preview&&X.length>1&&Y.length>1&&X.length*Y.length<=d.count*4&&X.length*Y.length>=d.count
 if(volume){
 G=new Int32Array(X.length*Y.length).fill(-1)
 let ix=new Map(X.map((v,i)=>[v,i])),iy=new Map(Y.map((v,i)=>[v,i]))
@@ -210,7 +225,7 @@ let uncertain=volume&&!d.shape&&!d.demo&&!d.gridConfirmed&&sortCode!=4&&
  (ids.some(j=>val(j,5)!=0)||shots.some(k=>groups.get(k).length>1&&groups.get(k).some(j=>val(j,2)>0)))
 if(uncertain)volume=false
 S=0;A=Math.floor(Y.length*.48);B=Math.floor(X.length*.54);Z=Math.floor(d.n*.52);page=trace=0
-sectionType=volume?0:(!d.preview&&shots.length&&(d.gatherOnly||shots.length<d.count)?2:3)
+sectionType=volume?0:(!d.preview&&shots.length&&(d.gatherOnly||!d.gridConfirmed&&shots.length<d.count)?2:3)
 let sample=[]
 for(let i=0;i<d.values.length;i+=Math.max(1,Math.floor(d.values.length/80000)))if(Number.isFinite(d.values[i]))sample.push(Math.abs(d.values[i]))
 sample.sort((a,b)=>a-b);clip=sample[Math.floor(sample.length*.99)]||sample.at(-1)||1

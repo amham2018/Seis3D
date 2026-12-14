@@ -42,6 +42,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
             print('WebGL2 active:',ev('!!gpu'))
     def load(file):
         t.set_input_files('#file',str(file))
+        if file.suffix==".sgy": t.click("#skipSegy")
         t.wait_for_function('name=>D.name===name&&!D.preview',arg=file.name)
     for order in ['<','>']:
         for fmt in [1,2,3,5,6,8]:
@@ -58,6 +59,30 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     fixture(f,[8]*6,mixed=True)
     load(f)
     assert ev('timingIssue&&!volume')
+    for rev in [0,1,2]:
+        f=root/f'legacy-{rev}.segy'
+        fixture(f,[8]*6,sort=5)
+        data=bytearray(f.read_bytes())
+        data[3500]=rev
+        for i in range(6):
+            pos=3600+272*i
+            data[pos+20:pos+24]=data[pos+192:pos+196]
+            data[pos+188:pos+196]=bytes(8)
+        if rev==2:
+            struct.pack_into('>Q',data,3520,6800)
+            data[3600:3600]=b' '*3200
+        f.write_bytes(data)
+        t.set_input_files('#file',str(f))
+        t.wait_for_selector('#readSegy:enabled')
+        assert f'Rev {rev} ' in t.inner_text('#layoutInfo')
+        t.select_option('#geometry','2')
+        t.fill('#lineByte','9')
+        t.fill('#crossByte','10')
+        assert t.is_disabled('#readSegy')
+        t.fill('#crossByte','21')
+        t.click('#readSegy')
+        t.wait_for_function('name=>D.name===name&&!D.preview',arg=f.name)
+        assert ev('volume&&X.length===2&&Y.length===3&&D.values[1]===-2')
     f=root/'shot.sgy'
     fixture(f,[8]*6,sort=0)
     load(f)

@@ -5,7 +5,7 @@ let previousData,sourceFile,originTime=0,timingIssue=false,processed=null,overla
 const types=['Int8','Int16','Int32','Uint8','Uint16','Uint32','Float32','Float64']
 fields.push(['Bin occupancy'],['RMS'],['Peak magnitude'],['Dead trace'],['Azimuth °'],['Absolute offset'],['Midpoint X'],['Midpoint Y'])
 const isWindow=()=>D.total>D.count&&!D.preview
-const traceStep=j=>D.shape||D.demo?D.dt||1:val(j,17)/1000||D.dt||1
+const traceStep=j=>D.shape||D.demo||D.options?.interval?D.dt||1:val(j,17)/1000||D.dt||1
 const traceStart=j=>D.shape||D.demo?0:val(j,15)*(D.su||!D.rev?1:scalar(raw(j,215,2)))
 function scalar(s){return s<0?-1/s:s||1}
 function prepare(d){
@@ -15,7 +15,7 @@ function prepare(d){
  H=new DataView(d.headers.buffer)
  originTime=traceStart(0)
  timingIssue=!d.shape&&!d.demo&&pool.some(j=>traceStart(j)!=originTime||traceStep(j)!=traceStep(0))
- if(!d.shape&&!d.demo){d.dt=timingIssue?0:val(0,17)/1000||d.dt;if(timingIssue)originTime=0}
+ if(!d.shape&&!d.demo){d.dt=timingIssue?0:d.options?.interval?d.options.interval/1000:val(0,17)/1000||d.dt;if(timingIssue)originTime=0}
  summary()
 }
 function summary(){
@@ -25,7 +25,8 @@ function updateStatus(uncertain){
  let msg=[]
  if(D.lengthConflicts)msg.push(D.lengthConflicts+' trace sample counts conflict with the fixed layout. Using '+D.n+' samples from the binary header.')
  if(D.preview)msg.push('Preview only • validating input')
- if(isWindow())msg.push('2D window • '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+'. QC and exports cover this window only.'+(D.source?'<div class=row>Start <input id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div><div class=row><button onclick="jump(-1)">Previous</button><button onclick="jump(1)">Next</button></div>':''))
+ if(isWindow())msg.push((volume?'3D':'2D')+' window • '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+'. QC and exports cover this window only.'+(D.source?'<div class=row>Start <input id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div><div class=row><button onclick="jump(-1)">Previous</button><button onclick="jump(1)">Next</button></div>':''))
+ if(D.gridConfirmed&&!volume&&!D.preview)msg.push('Cannot build 3D here. Check inline and crossline bytes, repeated bins and timing in Survey scan.'+(isWindow()?' Try Index whole file.':''))
  if(uncertain)msg.push('Possible gathers. Verify shot and channel headers. For stacked data choose Confirmed stacked grid under Import mode and reopen.')
  if(timingIssue)msg.push('Mixed delays or sample intervals. Sections use sample indices. Inspect individual traces for time.')
  if(D.variable)msg.push('Variable lengths • blank padding. Displayed by sample.')
@@ -36,7 +37,7 @@ function updateStatus(uncertain){
 function jump(dir=0){
  let offset=dir?D.offset+dir*D.capacity:Math.round(+$('firstTrace').value)-1
  if(offset>=D.total)return say('Already at last window')
- openFile(D.source,Math.max(0,offset))
+ openFile(D.source,Math.max(0,offset),false,{...D.options,mapping:D.mapping,mode:D.gridConfirmed?2:D.gatherOnly?1:0})
 }
 function failLoad(message){
  if(D?.preview&&previousData)loadData(previousData)
