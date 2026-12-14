@@ -1,8 +1,16 @@
-# Seis3D 0.3 · Survey workstation
+# Seis3D 0.4 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## New in 0.4
+
+Press **W** or click **Wiggle** for a vertical section. Choose one of eight display styles, including positive, negative and two-tone variable area, classic ink and density overlays. Adjust swing, minimum spacing, line width, fill and zero lines in the sidebar. Zoom in to reveal traces skipped at wider scales. Time slices use density.
+
+Click the gradient swatch for 22 palette choices including a custom ramp. Map colors are independent. Choose **Theme** for 14 workspace themes. Preferences are saved in this browser.
+
+Run `python test_appearance.py http://127.0.0.1:8173/` with Playwright and Chromium against a local server on port 8173.
 
 ## New in 0.3
 

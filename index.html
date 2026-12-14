@@ -5,15 +5,51 @@
 @media(max-width:700px){body{min-width:0}main{display:flex;flex-direction:column-reverse;height:auto}article{height:65dvh}aside{height:auto;overflow:visible}nav{gap:0}nav button{padding:7px}header{gap:6px}.bar{padding:6px}#camera{margin:0}footer{position:sticky;bottom:0;background:#121a25}#bench .grid{grid-template-columns:repeat(4,1fr)}}
 @media print{body>*:not(#lab),#lab button{display:none!important}#lab{position:static;width:100%;max-height:none;color:black;background:white;overflow:visible}#lab *{color:black;background:white}}
 .focusTool{border-color:#316860;background:#153533;color:#7de9d8}#lab .hint{color:#9dacbf;line-height:1.55}#lab .numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}#lab .numbers>div{border-radius:7px;background:#1c2a39;padding:12px;overflow-wrap:anywhere}#lab .numbers em{display:block;font-size:17px;margin-top:4px;font-weight:600}#lab h3{margin-top:18px}#lab .horizontal{overflow:auto;max-height:215px}#lab .horizontal td{white-space:nowrap}#lab .horizontal th{text-align:right}#lab .notice{color:#ffcb83}#lab progress{accent-color:var(--a);width:100%}#lab .mini{padding:6px 10px}#lab input[type=text]{width:170px}#lab .swatch{width:12px;height:12px;border-radius:50%}#comparison{padding:12px 16px;background:#10252d}#comparison select{margin-top:7px}#comparison input{margin-bottom:10px}#lab .row label{line-height:1.8}#lab .strip{border-top:1px solid var(--line);padding:6px 0}#lab .strip span{overflow-wrap:anywhere;max-width:230px}#lab button:disabled{cursor:default}#lab code{color:#89e4d6}#lab .horizontal button{white-space:nowrap}
+body{background:var(--bg);color:var(--ink)}
+header,footer,.bar,aside,dialog,#panel{background:var(--panel);color:var(--ink)}
+header>svg{stroke:var(--a)}footer{color:var(--mut)}
+button,select,input,textarea{background-color:var(--control);border-color:var(--edge);color:var(--ink)}
+textarea{border-radius:5px;padding:8px}
+dialog{border-color:var(--edge)}#stage{background:var(--bg)}
+th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{background:var(--hover)}
+#lab p,#lab .hint{color:var(--mut)}#lab output,#lab .notice{color:var(--warning)}
+#lab code,.focusTool,#comparison em{color:var(--a)}.focusTool,#comparison,#quickWig[aria-pressed=true]{background:var(--tint);border-color:var(--a);color:var(--a)}
+.primary{color:var(--on)}#themeToggle,#quickWig{display:inline-flex;align-items:center;gap:6px}
+#themeToggle i{display:inline-block;border-radius:50%;background:linear-gradient(125deg,var(--a) 50%,var(--bg) 50%);border:1px solid var(--a);width:14px;height:14px}
+#camera{gap:6px}#colorKey{width:50px;height:26px;border:3px solid var(--control);box-shadow:0 0 0 1px var(--edge)}
+#colorKey:hover{box-shadow:0 0 0 1px var(--a)}
+#legend{border:0;padding:0;height:12px}
+#wigControls{padding:14px 17px;background:var(--panel)}
+#wigControls h3 button{width:auto;padding:4px 9px;letter-spacing:0;font:12px system-ui}
+#wigControls input[type=range]{margin:10px 0 15px}#wigControls select{margin-bottom:10px}
+#wigNote{display:block;color:var(--mut);margin-top:8px}
+#lab .samples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+#lab .samples button{font-size:12px;text-align:left;padding:8px}
+.samples button[aria-pressed=true]{color:var(--a);background:var(--tint);border-color:var(--a)}
+.samples button[aria-pressed=true]:after{content:'✓';float:right}
+.samples span{display:flex;height:18px;border-radius:4px;margin-bottom:6px;overflow:hidden;box-shadow:0 0 0 1px var(--edge)}
+.themes span{height:44px}.themes i{width:19%}.themes svg{width:78%;padding:3px}
+#lab input[type=color]{padding:2px;vertical-align:middle;cursor:pointer}
+@media(max-width:1080px){header{padding:0 10px;gap:6px}nav{gap:0}nav button{padding:8px}b.logo{margin-right:6px}}
+@media(max-width:950px){header{padding:6px}#lab .samples{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){#camera{flex-wrap:wrap}#camera button{padding:5px 7px}#tools{gap:5px}.bar{gap:6px}header button{padding:7px}#themeToggle i{display:none}#tools select{max-width:145px}}
+@media print{#lab,#lab *{background:white!important;color:black!important}}
 </style>
-<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden type=file accept=".sgy,.segy,.su,.npy,.npz,.bin,.raw,.s3dc"></header>
-<main><aside><div id=status></div><section hidden id=comparison><div class=row><em>A / B</em><small id=refName></small><button class=push style="width:auto" onclick="detachReference()">×</button></div><select id=compareMode onchange="setComparison(this.value)"><option value="a">A · working section</option><option value="b">B · reference</option><option value="diff">Difference · A − B</option><option value="wipe">Swipe · A | B</option><option value="blend">Blend · A + B</option></select><input type=range id=split aria-label="Comparison position" min=0 max=100 value=50 oninput="paint()"><small id=compareLabel></small></section><section id=bench><h3 class=row>Workbench <em class=push>03</em></h3>
+<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push id=themeToggle onclick="themePanel()"><i></i>Theme</button><button onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden type=file accept=".sgy,.segy,.su,.npy,.npz,.bin,.raw,.s3dc"></header>
+<main><aside><div id=status></div>
+<section id=wigControls hidden><h3 class=row>Wiggle traces <button class=push onclick="wigDefaults()">Reset</button></h3>
+<div class=row>Swing <em class=push id=swingOut></em></div><input id=swing aria-label="Wiggle swing" type=range min=.05 max=4 step=.05>
+<div class=row>Spacing <em id=spacingOut class=push></em></div><input aria-label="Wiggle spacing" id=spacing type=range min=1 max=60 step=1>
+<div class=row>Line width <em id=strokeOut class=push></em></div><input aria-label="Wiggle line width" id=stroke type=range min=.25 max=3 step=.25>
+<div id=fillOptions><div class=row>Fill opacity <em id=strengthOut class=push></em></div><input aria-label="Fill opacity" id=strength type=range min=0 max=100>
+<div id=inkOptions><select id=fillInk aria-label="Lobe colors"><option value=palette>Palette extremes</option><option value=redblue>Red / blue</option><option value=theme>Theme colors</option><option value=mono>Monochrome</option></select></div></div>
+<label><input id=bases type=checkbox> Zero lines</label><small id=wigNote></small></section><section hidden id=comparison><div class=row><em>A / B</em><small id=refName></small><button class=push style="width:auto" onclick="detachReference()">×</button></div><select id=compareMode onchange="setComparison(this.value)"><option value="a">A · working section</option><option value="b">B · reference</option><option value="diff">Difference · A − B</option><option value="wipe">Swipe · A | B</option><option value="blend">Blend · A + B</option></select><input type=range id=split aria-label="Comparison position" min=0 max=100 value=50 oninput="paint()"><small id=compareLabel></small></section><section id=bench><h3 class=row>Workbench <em class=push>04</em></h3>
 <div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div><small id=summary></small></section>
 <section><h3 class=row>Survey <span class="tag push" id=kind></span></h3><div id=name></div><small id=info></small><div style="margin-top:12px"><button id=save onclick="saveCache()">Cache locally</button></div></section>
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
-<section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><div id=legend></div><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
-<section><h3>Import mode</h3><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to the next SEG-Y file.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.3<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
-<article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
+<section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
+<section><h3>Import mode</h3><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to the next SEG-Y file.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.4<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
 onmessage=async({data:{f,offset=0,overlay=false}})=>{
@@ -206,7 +242,7 @@ if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==4)axes+=axis(
 if(i==1&&sectionType==2)axes+=axis('Shot ID','S',S,shots.length,shots)
 $('position').parentElement.hidden=!axes&&i!=0;$('axes').innerHTML=axes
 if(!i)tools='<em>◈</em> <small>Inline × Crossline × '+zlabel()+'</small>'
-if(i==1)tools='<select onchange="sectionType=+this.value;switchTab(1)">'+['Inline','Crossline','Shot gather','All traces','Time / sample slice',...(pathIds.length?['Random line']:[])].map((s,k)=>([0,1,4].includes(k)&&!volume||k==2&&!shots.length)?'':'<option value="'+k+'" '+(sectionType==k?'selected':'')+'>'+s+'</option>').join('')+'</select>'+select(['Density','Wiggle','Overlay','Positive fill','Negative fill'],style,'style=+this.value;paint()')
+if(i==1)tools='<select onchange="sectionType=+this.value;switchTab(1)">'+['Inline','Crossline','Shot gather','All traces','Time / sample slice',...(pathIds.length?['Random line']:[])].map((s,k)=>([0,1,4].includes(k)&&!volume||k==2&&!shots.length)?'':'<option value="'+k+'" '+(sectionType==k?'selected':'')+'>'+s+'</option>').join('')+'</select>'+(sectionType==4?'':select(styles,style,'setStyle(+this.value)').replace('<select ','<select id=renderStyle aria-label="Section style" '))
 if(i==2)tools=select(['Text header','Binary header','Trace bytes'],0,'headers(+this.value)')+traceInput()
 if(i==3)tools='<button onclick="page=Math.max(0,page-1);table()">‹</button><span id=pages></span><button onclick="page=Math.min(Math.max(0,Math.floor((pool.length-1)/100)),page+1);table()">›</button><button onclick="csv()">CSV</button>'
 if((i==4||i==3)&&!D.shape)tools+=' Byte <input type=number min=1 max=240 value="'+custom+'" onchange="custom=Math.max(1,Math.min(241-width,Math.round(+this.value)));this.value=custom;refresh()"> '+select(types,types.indexOf(dtype),'setType(this.value)')+' × <input aria-label="Custom multiplier" type=number step=any value="'+factor+'" onchange="factor=+this.value;refresh()">'
@@ -220,7 +256,7 @@ if(i==3||i==4)tools+='<button onclick="queryPanel()">Filter</button>'
 if(i==1&&sectionType==2)tools+=select(['File order','Offset','Channel','Group X'],order,'order=+this.value;paint()')
 if(i==1)tools+='<button id=pickTool onclick="togglePencil()">'+(pencil?'✓ Picking':'Pick')+'</button>'
 if(i==0||i==1)tools+='<button onclick="surveyPanel()">Geometry</button>'
-$('tools').innerHTML=tools;refreshComparison();reset(false);refresh()}
+$('tools').innerHTML=tools;refreshComparison();syncAppearance();reset(false);refresh()}
 function refresh(){fields[22][1]=custom;fields[22][2]=width;if(tab==2)headers(0);else if(tab==3)table();else paint()}
 function traceInput(){return 'Trace <input type=number min=1 max="'+D.count+'" value="'+(trace+1)+'" onchange="trace=Math.max(0,Math.min(D.count-1,Math.round(+this.value)-1));this.value=trace+1;linkTrace(trace);tab==2?headers(+$('+"'tools'"+').firstChild.value):paint()">'}
 function headers(i){
@@ -256,8 +292,8 @@ let rgb=lut[Math.max(0,Math.min(1023,Math.round(511.5+a*rate)))]
 im.data[p]=rgb[0];im.data[p+1]=rgb[1];im.data[p+2]=rgb[2];im.data[p+3]=255}
 m.putImageData(im,0,0);return el}
 const at=(x,y)=>G[y*X.length+x],amp=(j,z)=>j<0||j==null?NaN:(processed||D.values)[j*D.n+z]
-function label(s,x,y,color='#a8bdd3',align='left'){c.fillStyle=color;c.textAlign=align;c.font='12px monospace';c.fillText(s,x,y)}
-function line(a,b,color='#53677f'){c.strokeStyle=color;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke()}
+function label(s,x,y,color='#a8bdd3',align='left'){c.fillStyle=['#a8bdd3','#a7bcd2','#b2c6de','#8498af'].includes(color)?theme[5]:color==='#52e2cc'?theme[6]:color;c.textAlign=align;c.font='12px monospace';c.fillText(s,x,y)}
+function line(a,b,color='#53677f'){c.strokeStyle=['#1c2a39','#233141'].includes(color)?halo:color==='#53677f'?gridInk:color;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke()}
 function reset(draw=true){yaw=.64;pitch=.43;zoom=1;dx=dy=0;if(draw)paint()}
 function scale(f){zoom=Math.max(.3,Math.min(20,zoom*f));paint()}
 function paint(){
@@ -272,7 +308,7 @@ lut=ramp(colors);rate=511.5/limit
 $('legend').style.background='linear-gradient(90deg,'+colors.join()+')'
 $('lo').textContent=(-limit).toPrecision(3);$('hi').textContent=limit.toPrecision(3)
 $('gval').textContent=(clip/limit).toFixed(2)+'×';$('vval').textContent=V.toFixed(2)+'×'
-c.fillStyle='#0d1520';c.fillRect(0,0,W,L)
+c.fillStyle=theme[1];c.fillRect(0,0,W,L)
 if(tab==0)scene();if(tab==1)section();if(tab==4)mapView();if(tab==5)plot()}
 function scene(){
 if($('mode').selectedIndex==2)return linked()
@@ -309,7 +345,7 @@ if(!solid)label('IL '+Y[A]+'   XL '+X[B]+'   '+ +(originTime+Z*(D.dt||1)).toFixe
 label('Drag to orbit   /   Shift + drag to pan   /   Wheel to zoom',W/2,L-20,'#8498af','center')}
 function frame(w,h,xname,yname){
 let a=W/2+dx-w/2+15,b=L/2+dy-h/2
-c.strokeStyle='#45566a';c.strokeRect(a,b,w,h)
+c.strokeStyle=gridInk;c.strokeRect(a,b,w,h)
 for(let k=0;k<=5;k++){let t=k/5;label(xname(t),a+w*t,b-11,'#b2c6de','center');label(yname(t),a-9,b+t*h+4,'#b2c6de','right')}
 return [a,b]}
 function section(){
@@ -320,13 +356,8 @@ let get=(x,z)=>viewValue(id(x,z),flat?Z:z,x,m)
 let w=(W-144)*zoom,h=(L-135)*zoom*V
 let [a,b]=frame(w,h,t=>{let i=Math.round(t*(m-1));return k==0||flat?X[i]:k==1?Y[i]:k==2?val(ids[i],2):ids?ids[i]+1+(D.offset||0):i+1},t=>flat?Y[Math.round(t*(n-1))]:verticalValue(Math.round(t*(n-1))))
 if(!m)return
-if(style!=1&&style!=3&&style!=4||flat)drawSection(a,b,w,h,m,n,get,id,flat)
-if(style&&!flat){
-c.save();c.beginPath();c.rect(a,b,w,h);c.clip();c.strokeStyle=style==1?'#c6ebe5':'#172332'
-let step=Math.max(1,Math.ceil(m*wiggleSpace/w))
-for(let x=0;x<m;x+=step){
-let center=a+(x+.5)*w/m;if(center<0||center>W)continue
-c.beginPath();c.moveTo(center,b);for(let z=0;z<n;z++){let v=get(x,z)*($('flip').checked?-1:1);c.lineTo(center+(style==3?Math.max(v,0):style==4?Math.min(v,0):v)*rate*w/m*step*wiggleGain/650,b+(z+.5)*h/n)}if(style>=3){c.lineTo(center,b+h);c.fillStyle='#84dfd4';c.fill()}c.stroke()}c.restore()}
+if(flat||[0,2,6].includes(style))drawSection(a,b,w,h,m,n,get,id,flat)
+if(style&&!flat)drawWiggles(a,b,w,h,m,n,get)
 if(!flat)drawHorizons(a,b,w,h,m,n,id)
 drawDivider(a,b,w,h);drawRuler(a,b,w,h,m,n,id)
 label((['Crossline','Inline','Channel','Trace','Crossline','Line'][k])+'  /  '+(flat?'Inline':verticalTitle()),20,23,'#52e2cc')
@@ -341,7 +372,7 @@ let n=D.variable?Math.min(val(trace,16)||D.n,D.n):D.n,w=(W-150)*zoom,h=(L-180)*z
 for(let i=0;i<=10;i++){line([a+w*i/10,b],[a+w*i/10,b+h],'#233141');line([a,b+h*i/10],[a+w,b+h*i/10],i==5?'#74879b':'#233141')}
 c.beginPath();let sum=0,peak=0
 for(let i=0;i<n;i++){let v=amp(trace,i);if(!Number.isFinite(v))continue;sum+=v*v;peak=Math.max(peak,Math.abs(v));c.lineTo(a+w*i/Math.max(1,n-1),b+h*(1-v/limit*($('flip').checked?-1:1))/2)}
-c.strokeStyle='#52e2cc';c.stroke()
+c.strokeStyle=theme[6];c.stroke()
 label('Trace '+(trace+1)+'    RMS '+Math.sqrt(sum/n).toPrecision(4)+'    Peak '+peak.toPrecision(4),22,30,'#52e2cc')
 label(zlabel(),W/2,L-25)
 probe=u=>{let z=Math.round((u-a)/w*(n-1));return z>=0&&z<n?'Sample '+z+' • '+amp(trace,z).toPrecision(6):''}}
@@ -357,7 +388,7 @@ if(!Number.isFinite(min))return label('No finite header values',20,32)
 let w=(W-165)*zoom,h=(L-185)*zoom
 if(coords>0&&coords<4&&x1>x0&&y1>y0){let scale=Math.min(w/(x1-x0),h/(y1-y0));w=scale*(x1-x0);h=scale*(y1-y0)}
 let [a,b]=frame(w,h,t=>+(x0+t*(x1-x0)).toFixed(2),t=>+(y1-t*(y1-y0)).toFixed(2))
-let colors=ramp(ramps[2]).map(rgb=>'rgb('+rgb+')'),size=coords==0&&volume?Math.max(2,Math.min(w/X.length,h/Y.length)+1):4
+let colors=ramp(ramps[mapPalette]).map(rgb=>'rgb('+rgb+')'),size=coords==0&&volume?Math.max(2,Math.min(w/X.length,h/Y.length)+1):4
 for(let j=0;j<count;j++){
 if(!Number.isFinite(data[3*j+2])){data[3*j]=NaN;continue}
 let x=data[3*j]=a+w*(x1==x0?.5:(data[3*j]-x0)/(x1-x0)),y=data[3*j+1]=b+h*(y1==y0?.5:(y1-data[3*j+1])/(y1-y0))
@@ -401,4 +432,4 @@ let b=document.createElement('button');b.textContent=k;b.onclick=async()=>{try{$
 let del=document.createElement('button');del.textContent='Delete';del.onclick=async()=>{if(confirm('Delete this cached copy?')){await cache('delete',k);r.remove()}}
 r.append(b,del);list.append(r)}
 $('dlg').showModal()}catch(e){say(e.message)}}
-</script><script src="studio.js"></script><script src="interpret.js"></script><script>demo()</script></html>
+</script><script src="studio.js"></script><script src="interpret.js"></script><script src="appearance.js"></script><script>demo()</script></html>

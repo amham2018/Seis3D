@@ -311,14 +311,14 @@ function score(save=false){
 function axesPanel(){
  panel('Section display',`<p>A constant velocity converts two-way travel time to approximate depth in vertical sections. Traces, picks and exports keep their source sample positions.</p>
  <div class=row>${input('vDepth','Velocity m/s · 0 for time',depthVelocity)} ${input('wigSpace','Wiggle spacing px',wiggleSpace)} ${input('wigGain','Swing ×',wiggleGain)}</div>
- <div class=row><button class=primary onclick="saveDisplay()">Apply</button><button onclick="wiggleSpace=10;wiggleGain=1;depthVelocity=0;closeLab();paint()">Defaults</button></div>
+ <div class=row><button class=primary onclick="saveDisplay()">Apply</button><button onclick="wiggleSpace=12;wiggleGain=1;depthVelocity=0;syncAppearance();rememberAppearance();closeLab();paint()">Defaults</button></div>
  <h3>PNG redraw</h3><div class=row>${choice('imageScale',['1×','2×','3×','4×'],1)}<button onclick="saveImage(1+num('imageScale'))">Render PNG</button></div><p>Redraws the visible canvas with scaled lines and text. Source raster and GPU sampling limits still apply.</p>`)
 }
 function saveDisplay(){
  let v=num('vDepth'),g=num('wigGain'),s=num('wigSpace')
  if(v&&(!D.dt||timingIssue))return warn('Depth requires known uniform timing')
  if(v<0||s<1||s>200||g<=0||g>50)return warn('Choose nonnegative velocity, 1–200 px spacing and swing above 0 through 50.')
- depthVelocity=v;wiggleGain=g;wiggleSpace=s;closeLab();if(tab!==1)switchTab(1);else paint()
+ depthVelocity=v;wiggleGain=g;wiggleSpace=s;syncAppearance();rememberAppearance();closeLab();if(tab!==1)switchTab(1);else paint()
 }
 function verticalTitle(){return depthVelocity?'Depth ≈ m':zlabel()}
 function verticalValue(k){return +((originTime+k*(D.dt||1))*(depthVelocity?depthVelocity/2000:1)).toFixed(4)}

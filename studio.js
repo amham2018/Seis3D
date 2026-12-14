@@ -549,12 +549,12 @@ function linked(){
   let a=36+k%2*W/2,b=40+Math.floor(k/2)*L/2
   label(name,a,b-12,'#52e2cc');c.drawImage(raster(u,v,get),a,b,w,h)
   let x=a+w*(i+.5)/u,y=b+h*(j+.5)/v
-  line([x,b],[x,b+h],'#00ffbb');line([a,y],[a+w,y],'#00ffbb')
+  line([x,b],[x,b+h],theme[6]);line([a,y],[a+w,y],theme[6])
  })
  let x=W/2+36,y=L/2+40,j=at(B,A)
  label('IL '+Y[A]+'   XL '+X[B]+'   Sample '+Z,x,y-12,'#52e2cc')
  if(j>=0){
-  line([x,y+h/2],[x+w,y+h/2]);c.strokeStyle='#59dccb';c.beginPath()
+  line([x,y+h/2],[x+w,y+h/2]);c.strokeStyle=theme[6];c.beginPath()
   for(let k=0;k<n;k++)c.lineTo(x+k*w/n,y+h/2-Math.max(-1,Math.min(1,amp(j,k)/limit))*h*.48)
   c.stroke();line([x+Z*w/n,y],[x+Z*w/n,y+h],'#ffa052');label('Trace '+metric(j,-1)+'   Amplitude '+amp(j,Z).toPrecision(5),x,y+h+16)
  }else label('Missing bin',x,y+25)
@@ -594,7 +594,7 @@ function volumeGPU(){
   let uniform=k=>gl.getUniformLocation(program,k)
   gl.activeTexture(gl.TEXTURE1)
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1024,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array(lut.flat()))
-  gl.uniform1i(uniform('pal'),1)
+  gl.uniform1i(uniform('pal'),1);gl.uniform3f(uniform('backdrop'),...rgb(theme[1]).map(v=>v/255))
   gl.uniform4f(uniform('camera'),yaw,pitch,zoom,V)
   gl.uniform4f(uniform('screen'),W/L,dx/L,dy/L,clip/limit)
   gl.uniform4f(uniform('cut'),num('iso')/100,num('density')/100,overlayData?threshold:2,opacity)
@@ -622,7 +622,7 @@ function initGL(){
  uniform sampler3D samples3;
  uniform sampler2D pal;
  uniform vec4 camera,screen,cut;
- uniform vec3 sides;
+ uniform vec3 sides,backdrop;
  void main(){
  float a=camera.x,b=camera.y;
  vec3 right=vec3(cos(a),-sin(a),0.),down=vec3(sin(a)*sin(b),cos(a)*sin(b),cos(b));
@@ -646,7 +646,7 @@ function initGL(){
   result+=vec4(rgb,1.)*alpha*(1.-result.a);
   if(result.a>.99)break;
  }
- pixel=vec4(result.rgb+vec3(.05,.083,.125)*(1.-result.a),1.);
+ pixel=vec4(result.rgb+backdrop*(1.-result.a),1.);
  }`)
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
  gl.useProgram(program)
