@@ -38,17 +38,17 @@ const palettes=[
  ['Fault probability',['#071021','#183a72','#00abae','#ffe92c','#ff4c18','#ffffff']],
  ['Custom',['#163b99','#ffffff','#b11135']]
 ]
-const styles=['Density','Wiggle','Density + wiggle','Positive fill','Negative fill','Two-tone fill','Density + fill','Classic ink']
+const styles=['Density','Wiggle · line only','Density + wiggle','Positive fill','Negative fill','Two-tone fill','Density + fill','Classic ink']
 const prefsKey='seis3d-appearance-04'
 let themeIndex=0,theme=themes[0],mapPalette=2,halo='#1c2a39',gridInk='#546783'
-let strokeSize=1,fillOpacity=.85,baseLines=false,fillColor='palette',lastWiggle=5
+let strokeSize=1,fillOpacity=.85,baseLines=false,fillColor='auto',lastWiggle=5
 const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))
 function mix(a,b,t){
  const end=rgb(b)
  return '#'+rgb(a).map((v,i)=>Math.round(v*(1-t)+end[i]*t).toString(16).padStart(2,'0')).join('')
 }
 function rememberAppearance(){
- try{localStorage.setItem(prefsKey,JSON.stringify({themeIndex,palette:$('palette').selectedIndex,mapPalette,custom:palettes.at(-1)[1],style,lastWiggle,strokeSize,fillOpacity,baseLines,fillColor,wiggleSpace,wiggleGain}))}catch{}
+ try{localStorage.setItem(prefsKey,JSON.stringify({fillVersion:1,themeIndex,palette:$('palette').selectedIndex,mapPalette,custom:palettes.at(-1)[1],style,lastWiggle,strokeSize,fillOpacity,baseLines,fillColor,wiggleSpace,wiggleGain}))}catch{}
 }
 function setTheme(i,save=true){
  themeIndex=i;theme=themes[i]
@@ -112,6 +112,7 @@ function syncAppearance(){
    $(id).value=v;$(id+'Out').textContent=v+({swing:'×',spacing:' px',stroke:' px',strength:'%'})[id]
   }
   $('bases').checked=baseLines;$('fillInk').value=fillColor
+  $('lobeMode').value=style===2?'1':String(style)
   $('fillOptions').hidden=style<3
   $('inkOptions').hidden=style===7
  }
@@ -123,7 +124,7 @@ function wigSettings(){
  syncAppearance();rememberAppearance();paint()
 }
 function wigDefaults(){
- wiggleGain=1;wiggleSpace=12;strokeSize=1;fillOpacity=.85;fillColor='palette';baseLines=false
+ wiggleGain=1;wiggleSpace=12;strokeSize=1;fillOpacity=.85;fillColor='auto';baseLines=false
  syncAppearance();rememberAppearance();paint()
 }
 // Split lobes at interpolated zero crossings. A missing sample terminates the path.
@@ -134,6 +135,11 @@ function drawWiggles(a,b,w,h,m,n,get){
  const first=Math.max(0,Math.floor(-b/dy)-1),last=Math.min(n-1,Math.ceil((L-b)/dy)+1)
  const ink=classic?'#101010':overlay?'#111823':theme[4]
  const colors=fillColor==='theme'?[theme[6],theme[7]?'#b22449':'#ff8977']:fillColor==='mono'?[ink,ink]:fillColor==='redblue'?['#db392f','#286ad5']:[ramps[$('palette').selectedIndex].at(-1),ramps[$('palette').selectedIndex][0]]
+ // Palette endpoints can disappear against the section background.
+ if(fillColor==='auto'){
+  const pair=theme[7]||overlay?['#c32537','#1456be']:['#ff7869','#5cbaff']
+  colors[0]=pair[0];colors[1]=pair[1]
+ }
  if(classic)colors[0]=ink
  const fillPos=style>=3&&style!==4,fillNeg=[4,5,6].includes(style)
  c.save();c.beginPath();c.rect(a,b,w,h);c.clip()
@@ -185,13 +191,18 @@ function loadAppearance(){
  mapPalette=idx('mapPalette',palettes,2)
  style=idx('style',styles,0);lastWiggle=idx('lastWiggle',styles,5)||5
  wiggleSpace=between('wiggleSpace',1,200,12);wiggleGain=between('wiggleGain',.01,50,1)
- strokeSize=between('stroke',.25,3,1);fillOpacity=between('fillOpacity',0,1,.85)
+ strokeSize=between('strokeSize',.25,3,1);fillOpacity=between('fillOpacity',0,1,.85)
  baseLines=pref.baseLines===true
- if(['palette','redblue','theme','mono'].includes(pref.fillColor))fillColor=pref.fillColor
+ if(['auto','palette','redblue','theme','mono'].includes(pref.fillColor))fillColor=pref.fillColor==='palette'&&!pref.fillVersion?'auto':pref.fillColor
  setTheme(idx('themeIndex',themes,0),false)
  $('palette').oninput=()=>setPalette($('palette').selectedIndex)
  $('flip').oninput=()=>{refreshSwatches();paint()}
- $('wigControls').oninput=wigSettings
+ $('wigControls').oninput=e=>{
+  if(e.target.id!=='lobeMode')return wigSettings()
+  const mode=num('lobeMode')
+  if(mode>=3&&!fillOpacity)fillOpacity=.85
+  setStyle(mode===1&&[2,6].includes(style)?2:mode)
+ }
  document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,textarea')||lab.open||$('dlg').open||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return
   if(e.key.toLowerCase()==='w')toggleWiggle()

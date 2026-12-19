@@ -40,7 +40,8 @@ function surveyPanel(){
  <div id=geometryResult></div>
  ${!D.shape?'<div class=row><label><input id=stacked type=checkbox '+(D.gridConfirmed?'checked':'')+'> I verified this is a stacked grid</label><button onclick="mapGeometry()">Apply mapping</button></div>':''}
  <div id=indexTools></div><div class=row><button onclick="closeLab();switchTab(2)">Read headers</button><button onclick="headerReport()">Download text</button></div>`)
- inspectGrid()
+ if(D.su&&!D.mapping)$('geometryResult').textContent='SU bytes 189 and 193 may contain floating-point d2 and f2. Verify both words before scanning.'
+ else inspectGrid()
  if((D.source&&isWindow()||D.region&&fileIndex)&&!D.variable&&!D.gatherOnly&&(code!=5||D.gridConfirmed)&&(!D.shape||D.shape.length==3)){
   $('indexTools').innerHTML='<h3>Whole-file access</h3><p>Index trace positions, then read a bounded region at full resolution. The original file stays local. Switching regions resets this workspace.</p><button id=indexBtn onclick="indexSource()">Index whole file</button><div id=indexProgress></div>'
   if(fileIndex)regionControls()
@@ -77,6 +78,7 @@ function mapGeometry(){
  try{
   let m=mappingInput(),stats=gridStats(m)
   if(stats.duplicates||stats.xx.length<2||stats.yy.length<2||stats.cells>4*D.count)throw Error('This mapping does not form a unique, sufficiently populated 3D grid.')
+  if(D.su&&!$('stacked').checked)throw Error('Confirm SU stacked geometry and verify the selected bytes first.')
   if(D.gatherOnly)throw Error('Reopen without Shot gathers only to apply a grid.')
   if(D.bin&&new DataView(D.bin).getInt16(28,D.little)===5&&!$('stacked').checked)throw Error('Verify stacked geometry before overriding shot sorting.')
   if(timingIssue||D.variable)throw Error('Uniform timing and length are required for a 3D grid.')
@@ -215,7 +217,9 @@ function readReference(){
    reference=registerReference(d);warn('');comparisonReport();refreshComparison()
   }catch(e){warn(e.message)}
  }
- job.postMessage({f,overlay:true})
+ const options={}
+ if(/\.su$/i.test(f.name)&&$('suOrder').value)options.little=$('suOrder').value==='le'
+ job.postMessage({f,overlay:true,options})
 }
 function registerReference(d){
  if(d.variable||d.count!==D.count||d.n!==D.n)throw Error('Trace or sample count differs. Crop to matching extents first.')
@@ -223,9 +227,11 @@ function registerReference(d){
  let get=(j,p)=>b.getInt32(j*240+p-1,d.little)
  const ib=fields[20][1],xb=fields[21][1]
  if(!d.shape){
+  if(volume&&d.su&&!D.mapping)throw Error('Verify an explicit SU mapping on A before aligning a stacked SU reference.')
   if(volume&&d.bin&&new DataView(d.bin).getInt16(28,d.little)==5)throw Error('A shot gather cannot be registered as a stacked volume.')
   for(let j=0;j<d.count;j++){
    let dt=b.getUint16(j*240+116,d.little)/1000||d.dt
+   if(d.binaryDt&&Math.abs(dt-d.binaryDt)>1e-9)throw Error('Binary and trace intervals disagree on B trace '+(j+1))
    let delay=b.getInt16(j*240+108,d.little)*(d.su||!d.rev?1:scalar(b.getInt16(j*240+214,d.little)))
    if(D.dt&&(dt!==D.dt||delay!==originTime))throw Error('Sample interval or start time differs on B trace '+(j+1))
    if(volume){
@@ -470,7 +476,7 @@ async function importPicks(file){
   if(lines.shift()!=='Horizon,Trace,Inline,Crossline,Sample,Time_ms')throw Error('Use a Seis3D horizons CSV')
   for(let line of lines){
    let [name,t,il,xl,s,ms]=line.split(','),j=Number(t)-1-(D.offset||0),z=Number(s)
-   if(!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,47}$/u.test(name)||!s||!Number.isInteger(z)||z<0||z>=D.n||!Number.isInteger(j)||j<0||j>=D.count||val(j,20)!==+il||val(j,21)!==+xl||D.dt&&ms&&Math.abs(originTime+z*D.dt-Number(ms))>1e-5)throw Error('Invalid or mismatched picks near trace '+t)
+   if(!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,47}$/u.test(name)||!s||!Number.isInteger(z)||z<0||z>=D.n||!Number.isInteger(j)||j<0||j>=D.count||String(val(j,20))!==il||String(val(j,21))!==xl||D.dt&&ms&&Math.abs(originTime+z*D.dt-Number(ms))>1e-5)throw Error('Invalid or mismatched picks near trace '+t)
    if(!incoming.has(name))incoming.set(name,[])
    if(incoming.size>12)throw Error('Too many layers')
    incoming.get(name)[j]=z

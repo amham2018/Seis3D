@@ -41,14 +41,17 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <div class=row>Swing <em class=push id=swingOut></em></div><input id=swing aria-label="Wiggle swing" type=range min=.05 max=4 step=.05>
 <div class=row>Spacing <em id=spacingOut class=push></em></div><input aria-label="Wiggle spacing" id=spacing type=range min=1 max=60 step=1>
 <div class=row>Line width <em id=strokeOut class=push></em></div><input aria-label="Wiggle line width" id=stroke type=range min=.25 max=3 step=.25>
+<label for="lobeMode">Variable area fill</label>
+<select id="lobeMode"><option value="1">Off · line only</option><option value="3">Positive</option><option value="4">Negative</option><option value="5">Both polarities</option><option value="6">Both over density</option><option value="7">Classic positive ink</option></select>
 <div id=fillOptions><div class=row>Fill opacity <em id=strengthOut class=push></em></div><input aria-label="Fill opacity" id=strength type=range min=0 max=100>
-<div id=inkOptions><select id=fillInk aria-label="Lobe colors"><option value=palette>Palette extremes</option><option value=redblue>Red / blue</option><option value=theme>Theme colors</option><option value=mono>Monochrome</option></select></div></div>
+<div id=inkOptions><select id=fillInk aria-label="Lobe colors"><option value=auto>High contrast</option><option value=palette>Palette extremes</option><option value=redblue>Red / blue</option><option value=theme>Theme colors</option><option value=mono>Monochrome</option></select></div></div>
 <label><input id=bases type=checkbox> Zero lines</label><small id=wigNote></small></section><section hidden id=comparison><div class=row><em>A / B</em><small id=refName></small><button class=push style="width:auto" onclick="detachReference()">×</button></div><select id=compareMode onchange="setComparison(this.value)"><option value="a">A · working section</option><option value="b">B · reference</option><option value="diff">Difference · A − B</option><option value="wipe">Swipe · A | B</option><option value="blend">Blend · A + B</option></select><input type=range id=split aria-label="Comparison position" min=0 max=100 value=50 oninput="paint()"><small id=compareLabel></small></section><section id=bench><h3 class=row>Workbench <em class=push>04</em></h3>
 <div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div><small id=summary></small></section>
 <section><h3 class=row>Survey <span class="tag push" id=kind></span></h3><div id=name></div><small id=info></small><div style="margin-top:12px"><button id=save onclick="saveCache()">Cache locally</button></div></section>
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
-<section><h3>Import mode</h3><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to the next SEG-Y file.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.4<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<section><h3>Import mode</h3><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.5<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -56,11 +59,17 @@ onmessage=async({data:{f,offset=0,overlay=false,options={},probe=false}})=>{
 try{
 const check=(ok,msg)=>{if(!ok)throw Error(msg)},first=new DataView(await f.slice(0,65536).arrayBuffer()),str=(p,n)=>new TextDecoder().decode(new Uint8Array(first.buffer,p,n))
 let np=f.name.toLowerCase().endsWith('.npy'),little=false,start,n,dt=0,count,fmt,bytes,shape,text='',bin=null,rev=0
+let binaryDt=null,binaryN=null
 let su=/\.su$/i.test(f.name),variable=null
 if(su){
  check(f.size>=244,'Incomplete SU file')
- let guess=l=>{let ns=first.getUint16(114,l),us=first.getUint16(116,l);return ns&&f.size%(240+4*ns)==0?1+(us>0&&us<=16000):0}
- little=guess(true)>=guess(false);n=first.getUint16(114,little);dt=first.getUint16(116,little)/1000
+ let guess=l=>{let ns=first.getUint16(114,l);return ns>0&&f.size%(240+4*ns)===0}
+ let le=guess(true),be=guess(false)
+ check(le||be,'SU size does not match fixed IEEE32 traces')
+ check(options.little!=null||!le||!be,'Ambiguous SU byte order. Choose SU byte order under Import mode and reopen.')
+ little=options.little??le
+ check(little?le:be,'Selected SU byte order conflicts with file size')
+ options.little=little;n=first.getUint16(114,little);dt=first.getUint16(116,little)/1000
  fmt=5;bytes=4;start=0;count=f.size/(240+n*4);text='Seismic Unix • IEEE float32 • verify byte order'
 }else if(np){
 check(first.getUint8(0)==147&&str(1,5)=='NUMPY','Invalid NPY')
@@ -86,6 +95,7 @@ if(rev>=2){
  if(pos&&!options.start)check(pos>=3600+3200*ext,'Invalid first trace position')
  n=first.getUint32(3268,little)||n;dt=first.getFloat64(3272,little)/1000||dt
 }
+binaryDt=dt;binaryN=n
 n=options.n||n
 if(options.interval)dt=options.interval/1000
 start=options.start||(rev>=2&&Number(first.getBigUint64(3520,little)))||3600+3200*ext
@@ -129,7 +139,7 @@ const posAt=i=>variable?(variable[i+offset]??f.size):start+(i+offset)*stride
 const values=new Float32Array(count*n),headers=new Uint8Array(np?0:count*240),step=Math.max(1,Math.floor(8388608/stride))
 if(variable)values.fill(NaN)
 let fixed=!!options.n||!np&&!su&&!variable&&rev>=1&&first.getUint16(3502,little)===1
-let meta={options,fixed,lengthConflicts:0,start,stride,offset,total,capacity,su,variable:!!variable,name:f.name,n,dt,count,fmt,shape,little,text,bin,rev}
+let meta={binaryDt,binaryN,options,fixed,lengthConflicts:0,start,stride,offset,total,capacity,su,variable:!!variable,name:f.name,n,dt,count,fmt,shape,little,text,bin,rev}
 for(let base=0;base<count;){
 let end=Math.min(count,base+(base?step:Math.min(step,256))),d=new DataView(await f.slice(posAt(base),posAt(end)).arrayBuffer())
 for(let j=base;j<end;j++){
@@ -151,7 +161,7 @@ case 11:case 'u2':x=d.getUint16(p,little);break
 case 10:case 'u4':x=d.getUint32(p,little);break
 default:x=d.getInt8(p)
 }
-values[j*n+k]=Math.abs(x)<=3.40282346e38?x:NaN
+values[j*n+k]=Number.isFinite(Math.fround(x))?x:NaN
 }}
 if(!overlay&&!base&&end<count&&end*n<5000000)postMessage({...meta,count:end,values:values.slice(0,end*n),headers:headers.slice(0,end*240),preview:true})
 base=end;postMessage({progress:Math.round(base/count*100)})
@@ -170,6 +180,7 @@ if(i===31)return currentHorizonValue(j)
 if(i>=23)return attribute(j,i)
 if(D.shape&&D.cropAxis&&(i==20||i==21))return i==20?D.cropAxis.y[Math.floor(j/D.shape[1])]:D.cropAxis.x[j%D.shape[1]]
 if(D.shape)return i==20?Math.floor((j+(D.offset||0))/D.shape.at(-2)):i==21?(j+(D.offset||0))%D.shape.at(-2):i==16?D.n:j+1
+if(D.su&&(i===18||i===19||(!D.mapping&&(i===20||i===21))))return NaN
 if(i==22)return H['get'+dtype](j*240+custom-1,D.little)*factor
 let [,p,w]=fields[i],v=raw(j,p,w)
 if(i==16||i==17)return v&65535
@@ -192,6 +203,7 @@ if(!f)return
 if(overlay&&D.preview)return say("Wait for the current file to finish")
 if(!overlay&&!options&&/\.(sgy|segy)$/i.test(f.name))return segyDialog(f)
 options??={}
+if(/\.su$/i.test(f.name)&&options.little==null&&$('suOrder').value)options.little=$('suOrder').value==='le'
 worker?.terminate();say('Reading '+f.name)
 if(!overlay&&/\.s3dc$/i.test(f.name))return restoreFile(f)
 if(/\.(npz|bin|raw)$/i.test(f.name))return convertArray(f,overlay)
@@ -279,10 +291,10 @@ let p=$('panel');p.innerHTML='<pre></pre>'
 if(!i){p.firstChild.textContent=D.text;return}
 let b=i==1?D.bin:D.headers.slice(trace*240,trace*240+240).buffer
 if(!b?.byteLength){p.textContent='No SEG-Y header in this dataset';return}
-let h=new DataView(b),s=(D.little?'Little':'Big')+' endian    '+(i==1?'Revision '+D.rev+'   Format '+D.fmt+'   Samples '+D.n+'   Interval '+D.dt+' ms':fields.map(([name,k],a)=>name+(k?' ['+k+']':' (derived)')+'  '+val(trace,a)).join('\n'))+'\n\nByte     Hex    UInt16    Int16      Int32     Float32\n'
+let h=new DataView(b),s=(D.little?'Little':'Big')+' endian    '+(i==1?'Revision '+D.rev+'   Format '+D.fmt+'   Samples '+(D.binaryN??h.getUint16(20,D.little))+'   Interval '+(D.binaryDt??h.getUint16(16,D.little)/1000)+' ms · effective '+(D.dt?D.dt+' ms':'sample index'):fields.map(([name,k],a)=>name+(k?' ['+k+']':' (derived)')+'  '+val(trace,a)).join('\n'))+'\n\nByte     Hex    UInt16    Int16      Int32     Float32\n'
 for(let k=0;k<b.byteLength;k+=2)s+=[k+(i==1?3201:1),h.getUint16(k).toString(16).padStart(4,'0'),h.getUint16(k,D.little),h.getInt16(k,D.little),...(k+4<=b.byteLength?[h.getInt32(k,D.little),h.getFloat32(k,D.little).toPrecision(5)]:[])].map((x,l)=>String(x).padStart([4,8,10,9,11,14][l])).join('')+'\n'
 p.firstChild.textContent=s}
-function cols(){return D.shape?[20,21,16,24,25]:fields.slice(0,23).map((_,i)=>i)}
+function cols(){return D.shape?[20,21,16,24,25]:fields.slice(0,23).map((_,i)=>i).filter(i=>!D.su||i<18||i===22||D.mapping&&i>=20)}
 function row(j){return j<0?['Trace',...cols().map(i=>fields[i][0])]:[j+1+(D.offset||0),...cols().map(i=>val(j,i))]}
 function table(){
 $('pages').textContent=(page+1)+' / '+Math.ceil(pool.length/100)
@@ -385,10 +397,12 @@ return 'Trace '+metric(j,-1)+' · '+verticalTitle()+' '+verticalValue(flat?Z:z)+
 function plot(){
 let n=D.variable?Math.min(val(trace,16)||D.n,D.n):D.n,w=(W-150)*zoom,h=(L-180)*zoom*V,[a,b]=frame(w,h,t=>+(traceStart(trace)+t*(n-1)*traceStep(trace)).toFixed(3),t=>((1-2*t)*limit).toPrecision(3))
 for(let i=0;i<=10;i++){line([a+w*i/10,b],[a+w*i/10,b+h],'#233141');line([a,b+h*i/10],[a+w,b+h*i/10],i==5?'#74879b':'#233141')}
-c.beginPath();let sum=0,peak=0
-for(let i=0;i<n;i++){let v=amp(trace,i);if(!Number.isFinite(v))continue;sum+=v*v;peak=Math.max(peak,Math.abs(v));c.lineTo(a+w*i/Math.max(1,n-1),b+h*(1-v/limit*($('flip').checked?-1:1))/2)}
+c.beginPath();let sum=0,peak=0,valid=0,connected=false
+for(let i=0;i<n;i++){let v=amp(trace,i);if(!Number.isFinite(v)){connected=false;continue}
+valid++;sum+=v*v;peak=Math.max(peak,Math.abs(v))
+c[connected?'lineTo':'moveTo'](a+w*i/Math.max(1,n-1),b+h*(1-v/limit*($('flip').checked?-1:1))/2);connected=true}
 c.strokeStyle=theme[6];c.stroke()
-label('Trace '+(trace+1)+'    RMS '+Math.sqrt(sum/n).toPrecision(4)+'    Peak '+peak.toPrecision(4),22,30,'#52e2cc')
+label('Trace '+(trace+1)+'    RMS '+(valid?Math.sqrt(sum/valid).toPrecision(4):'n/a')+'    Valid '+valid+'/'+n+'    Peak '+(valid?peak.toPrecision(4):'n/a'),22,30,'#52e2cc')
 label(zlabel(),W/2,L-25)
 probe=u=>{let z=Math.round((u-a)/w*(n-1));return z>=0&&z<n?'Sample '+z+' • '+amp(trace,z).toPrecision(6):''}}
 function mapView(){

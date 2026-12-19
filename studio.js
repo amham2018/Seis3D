@@ -8,13 +8,22 @@ const isWindow=()=>D.total>D.count&&!D.preview
 const traceStep=j=>D.shape||D.demo||D.options?.interval?D.dt||1:val(j,17)/1000||D.dt||1
 const traceStart=j=>D.shape||D.demo?0:val(j,15)*(D.su||!D.rev?1:scalar(raw(j,215,2)))
 function scalar(s){return s<0?-1/s:s||1}
+function intervalConflict(j){
+ const us=val(j,17)
+ return D.binaryDt>0&&us>0&&Math.abs(us-D.binaryDt*1000)>1e-6
+}
 function prepare(d){
  processor?.terminate();clearInterval(shotTimer);shotTimer=null;if(gpu){gpu.source=null;gpu.mask=null}
  processed=overlayData=stats=fold=backup=null;pipeline='';undo=[];picks=horizons[0].values;pathIds=[];order=0;showProcessed=true
  pool=Array.from({length:d.count},(_,i)=>i)
  H=new DataView(d.headers.buffer)
  originTime=traceStart(0)
- timingIssue=!d.shape&&!d.demo&&pool.some(j=>traceStart(j)!=originTime||traceStep(j)!=traceStep(0))
+ if(d.bin&&d.binaryDt==null){
+  const bin=new DataView(d.bin)
+  d.binaryDt=(d.rev>=2&&bin.getFloat64(72,d.little)||bin.getUint16(16,d.little))/1000
+ }
+ d.intervalConflicts=d.bin?pool.reduce((n,j)=>n+Number(intervalConflict(j)),0):0
+ timingIssue=!!(d.intervalConflicts&&!d.options?.interval)||!d.shape&&!d.demo&&pool.some(j=>traceStart(j)!=originTime||traceStep(j)!=traceStep(0))
  if(!d.shape&&!d.demo){d.dt=timingIssue?0:d.options?.interval?d.options.interval/1000:val(0,17)/1000||d.dt;if(timingIssue)originTime=0}
  summary()
 }
@@ -28,9 +37,11 @@ function updateStatus(uncertain){
  if(isWindow())msg.push((volume?'3D':'2D')+' window • '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+'. QC and exports cover this window only.'+(D.source?'<div class=row>Start <input id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div><div class=row><button onclick="jump(-1)">Previous</button><button onclick="jump(1)">Next</button></div>':''))
  if(D.gridConfirmed&&!volume&&!D.preview)msg.push('Cannot build 3D here. Check inline and crossline bytes, repeated bins and timing in Survey scan.'+(isWindow()?' Try Index whole file.':''))
  if(uncertain)msg.push('Possible gathers. Verify shot and channel headers. For stacked data choose Confirmed stacked grid under Import mode and reopen.')
- if(timingIssue)msg.push('Mixed delays or sample intervals. Sections use sample indices. Inspect individual traces for time.')
+ if(D.bin&&!D.binaryDt)msg.push('Missing binary sample interval. Verify trace timing.')
+ if(D.intervalConflicts)msg.push(D.intervalConflicts+' trace intervals disagree with the binary header.'+(D.options?.interval?' Using interval override.':' Reopen with a verified interval override to enable timing.'))
+ if(timingIssue)msg.push('Unresolved timing. Sections use sample indices. Inspect individual traces for time.')
  if(D.variable)msg.push('Variable lengths • blank padding. Displayed by sample.')
- if(D.su)msg.push('SU assumed '+(D.little?'little':'big')+' endian IEEE32. Check headers.')
+ if(D.su)msg.push('SU assumed '+(D.little?'little':'big')+' endian IEEE32. Verify grid bytes in Survey scan before using 3D.')
  $('status').innerHTML=msg.join('<br>')
  $('bench').inert=!!D.preview
 }
@@ -90,12 +101,13 @@ function measure(){
  for(let j=0;j<D.count;j++){
   let sum=0,max=0,valid=0,length=D.variable?val(j,16)||D.n:D.n
   for(let i=0;i<length;i++){let x=D.values[j*D.n+i];if(!Number.isFinite(x))continue;sum+=x*x;max=Math.max(max,Math.abs(x));valid++}
-  stats.set([Math.sqrt(sum/(valid||1)),max,+(valid>0&&!max),length-valid],4*j)
+  stats.set([valid?Math.sqrt(sum/valid):NaN,valid?max:NaN,+(valid>0&&!max),length-valid],4*j)
  }
 }
 function binKey(j){return val(j,20)+','+val(j,21)}
 function attribute(j,i){
  if(i==23){
+  if(D.su&&!D.mapping)return NaN
   if(!fold){fold=new Map();for(let k=0;k<D.count;k++){let key=binKey(k);fold.set(key,(fold.get(key)||0)+1)}}
   return fold.get(binKey(j))
  }
@@ -147,6 +159,11 @@ function qc(){
  measure()
  issues={'Dead traces':[],'Non-finite samples':[],'Peak > 8× median nonzero peak':[]}
  let peaks=pool.map(j=>stats[j*4+1]).filter(Boolean).sort((a,b)=>a-b),med=peaks[Math.floor(peaks.length/2)]||0
+ if(D.bin){
+  issues['Binary / trace interval conflict']=pool.filter(intervalConflict)
+  issues['Missing trace interval']=pool.filter(j=>!val(j,17))
+  issues['Missing trace sample count']=pool.filter(j=>!val(j,16))
+ }
  if(D.lengthConflicts)issues['Fixed trace length conflict']=pool.filter(j=>val(j,16)&&val(j,16)!=D.n)
  if(!D.shape)Object.assign(issues,{'Zero source XY':[],'Timing differs from first trace':[],'Repeated inline / crossline':[]})
  let bins=new Set()
@@ -161,13 +178,20 @@ function qc(){
   }
  }
  let gaps=volume?G.reduce((a,j)=>a+(j<0),0):null
- panel('Survey QC',`<p id=surveyName></p><p>Original samples · ${pool.length} selected traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
+ panel('Survey QC',`<p id=surveyName></p><p>${D.region?'Region · local IDs':isWindow()?'Window only':'Loaded dataset'} · Original samples · ${pool.length} selected of ${D.count} loaded traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
  <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
  <p>Flags are screening checks. Repeated bins use the entire loaded window and can be expected in prestack data. Empty bins exclude wholly absent lines.</p>
  <div class=row><button onclick="report()">CSV report</button><button onclick="window.print()">Print / PDF</button><button onclick="chooseAll()">All traces</button></div>`)
  $('surveyName').textContent=D.name
 }
-function report(){download(new Blob(['Check,Count,Trace numbers\n'+Object.entries(issues).map(([k,v])=>k+','+v.length+',"'+v.map(j=>metric(j,-1)).join(' ')+'"').join('\n')]),'QC.csv')}
+function report(){
+ const scope=D.region?'Region (local IDs)':isWindow()?'Window only':'Loaded dataset'
+ const rows=['Check,Count,Trace numbers,Scope,First loaded trace,Loaded,Selected,Total in dataset,Effective interval ms,Override us']
+ for(const [check,ids] of Object.entries(issues)){
+  rows.push([check,ids.length,'"'+ids.map(j=>metric(j,-1)).join(' ')+'"',scope,metric(0,-1),D.count,pool.length,D.total||D.count,D.dt||'',D.options?.interval||''].join(','))
+ }
+ download(new Blob([rows.join('\n')],{type:'text/csv'}),'QC.csv')
+}
 function editPanel(){
  if(D.shape)return say('NPY arrays have no SEG-Y headers')
  panel('Trace header editor',`<p>Define the custom field or replace its raw value across ${pool.length} selected traces. Geometry and timing fields are protected. Export a copy to retain changes.</p>
@@ -451,7 +475,7 @@ function exportPanel(){
  <div class=row>${input('begin','From',0,1)} ${input('end','Through',D.n-1,1)} ${input('exportDt','Interval µs',Math.round(D.dt*1000),1)}</div>
  <div class=row><button onclick="exportData('sgy')">SEG-Y IEEE</button><button onclick="exportData('ibm')">SEG-Y IBM</button><button onclick="exportData('npy')">NumPy</button><button onclick="csv()">Header CSV</button></div>
  <div class=row><button onclick="geo()">GeoJSON points</button><button onclick="portable()">Save .s3dc</button></div>
- <p>SEG-Y writes a new rev 1 file with standard 240-byte trace headers, source byte order and a regenerated text header. Extended metadata is excluded. Verify output before use.</p>
+ <p>SEG-Y writes a new rev 1 file with standard 240-byte trace headers, source byte order and a regenerated text header. Extended metadata is excluded. ${D.su?'SU bytes 181–240 are omitted except for explicitly mapped grid values.':''} Verify output before use.</p>
  <p>Portable cache includes the loaded window, current headers and original amplitudes, independent of selection. Use Open file to restore.</p>`)
 }
 function ibm(x){
@@ -481,7 +505,10 @@ async function exportData(type){
    for(let r=0;r<count;r++){
     let j=pool[k+r],p=r*stride
     if(segy){
-     if(!D.shape)new Uint8Array(d.buffer,p,240).set(D.headers.subarray(j*240,j*240+240))
+     if(!D.shape){
+      const size=D.su?180:240
+      new Uint8Array(d.buffer,p,size).set(D.headers.subarray(j*240,j*240+size))
+     }
      else {d.setInt32(p+188,val(j,20),little);d.setInt32(p+192,val(j,21),little)}
      if(D.mapping){d.setInt32(p+188,val(j,20),little);d.setInt32(p+192,val(j,21),little)}
      d.setInt32(p+4,k+r+1,little);d.setInt16(p+108,delay,little);d.setInt16(p+214,1,little);d.setUint16(p+114,n,little);d.setUint16(p+116,dt,little);p+=240
@@ -507,7 +534,7 @@ function geo(){
  for(let j of pool){
   let x=val(j,[0,11,13,18][coords]),y=val(j,[0,12,14,19][coords]),units=raw(j,89,2)
   if(units==2){x/=3600;y/=3600}
-  if(![2,3].includes(units)||Math.abs(x)>180||Math.abs(y)>90) return warn('Requires geographic coordinates in arc seconds or decimal degrees. Projected XY can be exported in CSV.')
+  if(![2,3].includes(units)||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>180||Math.abs(y)>90) return warn('Requires geographic coordinates in arc seconds or decimal degrees. Projected XY can be exported in CSV.')
   features.push({type:'Feature',geometry:{type:'Point',coordinates:[x,y]},properties:{trace:metric(j,-1),[field<0?'Trace':fields[field][0]]:metric(j,field)}})
  }
  download(new Blob([JSON.stringify({type:'FeatureCollection',features})]),'map.geojson')

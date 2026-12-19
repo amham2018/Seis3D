@@ -1,8 +1,19 @@
-# Seis3D 0.4 · Survey workstation
+# Seis3D 0.5 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## New in 0.5
+
+- Press **W** on a vertical section. In **Wiggle traces → Variable area fill**, choose positive, negative, both polarities, both over density or classic ink. **Off** draws lines. High contrast uses coral and blue on dark backgrounds. Palette extremes remain available. If lobes are narrow, increase Swing or zoom in. Reset restores 85% opacity and high contrast. Time slices stay in density mode.
+- **SU byte order** under Import mode applies to the next SU file or comparison. Auto stops when both byte orders fit the file length. Verify timing and amplitudes against a known trace. SU starts ungridded. In Survey scan, inspect documented inline and crossline words, confirm the stack and apply the mapping. SU d2/f2 can occupy bytes 189 and 193. SEG-Y export omits SU-specific bytes 181–240 and writes explicitly mapped inline and crossline values.
+- **SEG-Y timing** compares nonzero trace intervals to the original binary interval. Conflicts disable uniform-time operations and SEG-Y export. Verify the source, then reopen with **Record layout overrides → Interval (µs)**. Raw conflicts remain in QC. Missing trace counts and intervals have separate flags. The QC CSV records selection and window scope. Region IDs are local.
+- The waveform and QC use finite samples for RMS. Missing samples break the waveform. The maximum finite float32 value remains finite on import.
+
+Run `python test_integrity.py` alongside the three existing browser scripts on a local server at port 8173. The new script tests canvas pixels, ambiguous byte order, mapped and unmapped SU exports, a binary timing conflict, an explicit override, QC CSV and numerical limits.
+
+**Operating limits.** QC covers loaded data only. RSF and Parquet still require external conversion. Bare NumPy arrays do not preserve survey headers. These checks use synthetic data. Validate field data and exported headers independently before operational use.
 
 ## New in 0.4
 
