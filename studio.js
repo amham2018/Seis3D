@@ -1,6 +1,6 @@
 // Seis3D 0.2 • Proprietary • All rights reserved
 'use strict'
-let previousData,sourceFile,originTime=0,timingIssue=false,processed=null,overlayData=null,
+let previousData,sourceFile,originTime=0,timingIssue=false,processed=null,overlayData=null,overlayName="",
     opacity=.6,threshold=.5,order=0,pathIds=[],pool=[],stats,fold,undo=[],picks=[],pipeline='',factor=1,dtype='Int32',showProcessed=true,backup=null
 const types=['Int8','Int16','Int32','Uint8','Uint16','Uint32','Float32','Float64']
 fields.push(['Bin occupancy'],['RMS'],['Peak magnitude'],['Dead trace'],['Azimuth °'],['Absolute offset'],['Midpoint X'],['Midpoint Y'])
@@ -181,6 +181,11 @@ function qc(){
  panel('Survey QC',`<p id=surveyName></p><p>${D.region?'Region · local IDs':isWindow()?'Window only':'Loaded dataset'} · Original samples · ${pool.length} selected of ${D.count} loaded traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
  <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
  <p>Flags are screening checks. Repeated bins use the entire loaded window and can be expected in prestack data. Empty bins exclude wholly absent lines.</p>
+ <details><summary>Client report · printable HTML</summary>
+ <div class=row><label>Client <input id=clientName></label><label>Project <input id=projectName></label><label>Reviewer <input id=reviewer></label></div>
+ <label>Review notes and agreed criteria<textarea id=reviewNotes rows=4 style="width:100%"></textarea></label>
+ <button class=primary onclick="clientReport()">Download client report</button>
+ <p>Open the downloaded file and print to PDF. Save the QC CSV alongside it.</p></details>
  <div class=row><button onclick="report()">CSV report</button><button onclick="window.print()">Print / PDF</button><button onclick="chooseAll()">All traces</button></div>`)
  $('surveyName').textContent=D.name
 }
@@ -419,6 +424,7 @@ function attach(d){
   overlayData=new Float32Array(d.values.length)
   G.forEach((j,k)=>overlayData.set(d.values.subarray(k*D.n,(k+1)*D.n),j*D.n))
  }else overlayData=d.values
+ overlayName=d.name
  summary();switchTab(1);say('Prediction overlay • yellow ≥ '+threshold)
 }
 function npHeader(shape,fmt='<f4'){
@@ -778,4 +784,61 @@ function binMap(){
  let ctx=$('foldMap').getContext('2d')
  bins.forEach(v=>{ctx.fillStyle='rgb('+colors[Math.round(1023*v.count/max)]+')';ctx.fillRect(5+(v.x-xmin)*s,5+(ymax-v.y)*s,Math.max(1,s),Math.max(1,s))})
  $('foldCSV').onclick=()=>download(new Blob(['CenterX,CenterY,Fold,MinAbsOffset,MaxAbsOffset\n'+Array.from(bins.values(),v=>[(v.x+.5)*cell,(v.y+.5)*cell,v.count,v.near,v.far].join(',')).join('\n')]),'bins.csv')
+}
+
+// A standalone, script-free report. Keep client details in the open dialog only.
+function clientReport(){
+ const esc=escapeText
+ const fmt=x=>Number.isFinite(x)?Number(x.toPrecision(6)).toLocaleString('en-US',{maximumSignificantDigits:6}):'Unavailable'
+ const field=id=>esc($(id).value.trim()||'Not supplied')
+ const flagged=new Set()
+ let valid=0,missing=0,squares=0,peak=0,above=0,predicted=0,outside=0
+ const ranges={}
+ if(!D.shape){
+  for(const i of [1,2,3,5,11,12,13,14,15,16,17,20,21]){
+   if(D.su&&!D.mapping&&i>=20)continue
+   let low=Infinity,high=-Infinity
+   for(const j of pool){
+    const v=val(j,i)
+    if(Number.isFinite(v)){low=Math.min(low,v);high=Math.max(high,v)}
+   }
+   ranges[fields[i][0]+' · byte '+fields[i][1]]=low===Infinity?'Unavailable':low+' to '+high
+  }
+ }
+ for(const j of pool){
+  const length=D.variable?val(j,16)||D.n:D.n
+  const bad=stats[4*j+3],n=length-bad
+  missing+=bad
+  if(n){valid+=n;squares+=n*stats[4*j]**2;peak=Math.max(peak,stats[4*j+1])}
+  if(overlayData)for(let k=0;k<length;k++){
+   const x=overlayData[j*D.n+k]
+   if(Number.isFinite(x)){predicted++;if(x>=threshold)above++;if(x<0||x>1)outside++}
+  }
+ }
+ const findings=Object.entries(issues).map(([label,ids])=>{
+  for(const j of ids)flagged.add(j)
+  return '<tr><td>'+esc(label)+'</td><td>'+ids.length+'</td><td>'+fmt(100*ids.length/pool.length)+'%</td><td>'+ids.slice(0,8).map(j=>metric(j,-1)).join(', ')+'</td></tr>'
+ }).join('')
+ const scope=D.demo?'Synthetic demonstration':D.region?'Extracted region · local trace IDs':isWindow()?'Partial file · loaded window':'Loaded dataset'
+ const interval=D.dt?D.dt+' ms':timingIssue?'Unresolved timing':'Sample indices'
+ const grid=volume?Y.length+' × '+X.length+' observed bins · '+G.reduce((n,j)=>n+(j<0),0)+' empty in loaded grid':'Trace order'
+ const table=obj=>'<table>'+Object.entries(obj).map(([k,v])=>'<tr><th>'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</table>'
+ const doc=`<!doctype html><html lang="en"><meta charset="utf-8"><title>Seismic QC · ${esc(D.name)}</title>
+ <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
+ header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
+ aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
+ <header>SEIS3D 0.6 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <h1>Seismic quality control</h1>
+ <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
+ <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
+ <h2>Deliverable and scope</h2>${table({'Source':D.name,'Data':D.demo?'Demo':D.shape?'Array · index axes':(D.su?'SU':'SEG-Y rev '+D.rev)+(D.little?' · little endian':' · big endian'),'Loaded trace IDs':metric(0,-1)+'–'+metric(D.count-1,-1)+(D.region?' · '+D.region:' of '+(D.total||D.count)),'Geometry':grid,'Samples per trace':(D.variable?'Up to ':'')+D.n,'Effective interval':interval,'Binary interval':D.bin?(D.binaryDt||0)+' ms':'Not applicable','Interval override':D.options?.interval?D.options.interval+' µs':'None'})}
+ <h2>Amplitude evidence</h2>${table({'Finite samples':valid,'Non-finite samples':missing,'Sample-weighted RMS':valid?fmt(Math.sqrt(squares/valid)):'Unavailable','Absolute peak':valid?fmt(peak):'Unavailable'})}
+ <p>Original decoded amplitudes, excluding non-finite values and padding. Header checks use current in-memory values. Dead means all finite samples are zero. The peak threshold uses the upper middle nonzero trace peak in the selection.</p>
+ <h2>Trace findings</h2><table><thead><tr><th>Check</th><th>Traces</th><th>Share</th><th>First IDs</th></tr></thead><tbody>${findings}</tbody></table>
+ <p>Counts overlap. Repeated bins use the loaded grid and may be expected in prestack data. Entirely missing lines require a planned survey grid. Timing comparisons use the first loaded trace. Export QC CSV for the complete flagged IDs.</p>
+ ${D.shape?'<p>Array inputs have no native trace headers. Verify axes, units and timing against source metadata.</p>':'<h2>Selected trace header ranges</h2>'+table(ranges)+'<p>Byte positions start at 1. Coordinates include the trace scalar. Confirm units and CRS independently. Interval words are in µs.</p>'}
+ ${overlayData?'<h2>AI layer screening</h2>'+table({'Array':overlayName,'Finite predictions':predicted,['At or above '+threshold]:above,'Outside [0, 1]':outside})+'<p>Range checks apply to probabilities. Confirm registration and compare against labeled references to assess accuracy.</p>':''}
+ <h2>Review notes and agreed criteria</h2><p>${field('reviewNotes')}</p>
+ <footer>Reviewer sign-off _______________________ &nbsp; Date ______________</footer></html>`
+ download(new Blob([doc],{type:'text/html;charset=utf-8'}),'Seis3D-QC.html')
 }
