@@ -35,7 +35,7 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 @media(max-width:700px){#camera{flex-wrap:wrap}#camera button{padding:5px 7px}#tools{gap:5px}.bar{gap:6px}header button{padding:7px}#themeToggle i{display:none}#tools select{max-width:145px}}
 @media print{#lab,#lab *{background:white!important;color:black!important}}
 </style>
-<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push id=themeToggle onclick="themePanel()"><i></i>Theme</button><button onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden type=file accept=".sgy,.segy,.su,.npy,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet"></header>
+<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push id=themeToggle onclick="themePanel()"><i></i>Theme</button><button onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet"></header>
 <main><aside><div id=status></div>
 <section id=wigControls hidden><h3 class=row>Wiggle traces <button class=push onclick="wigDefaults()">Reset</button></h3>
 <div class=row>Swing <em class=push id=swingOut></em></div><input id=swing aria-label="Wiggle swing" type=range min=.05 max=4 step=.05>
@@ -50,8 +50,8 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <section><h3 class=row>Survey <span class="tag push" id=kind></span></h3><div id=name></div><small id=info></small><div style="margin-top:12px"><button id=save onclick="saveCache()">Cache locally</button></div></section>
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
-<section><h3>Import mode</h3><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.6<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.7<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -178,7 +178,9 @@ function raw(j,p,w=4){return H['getInt'+w*8](j*240+p-1,D.little)}
 function val(j,i){
 if(i===31)return currentHorizonValue(j)
 if(i>=23)return attribute(j,i)
+if(D.bins&&(i===20||i===21))return D.bins[j][i-20]
 if(D.shape&&D.cropAxis&&(i==20||i==21))return i==20?D.cropAxis.y[Math.floor(j/D.shape[1])]:D.cropAxis.x[j%D.shape[1]]
+if(D.columnOrigin!=null&&i===21)return j+D.columnOrigin
 if(D.shape)return i==20?Math.floor((j+(D.offset||0))/D.shape.at(-2)):i==21?(j+(D.offset||0))%D.shape.at(-2):i==16?D.n:j+1
 if(D.su&&(i===18||i===19||(!D.mapping&&(i===20||i===21))))return NaN
 if(i==22)return H['get'+dtype](j*240+custom-1,D.little)*factor
@@ -200,8 +202,8 @@ values[j*n+z]=(.56*Math.sin(a)+.37*Math.sin(a*1.52)+.28*Math.sin(a*1.97)+.22*Mat
 loadData({name:'Nordbank · Synthetic',demo:true,n,count,headers,values,dt:4,fmt:5,text:'C01  NORDBANK    SYNTHETIC DEMONSTRATION SURVEY\nC02  132 INLINES    168 CROSSLINES    25 M GRID\nC03  320 SAMPLES    4 MS    SIMULATED FAULT AND FOLDS\nC04  WATER DEPTH AT BYTE 61    FOLD AT BYTE 33'})}
 function openFile(f,offset=0,overlay=false,options=null){
 if(!f)return
-if(/\.(zgy|rsf|parquet)$/i.test(f.name))return panel('Convert locally','<p>Use the Seis3D Python converter for ZGY, detached RSF or Parquet. Open samples.npy here and keep metadata.json and traces.csv with the report. Array coordinates are indices.</p><code>python deliverable.py input.zgy review</code><p><a style="color:inherit" href="deliverable.py" download>Download deliverable.py</a> · <a style="color:inherit" href="IMPORT.md" download>Instructions</a></p>')
 if(overlay&&D.preview)return say("Wait for the current file to finish")
+if(/\.(zgy|rsf|parquet)$/i.test(f.name))return readSurvey(f,null,null,overlay)
 if(!overlay&&!options&&/\.(sgy|segy)$/i.test(f.name))return segyDialog(f)
 options??={}
 if(/\.su$/i.test(f.name)&&options.little==null&&$('suOrder').value)options.little=$('suOrder').value==='le'
@@ -218,9 +220,9 @@ if('progress' in d){say('Decoding • '+d.progress+'%');return}
 if(overlay)return attach(d)
 d.mapping=options.mapping;d.gatherOnly=mode==1&&!d.shape;d.gridConfirmed=mode==2;d.source=d.total>d.count&&!d.preview?f:null;loadData(d)}
 worker.postMessage({f,offset,overlay,options})}
-$('file').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
+$('file').onchange=e=>{openSurveyFiles(e.target.files);e.target.value=''}
 document.ondragover=e=>e.preventDefault()
-document.ondrop=e=>{e.preventDefault();openFile(e.dataTransfer.files[0])}
+document.ondrop=e=>{e.preventDefault();openSurveyFiles(e.dataTransfer.files)}
 const unique=a=>[...new Set(a)].sort((a,b)=>a-b)
 function loadData(d,remap=false){
 D=d;initInterpret(d,remap);if(!remap)prepare(d);if(!d.preview){previousData=null;sourceFile=null;}H=new DataView(d.headers.buffer);let ids=Array.from({length:d.count},(_,j)=>j)
@@ -242,23 +244,23 @@ sectionType=volume?0:(!d.preview&&shots.length&&(d.gatherOnly||!d.gridConfirmed&
 let sample=[]
 for(let i=0;i<d.values.length;i+=Math.max(1,Math.floor(d.values.length/80000)))if(Number.isFinite(d.values[i]))sample.push(Math.abs(d.values[i]))
 sample.sort((a,b)=>a-b);clip=sample[Math.floor(sample.length*.99)]||sample.at(-1)||1
-$('name').textContent=d.name;$('kind').textContent=d.preview?'PREVIEW':d.demo?'DEMO':d.su?'SU':d.shape?'NPY':'SEG-Y'
-$('info').innerHTML=(volume?Y.length+' × '+X.length+' bins · ':'')+d.count.toLocaleString()+' traces<br>'+d.n+' samples · '+(d.dt?d.dt+' ms':'sample index')+' · '+(d.shape?d.fmt:({1:'IBM32',2:'Int32',3:'Int16',5:'IEEE32',6:'IEEE64',8:'Int8',10:'UInt32',11:'UInt16',16:'UInt8'})[d.fmt])
+$('name').textContent=d.name;$('kind').textContent=d.preview?'PREVIEW':d.demo?'DEMO':d.su?'SU':d.shape?d.format||'NPY':'SEG-Y'
+$('info').innerHTML=(volume?Y.length+' × '+X.length+' bins · ':'')+d.count.toLocaleString()+' traces<br>'+d.n+' samples · '+(d.depthStep?d.depthStep+' m':d.dt?d.dt+' ms':'sample index')+' · '+(d.shape?d.fmt:({1:'IBM32',2:'Int32',3:'Int16',5:'IEEE32',6:'IEEE64',8:'Int8',10:'UInt32',11:'UInt16',16:'UInt8'})[d.fmt])
 $('save').disabled=!!(d.preview||d.demo)
 coords=volume?0:d.shape?4:1;field=d.shape?0:4
 $('tabs').innerHTML=['3D volume','Section','Headers','Trace table','Map','Trace plot'].map((s,i)=>'<button onclick="switchTab('+i+')" '+(!i&&!volume?'disabled title="Requires unique inline and crossline bins"':'')+'>'+s+'</button>').join('')
-updateStatus(uncertain);if(d.region)showRegion();switchTab(volume?0:1);say(d.preview?'Reading traces…':volume?'3D grid • Drag to orbit · Shift-drag to pan · Scroll to zoom':'2D traces • No unique 3D grid detected')}
+updateStatus(uncertain);if(d.region)showRegion();if(d.region&&d.indexAxes)$('status').append(' Missing ZGY annotation step · index positions used.');if(d.missingBricks)$('status').append(' Missing bricks shown as non-finite samples: '+d.missingBricks);switchTab(volume?0:1);say(d.preview?'Reading traces…':volume?'3D grid • Drag to orbit · Shift-drag to pan · Scroll to zoom':'2D traces • No unique 3D grid detected')}
 function select(a,i,fn){return '<select onchange="'+fn+'">'+a.map((t,k)=>'<option value="'+k+'" '+(i==k?'selected':'')+'>'+t+'</option>').join('')+'</select>'}
 function axis(label,key,i,len,arr,step=1){
-let value=k=>arr?arr[k]:+(k*step+(key=="Z"?originTime:0)).toFixed(6)
+let value=k=>arr?arr[k]:+(k*step+(key=="Z"?(D.depthOrigin??originTime):0)).toFixed(6)
 return '<div class=row>'+label+'<input aria-label="'+label+'" class=push id="n'+key+'" type=number step="any" value="'+value(i)+'" onchange="moveAxis(\''+key+'\',+this.value,true)"></div><input aria-label="'+label+' slider" id="r'+key+'" type=range min=0 max="'+(len-1)+'" value="'+i+'" oninput="moveAxis(\''+key+'\',+this.value)">'}
 function moveAxis(key,v,typed=false){
-let arr={A:Y,B:X,S:shots}[key],step=key=='Z'?D.dt||1:1
-if(typed)v=arr?arr.reduce((b,x,i)=>Math.abs(x-v)<Math.abs(arr[b]-v)?i:b,0):Math.round((v-(key=="Z"?originTime:0))/step)
-let r=$('r'+key);r.value=v;v=+r.value;$('n'+key).value=arr?arr[v]:+(v*step+(key=="Z"?originTime:0)).toFixed(6)
+let arr={A:Y,B:X,S:shots}[key],step=key=='Z'?D.depthStep||D.dt||1:1
+if(typed)v=arr?arr.reduce((b,x,i)=>Math.abs(x-v)<Math.abs(arr[b]-v)?i:b,0):Math.round((v-(key=="Z"?(D.depthOrigin??originTime):0))/step)
+let r=$('r'+key);r.value=v;v=+r.value;$('n'+key).value=arr?arr[v]:+(v*step+(key=="Z"?(D.depthOrigin??originTime):0)).toFixed(6)
 if(key=='A')A=v;if(key=='B')B=v;if(key=='Z')Z=v;if(key=='S'){ruler=null;S=v;trace=groups.get(shots[S])[0]}else if(volume&&at(B,A)>=0)trace=at(B,A)
 paint()}
-const zlabel=()=>timingIssue?tab==5&&val(trace,17)?'Time (ms)':'Sample • mixed timing':D.dt?'Time (ms)':'Sample'
+const zlabel=()=>D.depthStep?'Depth (m)':timingIssue?tab==5&&val(trace,17)?'Time (ms)':'Sample • mixed timing':D.dt?'Time (ms)':'Sample'
 function switchTab(i){
 if(!volume&&!i)return;if(i==5)linkTrace(trace);if(i!=1)pencil=false;if(i!==1||sectionType!==2)ruler=null
 $('gpuSettings').hidden=i!=0||$('mode').selectedIndex!=3;tab=i;[...$('tabs').children].forEach((el,k)=>el.classList.toggle('on',k==i))
@@ -266,7 +268,7 @@ $('panel').hidden=![2,3].includes(i);$('camera').hidden=[2,3].includes(i);$('mod
 let axes='',tools=''
 if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==0)axes+=axis('Inline','A',A,Y.length,Y)
 if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==1)axes+=axis('Crossline','B',B,X.length,X)
-if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==4)axes+=axis(zlabel(),'Z',Z,D.n,null,D.dt||1)
+if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==4)axes+=axis(zlabel(),'Z',Z,D.n,null,D.depthStep||D.dt||1)
 if(i==1&&sectionType==2)axes+=axis('Shot ID','S',S,shots.length,shots)
 $('position').parentElement.hidden=!axes&&i!=0;$('axes').innerHTML=axes
 if(!i)tools='<em>◈</em> <small>Inline × Crossline × '+zlabel()+'</small>'
@@ -364,12 +366,12 @@ q.forEach((p,i)=>line(p,q[(i+1)%4],'#b5fff3aa'))}})}}
 parts.sort((a,b)=>a.order-b.order).forEach(t=>t.draw())
 if(!solid)draw3DHorizons(P,w,h,n)
 let [x,y]=near,left=[0,1].flatMap(x=>[0,1].map(y=>[x,y])).sort((a,b)=>P(...a,0)[0]-P(...b,0)[0])[0]
-for(let i=0;i<=4;i++){let p=P(...left,i/4);label(+(originTime+i*(n-1)*(D.dt||1)/4).toFixed(2),p[0]-11,p[1]+4,'#a7bcd2','right')}
+for(let i=0;i<=4;i++){let p=P(...left,i/4);label(+((D.depthOrigin??originTime)+i*(n-1)*(D.depthStep||D.dt||1)/4).toFixed(2),p[0]-11,p[1]+4,'#a7bcd2','right')}
 for(let k of [.15,.85]){
 let p=P(k,y,1),q=P(x,k,1)
 label('XL '+X[Math.round(k*(w-1))],p[0],p[1]+20,'#a7bcd2','center')
 label('IL '+Y[Math.round(k*(h-1))],q[0],q[1]+20,'#a7bcd2','center')}
-if(!solid)label('IL '+Y[A]+'   XL '+X[B]+'   '+ +(originTime+Z*(D.dt||1)).toFixed(4)+(D.dt?' ms':' samples'),20,30,'#52e2cc')
+if(!solid)label('IL '+Y[A]+'   XL '+X[B]+'   '+ +((D.depthOrigin??originTime)+Z*(D.depthStep||D.dt||1)).toFixed(4)+(D.depthStep?' m':D.dt?' ms':' samples'),20,30,'#52e2cc')
 label('Drag to orbit   /   Shift + drag to pan   /   Wheel to zoom',W/2,L-20,'#8498af','center')}
 function frame(w,h,xname,yname){
 let a=W/2+dx-w/2+15,b=L/2+dy-h/2
@@ -396,7 +398,7 @@ if(click&&k===2&&ruler&&ruler.points.length<2){velocityPoint(j,z);return ''}
 if(click&&!flat&&(click==='pick'||pencil)){pickHorizon(j,z);return ''}if(click){Z=flat?Z:z;linkTrace(j);switchTab(5)}
 return 'Trace '+metric(j,-1)+' · '+verticalTitle()+' '+verticalValue(flat?Z:z)+' · '+readValues(j,flat?Z:z)}}
 function plot(){
-let n=D.variable?Math.min(val(trace,16)||D.n,D.n):D.n,w=(W-150)*zoom,h=(L-180)*zoom*V,[a,b]=frame(w,h,t=>+(traceStart(trace)+t*(n-1)*traceStep(trace)).toFixed(3),t=>((1-2*t)*limit).toPrecision(3))
+let n=D.variable?Math.min(val(trace,16)||D.n,D.n):D.n,w=(W-150)*zoom,h=(L-180)*zoom*V,[a,b]=frame(w,h,t=>+((D.depthOrigin??traceStart(trace))+t*(n-1)*(D.depthStep||traceStep(trace))).toFixed(3),t=>((1-2*t)*limit).toPrecision(3))
 for(let i=0;i<=10;i++){line([a+w*i/10,b],[a+w*i/10,b+h],'#233141');line([a,b+h*i/10],[a+w,b+h*i/10],i==5?'#74879b':'#233141')}
 c.beginPath();let sum=0,peak=0,valid=0,connected=false
 for(let i=0;i<n;i++){let v=amp(trace,i);if(!Number.isFinite(v)){connected=false;continue}

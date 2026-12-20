@@ -1,4 +1,8 @@
-# Local seismic deliverable checks
+# Optional batch workflow
+
+Open ZGY, RSF, Parquet and NumPy files directly in Seis3D using Open file. See [supported layouts](README.md). The steps below are only for separate batch conversion and CSV generation.
+
+## Local seismic deliverable checks
 
 Use Python 3.11 or 3.12 in a virtual environment with enough local space for the decoded float32 volume and CSV. Run only on trusted local files. Install NumPy plus the applicable optional packages.
 
