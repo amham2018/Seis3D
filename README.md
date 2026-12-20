@@ -1,8 +1,16 @@
-# Seis3D 0.5 · Survey workstation
+# Seis3D 0.6 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## New in 0.6
+
+**Run QC → Client report** creates a self-contained HTML review for the current selection. Enter the client, project, reviewer and agreed acceptance criteria. Download it, open it in a browser and print to PDF. Pair it with the QC CSV. The report summarizes original amplitude statistics, header ranges, trace flags and optional prediction layer counts. It identifies partial windows and regions. Review flags and contractual criteria before signing.
+
+**ZGY, Madagascar RSF and Parquet** use the [local Python converter](deliverable.py). See [setup, schemas and limitations](IMPORT.md). Choosing one of these files in the browser opens setup instructions. The converter writes per-trace evidence, source metadata and a NumPy array. The viewer does not apply source geometry or units from the sidecars automatically.
+
+Run `python test_delivery.py` with the optional format dependencies and Chromium alongside the existing suites. The synthetic test covers an uncompressed ZGY grid, XDR RSF, multiple Parquet row groups, a length mismatch, AI range flags and printable HTML. Compressed field data and client-specific acceptance criteria require independent validation.
 
 ## New in 0.5
 
