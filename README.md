@@ -1,16 +1,31 @@
-# Seis3D 0.6 · Survey workstation
+# Seis3D 0.7 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
+## Direct imports in 0.7
+
+Choose **Open file** or drag files onto the viewer. The bundled readers decode locally, including ZFP and Parquet compression. No converter, account or Python installation is required for viewing. The first page load downloads the readers with the rest of the app. Allow offline caching to complete before disconnecting.
+
+| Format | What to select | How the viewer interprets it |
+| --- | --- | --- |
+| ZGY | One .zgy file | VBS revisions 2–4, float32 or scaled signed 8/16-bit storage, constant and ordinary bricks, standard float ZFP. Full resolution only. Check Headers for annotation increments, vertical domain, SI factors and control points. Missing bricks are deliberately reported as non-finite. Older VCS and revision 1 files are unsupported. |
+| Madagascar | An inline .rsf or a detached .rsf and its named binary file | Pick both together or pick the header first. Native little-endian float32 and XDR float32 accepted. Axis 1 is samples. Axes 2 and 3 use indices. Recognized time units are s, ms and us. Depth in m or ft displays in metres. |
+| Parquet | One .parquet file | One row per trace with an equal-length numeric list named samples. Optional ns, inline and crossline integers, uniform dt_us and delay_ms. Null samples and variable trace lengths are rejected. A unique, sufficiently populated grid enables 3D. Other columns remain in the original. |
+| Python / AI | Numeric .npy or .npz, or raw data with dimensions | Use Open file for a primary volume or ML overlay for a prediction. Executable Python files are not seismic data. |
+
+For large ZGY, RSF and Parquet inputs choose a rectangle using **1-based positions**. The limit is 300,000 traces or approximately 192 MB of decoded data. Parquet row groups, scratch buffers and graphics need additional memory. Change region reads again from the original file. Inspect and save results before switching. Trace IDs and statistics are local to the region. QC does not automatically cover unseen areas.
+
+Use **Compare** or **ML overlay** with ZGY, RSF or Parquet for matched datasets. Verify timing, orientation, spatial registration and units. ZGY and keyed Parquet use bin matching for volumes. A volume without keys follows ascending grid order. Raw control points are not a CRS transformation. No automatic resampling is performed.
+
+[Third-party licenses](THIRD_PARTY.txt) · [Reader build instructions](codecs/README.md)
+
 ## New in 0.6
 
 **Run QC → Client report** creates a self-contained HTML review for the current selection. Enter the client, project, reviewer and agreed acceptance criteria. Download it, open it in a browser and print to PDF. Pair it with the QC CSV. The report summarizes original amplitude statistics, header ranges, trace flags and optional prediction layer counts. It identifies partial windows and regions. Review flags and contractual criteria before signing.
 
-**ZGY, Madagascar RSF and Parquet** use the [local Python converter](deliverable.py). See [setup, schemas and limitations](IMPORT.md). Choosing one of these files in the browser opens setup instructions. The converter writes per-trace evidence, source metadata and a NumPy array. The viewer does not apply source geometry or units from the sidecars automatically.
-
-Run `python test_delivery.py` with the optional format dependencies and Chromium alongside the existing suites. The synthetic test covers an uncompressed ZGY grid, XDR RSF, multiple Parquet row groups, a length mismatch, AI range flags and printable HTML. Compressed field data and client-specific acceptance criteria require independent validation.
+The [optional Python utility](IMPORT.md) remains available for batch evidence generation outside the browser. Developer tests use Playwright, Chromium, NumPy, pyzgy, zfpy and PyArrow. Run all test scripts against a local HTTP server on port 8173. The delivery suite compares multi-brick ZGY arrays against OpenZGY, checks depth, paired and inline RSF, Parquet, offline reading, AI overlays and printable reports. Field data and client-specific acceptance criteria require independent validation.
 
 ## New in 0.5
 
@@ -37,13 +52,13 @@ Run `python test_appearance.py http://127.0.0.1:8173/` with Playwright and Chrom
 
 - **Survey scan** displays loaded geometry, repeat counts, coverage, sampled coordinate units and text-header CRS clues. Scan other signed 32-bit inline/crossline byte locations before applying them. Applying a mapping clears the reference and prediction layer. A SEG-Y export writes mapped IL and XL into the standard words. A fixed-length conflict is flagged in QC and original trace words remain inspectable.
 - **Index whole file** appears for eligible windowed fixed-record files and 3D arrays. For SEG-Y or SU verify stacked geometry first. An in-memory index supports up to three million traces. The scan can read most of the file. Closing the dialog cancels it. Choose a fully populated rectangle within the displayed memory budget. The region is a new dataset with local trace numbers. Use Change region to reuse the index. Save edits, picks and exports before changing windows. Reopen the original file to rebuild an index after closing the app.
-- **Compare** loads a second SEG-Y, SU or NPY that fits memory. Confirm registration first. Use the same header mapping for both stacked SEG-Y files. Stacked files align by bin. A 3D array follows ascending grid positions. Unstructured inputs use trace order. Swipe, blend or subtract in Section. Metrics compare the selected samples of current A and unprocessed B. Exports and the trace plot still use A. No automatic spatial or temporal resampling is performed.
+- **Compare** loads a second SEG-Y, SU, ZGY, RSF, Parquet or NPY that fits memory. Confirm registration first. Use the same header mapping for both stacked SEG-Y files. Stacked files align by bin. A 3D array follows ascending grid positions. Unstructured inputs use trace order. Swipe, blend or subtract in Section. Metrics compare the selected samples of current A and unprocessed B. Exports and the trace plot still use A. No automatic spatial or temporal resampling is performed.
 - **Horizons** manages up to 12 named layers. Pick on a vertical Section with Shift-click or Pick. Use Esc to stop and Ctrl/Cmd+Z for pick undo. Fill between seeds uses displayed order, so do not fill across unrelated traces. Optional snapping searches a symmetric sample gate. Map the active layer or inspect projected guides on intersecting slices. Save and reload via the Horizons CSV controls. The simple Lines & picks CSV is a separate single-layer format.
 - **Display** controls approximate constant-velocity depth in vertical sections, wiggle spacing and swing, and scaled PNG redraws. Depth assumes two-way time and does not alter samples. On shot gathers choose Velocity for a two-point linear or hyperbolic fit using header offset. Confirm distance units before measuring.
 
 ## Start with a survey
 
-Choose Open file or drop SEG-Y, SU, NPY, NPZ, BIN, RAW or a Seis3D cache. The demo is synthetic. No survey upload is required. Cache locally uses browser storage which can be evicted and is accessible to scripts on the same origin. For confidential surveys use an isolated, trusted local installation.
+Choose Open file or drop SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ, BIN, RAW or a Seis3D cache. The demo is synthetic. No survey upload is required. Cache locally uses browser storage which can be evicted and is accessible to scripts on the same origin. For confidential surveys use an isolated, trusted local installation.
 
 - **Open SEG-Y** appears for .sgy and .segy files. Skip uses the sidebar import mode and automatic decoding. Close cancels. Check the text header and sampled trace values before loading. Estimated trace positions assume fixed-length records. Override revision, endianness, encoding, sample count, interval or first trace byte if the binary header is unreliable. Byte positions start at 1. The standard first trace starts at 3601 without extended text. Setting a sample count forces fixed-length records.
 - **3D volume** requires unique inline/crossline pairs, at least two values on each axis, uniform records and timing, and at least 25% occupancy within the loaded data. Coordinates use index spacing. Auto mode treats ambiguous shot records conservatively. For a known stacked volume choose **3D stacked volume** to override shot indicators including sort code 5. Verify the signed 32-bit inline and crossline words (defaults 189 and 193) against the survey documentation. Rev 0 has no standard pair. Use Survey scan to check repeated bins.

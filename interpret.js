@@ -12,8 +12,12 @@ function validMap(m){
  return Array.isArray(m)&&m.length===2&&m.every(k=>Number.isInteger(k)&&k>=1&&k<=237)&&Math.abs(m[0]-m[1])>=4
 }
 function validateMetadata(d){
+ if(d.format&&!['ZGY','RSF','Parquet'].includes(d.format))throw Error('Invalid survey format')
+ if(d.depthStep!=null&&(!Number.isFinite(d.depthStep)||!Number.isFinite(d.depthOrigin)))throw Error('Invalid depth axis')
+ if(d.startMs!=null&&!Number.isFinite(d.startMs))throw Error('Invalid time origin')
+ if(d.bins&&(!Array.isArray(d.bins)||d.bins.length!==d.count||!d.bins.every(a=>Array.isArray(a)&&a.length===2&&a.every(Number.isSafeInteger))))throw Error('Invalid bin coordinates')
  if(d.mapping&&!validMap(d.mapping))throw Error('Invalid inline / crossline byte locations')
- if(d.cropAxis&&(!d.shape||d.shape.length!=3||!['x','y'].every((k,i)=>Array.isArray(d.cropAxis[k])&&d.cropAxis[k].length===d.shape[1-i]&&d.cropAxis[k].every(Number.isSafeInteger))))throw Error('Invalid crop axes')
+ if(d.cropAxis&&(!d.shape||d.shape.length!=3||!['x','y'].every((k,i)=>Array.isArray(d.cropAxis[k])&&d.cropAxis[k].length===d.shape[1-i]&&d.cropAxis[k].every(Number.isFinite))))throw Error('Invalid crop axes')
  if(d.region!=null&&typeof d.region!='string')throw Error('Invalid region')
 }
 function initInterpret(d,remap){
@@ -30,11 +34,11 @@ function surveyPanel(){
  let code=D.bin?new DataView(D.bin).getInt16(28,D.little):0
  let hints=Array.from(new Set(D.text.match(/\b(?:EPSG\s*[:=]?\s*\d{4,6}|UTM\s*(?:ZONE\s*)?\d{1,2}\s*[NS]?\b|WGS[ _-]?84|NAD[ _-]?83)/gi)||[])).slice(0,6)
  let units=D.shape?[]:unique(pool.slice(0,2000).map(j=>raw(j,89,2))).map(i=>['Unset','Linear','Arc seconds','Degrees','DMS'][i]||'Unknown')
- let details=D.shape?'Array axes follow storage order.':(D.little?'Little':'Big')+' endian · sort code '+code+' · coordinate units '+units.join(', ')+'.'
+ let details=D.shape?D.indexAxes?'Missing ZGY annotation step · check index axes.':D.format==='ZGY'?'ZGY annotation axes · see Headers for control points and units.':D.bins?'Parquet inline and crossline columns.':'Array axes follow storage order.':(D.little?'Little':'Big')+' endian · sort code '+code+' · coordinate units '+units.join(', ')+'.'
  let name=D.region?'Subvolume':isWindow()?'Loaded window':volume?'3D grid':'2D survey'
  let mapping=D.mapping||[189,193]
  panel('Survey scan',`<p>${escapeText(D.name)} · ${name}<br>${escapeText(details)}</p>
- ${cards([['Traces in view',D.count.toLocaleString()],['Interval',D.dt?D.dt+' ms':timingIssue?'Mixed':'Samples'],['Start',D.dt?originTime+' ms':'Index 0']])}
+ ${cards([['Traces in view',D.count.toLocaleString()],['Interval',D.depthStep?D.depthStep+' m':D.dt?D.dt+' ms':timingIssue?'Mixed':'Samples'],['Start',D.depthStep?D.depthOrigin+' m':D.dt?originTime+' ms':'Index 0']])}
  <p>Text header CRS hints · ${escapeText(hints.join(' · ')||'None identified')}. Confirm the datum and zone before mapping.</p>
  ${D.shape?'':'<div class=row>'+input('ilbyte','Inline byte',mapping[0],1)+input('xlbyte','Crossline byte',mapping[1],1)+'<button onclick="inspectGrid()">Scan</button></div><small>1-based, signed 32-bit words. Common pairs are 189 / 193 and 9 / 21. Check the header documentation.</small>'}
  <div id=geometryResult></div>
@@ -195,9 +199,9 @@ function showRegion(){
 lab.addEventListener('close',()=>{if(!lab.open){scanJob?.terminate();compareJob?.terminate()}})
 // File comparison is display-only. Exports and processing always operate on A.
 function comparePanel(){
- panel('Compare surveys',`<p>A · ${escapeText(D.name)}<br>B · ${reference?escapeText(reference.name):'Choose SEG-Y, SU or NPY'}</p>
+ panel('Compare surveys',`<p>A · ${escapeText(D.name)}<br>B · ${reference?escapeText(reference.name):'Choose SEG-Y, SU, NPY, ZGY, RSF or Parquet'}</p>
  <p>Stacked volumes align by inline and crossline. A 3D array follows ascending inline, crossline and sample. For a 2D array or gather verify identical trace order. Match the sample domain, registration, units and polarity.</p>
- <input type=file id=refFile accept=".npy,.sgy,.segy,.su">
+ <input type=file id=refFile accept=".npy,.sgy,.segy,.su,.zgy,.rsf,.parquet">
  <div class=row><label><input id=confirmAlignment type=checkbox> I verified registration and units</label><button class=primary id=loadReference onclick="readReference()">Load B</button></div>
  <div id=statsB></div>`)
  if(reference)comparisonReport()
@@ -206,6 +210,7 @@ function readReference(){
  let f=$('refFile').files[0]
  if(!f||!$('confirmAlignment').checked)return warn('Choose a reference and confirm its registration.')
  if(D.variable||timingIssue||D.preview)return warn('A must have uniform timing and trace length.')
+ if(/\.(zgy|rsf|parquet)$/i.test(f.name)){closeLab();return readSurvey(f,null,null,'reference')}
  compareJob?.terminate()
  let job=compareJob=decodeJob();$('loadReference').disabled=true
  job.onerror=e=>{warn(e.message);$('loadReference').disabled=false}
@@ -223,6 +228,27 @@ function readReference(){
 }
 function registerReference(d){
  if(d.variable||d.count!==D.count||d.n!==D.n)throw Error('Trace or sample count differs. Crop to matching extents first.')
+ if(d.format){
+  if(d.dt&&D.dt&&(Math.abs(d.dt-D.dt)>1e-6||Math.abs((d.startMs||0)-originTime)>1e-6))throw Error('Time axes differ')
+  if(d.depthStep&&D.dt||D.depthStep&&d.dt)throw Error('Depth and time domains differ')
+  if(d.depthStep&&D.depthStep&&(Math.abs(d.depthStep-D.depthStep)>1e-6||Math.abs(d.depthOrigin-D.depthOrigin)>1e-6))throw Error('Depth axes differ')
+  if(d.format==='ZGY'||d.bins){
+   const keyed=new Map(),indices=new Int32Array(D.count)
+   for(let j=0;j<d.count;j++){
+    const pair=d.bins?d.bins[j]:[d.cropAxis.y[Math.floor(j/d.shape[1])],d.cropAxis.x[j%d.shape[1]]]
+    const key=pair.join(',')
+    if(volume&&keyed.has(key))throw Error('Duplicate reference bin '+key)
+    if(!volume&&key!==binKey(j))throw Error('Trace bins differ at trace '+(j+1))
+    keyed.set(key,j)
+   }
+   for(let j=0;j<D.count;j++){
+    const k=volume?keyed.get(binKey(j)):j
+    if(k===undefined)throw Error('Missing bin '+binKey(j))
+    indices[j]=k
+   }
+   return {name:d.name,data:d.values,indices}
+  }
+ }
  let b=new DataView(d.headers.buffer),keys=new Map()
  let get=(j,p)=>b.getInt32(j*240+p-1,d.little)
  const ib=fields[20][1],xb=fields[21][1]
@@ -328,7 +354,7 @@ function saveDisplay(){
  depthVelocity=v;wiggleGain=g;wiggleSpace=s;syncAppearance();rememberAppearance();closeLab();if(tab!==1)switchTab(1);else paint()
 }
 function verticalTitle(){return depthVelocity?'Depth ≈ m':zlabel()}
-function verticalValue(k){return +((originTime+k*(D.dt||1))*(depthVelocity?depthVelocity/2000:1)).toFixed(4)}
+function verticalValue(k){return +(((D.depthOrigin??originTime)+k*(D.depthStep||D.dt||1))*(depthVelocity?depthVelocity/2000:1)).toFixed(4)}
 function saveImage(scale=0){
  if(tab==2||tab==3)return warn('Choose a graphical view first')
  if(cv.clientWidth*cv.clientHeight*scale*scale>32000000)return warn('Select a smaller scale')

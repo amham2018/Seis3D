@@ -6,7 +6,7 @@ const types=['Int8','Int16','Int32','Uint8','Uint16','Uint32','Float32','Float64
 fields.push(['Bin occupancy'],['RMS'],['Peak magnitude'],['Dead trace'],['Azimuth °'],['Absolute offset'],['Midpoint X'],['Midpoint Y'])
 const isWindow=()=>D.total>D.count&&!D.preview
 const traceStep=j=>D.shape||D.demo||D.options?.interval?D.dt||1:val(j,17)/1000||D.dt||1
-const traceStart=j=>D.shape||D.demo?0:val(j,15)*(D.su||!D.rev?1:scalar(raw(j,215,2)))
+const traceStart=j=>D.shape||D.demo?D.startMs||0:val(j,15)*(D.su||!D.rev?1:scalar(raw(j,215,2)))
 function scalar(s){return s<0?-1/s:s||1}
 function intervalConflict(j){
  const us=val(j,17)
@@ -37,6 +37,7 @@ function updateStatus(uncertain){
  if(isWindow())msg.push((volume?'3D':'2D')+' window • '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+'. QC and exports cover this window only.'+(D.source?'<div class=row>Start <input id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div><div class=row><button onclick="jump(-1)">Previous</button><button onclick="jump(1)">Next</button></div>':''))
  if(D.gridConfirmed&&!volume&&!D.preview)msg.push('Cannot build 3D here. Check inline and crossline bytes, repeated bins and timing in Survey scan.'+(isWindow()?' Try Index whole file.':''))
  if(uncertain)msg.push('Possible gathers. Verify shot and channel headers. For stacked data choose Confirmed stacked grid under Import mode and reopen.')
+ if(D.indexAxes)msg.push('ZGY annotation step missing. Using index positions for the affected axis. Check Headers.')
  if(D.bin&&!D.binaryDt)msg.push('Missing binary sample interval. Verify trace timing.')
  if(D.intervalConflicts)msg.push(D.intervalConflicts+' trace intervals disagree with the binary header.'+(D.options?.interval?' Using interval override.':' Reopen with a verified interval override to enable timing.'))
  if(timingIssue)msg.push('Unresolved timing. Sections use sample indices. Inspect individual traces for time.')
@@ -165,6 +166,7 @@ function qc(){
   issues['Missing trace sample count']=pool.filter(j=>!val(j,16))
  }
  if(D.lengthConflicts)issues['Fixed trace length conflict']=pool.filter(j=>val(j,16)&&val(j,16)!=D.n)
+ if(D.bins)issues['Repeated inline / crossline']=pool.filter(j=>attribute(j,23)>1)
  if(!D.shape)Object.assign(issues,{'Zero source XY':[],'Timing differs from first trace':[],'Repeated inline / crossline':[]})
  let bins=new Set()
  for(let j of pool){
@@ -198,7 +200,7 @@ function report(){
  download(new Blob([rows.join('\n')],{type:'text/csv'}),'QC.csv')
 }
 function editPanel(){
- if(D.shape)return say('NPY arrays have no SEG-Y headers')
+ if(D.shape)return say('This array has no SEG-Y headers')
  panel('Trace header editor',`<p>Define the custom field or replace its raw value across ${pool.length} selected traces. Geometry and timing fields are protected. Export a copy to retain changes.</p>
  <div class=row>${input('byte','Byte',custom,1)} ${choice('typ',types,types.indexOf(dtype))} ${input('mult','Scale',factor)}</div>
  <div class=row><button onclick="defineField()">Set field</button><button onclick="saveTemplate()">Save template</button><button onclick="useTemplate()">Load template</button></div>
@@ -407,8 +409,8 @@ document.addEventListener('keydown',e=>{
  }
 })
 function mlPanel(){
- panel('Prediction layer',`<p>Choose a co-registered, trace-major NumPy array. For a 3D prediction use ascending [inline, crossline, sample]. Confirm spatial alignment before interpreting.</p>
- <input type=file id=layer accept=".npy,.npz,.bin,.raw"><div class=row>${input('level','Threshold',threshold)} ${input('alpha','Opacity 0–1',opacity)}</div>
+ panel('Prediction layer',`<p>Choose a co-registered NumPy, ZGY, RSF or Parquet layer. For a 3D prediction use ascending [inline, crossline, sample]. Confirm spatial alignment before interpreting.</p>
+ <input type=file id=layer accept=".npy,.npz,.bin,.raw,.zgy,.rsf,.parquet"><div class=row>${input('level','Threshold',threshold)} ${input('alpha','Opacity 0–1',opacity)}</div>
  <div class=row><button class=primary onclick="applyLayer()">Apply to section</button><button onclick="overlayData=null;summary();paint();closeLab()">Remove</button></div><p>Yellow marks values at or above threshold in density and overlay sections. Export training data from the Export panel.</p>`)
 }
 function applyLayer(){
@@ -419,10 +421,13 @@ function applyLayer(){
 }
 function attach(d){
  if(!d.shape||d.n!=D.n||d.count!=D.count)return warn('Array must match trace count and sample count')
- if(d.shape.length==3){
-  if(!volume||d.shape[0]!=Y.length||d.shape[1]!=X.length||G.length!=D.count)return warn('3D predictions require a matching complete grid')
-  overlayData=new Float32Array(d.values.length)
-  G.forEach((j,k)=>overlayData.set(d.values.subarray(k*D.n,(k+1)*D.n),j*D.n))
+ if(d.format||d.shape.length===3){
+  try{
+   const {indices}=registerReference(d)
+   const mapped=new Float32Array(d.values.length)
+   indices.forEach((k,j)=>mapped.set(d.values.subarray(k*D.n,(k+1)*D.n),j*D.n))
+   overlayData=mapped
+  }catch(e){return warn(e.message)}
  }else overlayData=d.values
  overlayName=d.name
  summary();switchTab(1);say('Prediction overlay • yellow ≥ '+threshold)
@@ -494,6 +499,7 @@ async function exportData(type){
  try{
   let start=num('begin'),end=num('end'),n=end-start+1,dt=num('exportDt'),little=!!D.little,segy=type!='npy',format=type=='ibm'?1:5
   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||n<1)throw Error('Check sample bounds')
+  if(segy&&D.depthStep)throw Error('Depth samples cannot be exported with a time interval')
   if(segy&&(D.variable||timingIssue||!Number.isInteger(dt)||dt<1||dt>65535||n>65535))throw Error('Requires uniform timing, valid interval and at most 65535 samples')
   let delay=originTime+dt*start/1000
   if(segy&&(!Number.isInteger(delay)||Math.abs(delay)>32767))throw Error('Choose bounds giving a whole millisecond delay within Int16')
@@ -577,7 +583,7 @@ function linked(){
  let tiles=[
   ['Inline '+Y[A],nx,n,(x,z)=>amp(at(x,A),z), (x,z)=>[x,A,z],B,Z],
   ['Crossline '+X[B],ny,n,(y,z)=>amp(at(B,y),z),(y,z)=>[B,y,z],A,Z],
-  [zlabel()+' '+(originTime+Z*(D.dt||1)).toFixed(2),nx,ny,(x,y)=>amp(at(x,y),Z),(x,y)=>[x,y,Z],B,A]
+  [zlabel()+' '+((D.depthOrigin??originTime)+Z*(D.depthStep||D.dt||1)).toFixed(2),nx,ny,(x,y)=>amp(at(x,y),Z),(x,y)=>[x,y,Z],B,A]
  ]
  tiles.forEach(([name,u,v,get,loc,i,j],k)=>{
   let a=36+k%2*W/2,b=40+Math.floor(k/2)*L/2
@@ -820,7 +826,7 @@ function clientReport(){
   return '<tr><td>'+esc(label)+'</td><td>'+ids.length+'</td><td>'+fmt(100*ids.length/pool.length)+'%</td><td>'+ids.slice(0,8).map(j=>metric(j,-1)).join(', ')+'</td></tr>'
  }).join('')
  const scope=D.demo?'Synthetic demonstration':D.region?'Extracted region · local trace IDs':isWindow()?'Partial file · loaded window':'Loaded dataset'
- const interval=D.dt?D.dt+' ms':timingIssue?'Unresolved timing':'Sample indices'
+ const interval=D.depthStep?D.depthStep+' m':D.dt?D.dt+' ms':timingIssue?'Unresolved timing':'Sample indices'
  const grid=volume?Y.length+' × '+X.length+' observed bins · '+G.reduce((n,j)=>n+(j<0),0)+' empty in loaded grid':'Trace order'
  const table=obj=>'<table>'+Object.entries(obj).map(([k,v])=>'<tr><th>'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</table>'
  const doc=`<!doctype html><html lang="en"><meta charset="utf-8"><title>Seismic QC · ${esc(D.name)}</title>
@@ -831,14 +837,78 @@ function clientReport(){
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
- <h2>Deliverable and scope</h2>${table({'Source':D.name,'Data':D.demo?'Demo':D.shape?'Array · index axes':(D.su?'SU':'SEG-Y rev '+D.rev)+(D.little?' · little endian':' · big endian'),'Loaded trace IDs':metric(0,-1)+'–'+metric(D.count-1,-1)+(D.region?' · '+D.region:' of '+(D.total||D.count)),'Geometry':grid,'Samples per trace':(D.variable?'Up to ':'')+D.n,'Effective interval':interval,'Binary interval':D.bin?(D.binaryDt||0)+' ms':'Not applicable','Interval override':D.options?.interval?D.options.interval+' µs':'None'})}
+ <h2>Deliverable and scope</h2>${table({'Source':D.name,'Data':D.demo?'Demo':D.shape?D.format||'Array · index axes':(D.su?'SU':'SEG-Y rev '+D.rev)+(D.little?' · little endian':' · big endian'),'Loaded trace IDs':metric(0,-1)+'–'+metric(D.count-1,-1)+(D.region?' · '+D.region:' of '+(D.total||D.count)),'Geometry':grid,'Samples per trace':(D.variable?'Up to ':'')+D.n,'First sample':D.depthStep?D.depthOrigin+' m':D.dt?originTime+' ms':'Index 0','Effective interval':interval,'Binary interval':D.bin?(D.binaryDt||0)+' ms':'Not applicable','Interval override':D.options?.interval?D.options.interval+' µs':'None'})}
  <h2>Amplitude evidence</h2>${table({'Finite samples':valid,'Non-finite samples':missing,'Sample-weighted RMS':valid?fmt(Math.sqrt(squares/valid)):'Unavailable','Absolute peak':valid?fmt(peak):'Unavailable'})}
  <p>Original decoded amplitudes, excluding non-finite values and padding. Header checks use current in-memory values. Dead means all finite samples are zero. The peak threshold uses the upper middle nonzero trace peak in the selection.</p>
  <h2>Trace findings</h2><table><thead><tr><th>Check</th><th>Traces</th><th>Share</th><th>First IDs</th></tr></thead><tbody>${findings}</tbody></table>
  <p>Counts overlap. Repeated bins use the loaded grid and may be expected in prestack data. Entirely missing lines require a planned survey grid. Timing comparisons use the first loaded trace. Export QC CSV for the complete flagged IDs.</p>
- ${D.shape?'<p>Array inputs have no native trace headers. Verify axes, units and timing against source metadata.</p>':'<h2>Selected trace header ranges</h2>'+table(ranges)+'<p>Byte positions start at 1. Coordinates include the trace scalar. Confirm units and CRS independently. Interval words are in µs.</p>'}
+ ${D.format?'<h2>Source information</h2><p>'+esc(D.region||'Full input')+' · '+esc(D.indexAxes?'Missing ZGY step · index positions used':D.format==='ZGY'?'Survey annotation axes':D.bins?'Trace bin columns':'Index axes')+'</p><p>'+esc(D.text.slice(0,1500))+(D.text.length>1500?'…':'')+'</p>':D.shape?'<p>Array inputs have no native trace headers. Verify axes, units and timing against source metadata.</p>':'<h2>Selected trace header ranges</h2>'+table(ranges)+'<p>Byte positions start at 1. Coordinates include the trace scalar. Confirm units and CRS independently. Interval words are in µs.</p>'}
  ${overlayData?'<h2>AI layer screening</h2>'+table({'Array':overlayName,'Finite predictions':predicted,['At or above '+threshold]:above,'Outside [0, 1]':outside})+'<p>Range checks apply to probabilities. Confirm registration and compare against labeled references to assess accuracy.</p>':''}
  <h2>Review notes and agreed criteria</h2><p>${field('reviewNotes')}</p>
  <footer>Reviewer sign-off _______________________ &nbsp; Date ______________</footer></html>`
  download(new Blob([doc],{type:'text/html;charset=utf-8'}),'Seis3D-QC.html')
+}
+
+function openSurveyFiles(files){
+ const all=Array.from(files)
+ if(!all.length)return
+ const header=all.find(f=>/\.rsf$/i.test(f.name))
+ if(all.length===2&&header)return readSurvey(header,all.find(f=>f!==header))
+ if(all.length>1)return say('Select one survey or one RSF header and its companion file.')
+ openFile(all[0])
+}
+function readSurvey(file,payload=null,selected=null,overlay=false){
+ worker?.terminate()
+ if(D?.preview&&previousData)loadData(previousData)
+ const job=worker=new Worker('formats.js')
+ say('Reading '+file.name)
+ function finish(){job.terminate();if(worker===job)worker=null}
+ job.onerror=e=>{finish();failLoad(e.message||'Local reader unavailable')}
+ job.onmessage=({data:d})=>{
+  if(worker!==job)return
+  if('progress' in d)return say('Reading '+file.name+' · '+d.progress+'%')
+  finish()
+  if(d.error)return failLoad(d.error)
+  if(d.need){
+   panel('RSF sample file',`<p>Select <strong>${escapeText(d.need)}</strong> to read the samples for ${escapeText(file.name)}. Both files stay on this device.</p><input type=file id=rsfSamples>`)
+   $('rsfSamples').onchange=e=>{
+    const binary=e.target.files[0]
+    if(binary){closeLab();readSurvey(file,binary,selected,overlay)}
+   }
+   say('Waiting for RSF samples')
+   return
+  }
+  if(d.choose){
+   const {dims:[ny,nx,n],limit,labels}=d.choose
+   const w=Math.min(nx,limit),h=Math.min(ny,Math.floor(limit/w))
+   panel('Open a region',`<p>${escapeText(file.name)} · ${ny} × ${nx} traces · ${n} samples each</p>
+   <p>Enter positions starting at 1. Choose up to ${limit.toLocaleString()} traces. QC and exports cover only this region.</p>
+   <div class=row>${input('startY',escapeText(labels[0])+' · position',1,1)} ${input('heightY','Rows',h,1)}</div>
+   <div class=row>${input('startX',escapeText(labels[1])+' · position',1,1)} ${input('widthX','Columns',w,1)}</div>
+   <button id=readArea class=primary>Load region</button>`)
+   $('readArea').onclick=()=>{
+    const args=[num('startY')-1,num('startX')-1,num('heightY'),num('widthX')]
+    const [y,x,rows,cols]=args
+    if(!args.every(Number.isSafeInteger)||x<0||y<0||cols<1||rows<1||x+cols>nx||y+rows>ny||rows*cols>limit)return warn('Choose a valid region within the displayed limits.')
+    closeLab();readSurvey(file,payload,args,overlay)
+   }
+   say('Choose a region')
+   return
+  }
+  if(overlay==='reference'){
+   comparePanel()
+   try{reference=registerReference(d);comparisonReport();refreshComparison()}
+   catch(e){warn(e.message)}
+   return
+  }
+  if(overlay)return attach(d)
+  loadData(d)
+  if(d.region){
+   const change=document.createElement('button')
+   change.textContent='Change region'
+   change.onclick=()=>readSurvey(file,payload)
+   $('status').append(change)
+  }
+ }
+ job.postMessage({file,payload,selected})
 }
