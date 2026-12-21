@@ -523,7 +523,7 @@ function exportPanel(){
  <div class=row>${input('begin','From',0,1)} ${input('end','Through',D.n-1,1)} ${input('exportDt','Interval µs',Number((D.dt*1000).toPrecision(12)),'any')}</div>
  <div class=row><button onclick="exportData('sgy')">SEG-Y IEEE</button><button onclick="exportData('ibm')">SEG-Y IBM</button><button onclick="exportData('npy')">NumPy</button><button onclick="csv()">Header CSV</button><button onclick="traceMap()">Trace map</button></div>
  <div class=row><button onclick="geo()">GeoJSON points</button><button onclick="portable()">Save .s3dc</button></div>
- <p>SEG-Y writes a new rev 1 file with standard 240-byte trace headers, source byte order and a regenerated text header. Extended metadata is excluded. ${D.su?'SU bytes 181–240 are omitted except for explicitly mapped grid values.':''} Verify output before use.</p>
+ <p>SEG-Y writes a new rev 1 file with standard 240-byte trace headers, ${D.shape||!D.little?"big":"little"}-endian byte order and a regenerated text header. Extended metadata is excluded. ${D.su?'SU bytes 181–240 are omitted except for explicitly mapped grid values.':''} Verify output before use.</p>
  <p>Portable cache includes the loaded window, current headers and original amplitudes, independent of selection. Use Open file to restore.</p>`)
 }
 function ibm(x){
@@ -534,7 +534,7 @@ function ibm(x){
 }
 async function exportData(type){
  try{
-  let start=num('begin'),end=num('end'),n=end-start+1,dt=num('exportDt'),little=!!D.little,segy=type!='npy',format=type=='ibm'?1:5
+  let start=num('begin'),end=num('end'),n=end-start+1,dt=num('exportDt'),little=!D.shape&&!!D.little,segy=type!='npy',format=type=='ibm'?1:5
   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||n<1)throw Error('Check sample bounds')
   if(segy&&D.depthStep)throw Error('Depth samples cannot be exported with a time interval')
   if(segy&&(D.variable||timingIssue||!Number.isInteger(dt)||dt<1||dt>65535||n>65535))throw Error('Requires uniform timing, valid interval and at most 65535 samples')
@@ -544,7 +544,14 @@ async function exportData(type){
    if(!Number.isInteger(bin)||bin<-2147483648||bin>2147483647)throw Error('SEG-Y requires integer bins in Int32 range. Fractional annotations would be lost.')
   }
   let delay=originTime+dt*start/1000
-  if(segy&&(!Number.isInteger(delay)||Math.abs(delay)>32767))throw Error('Choose bounds giving a whole millisecond delay within Int16')
+  // The SEG-Y time scalar also governs mute and static words. Keep it per trace.
+  function delayWord(j){
+   const scale=D.shape||D.su||!D.rev?1:scalar(raw(j,215,2))
+   const value=delay/scale,word=Math.round(value)
+   if(!Number.isFinite(value)||Math.abs(value-word)>1e-7||word< -32768||word>32767)
+    throw Error('Start time cannot be represented with the time scalar on source trace '+sourceId(j)+'. Choose different sample bounds.')
+   return word
+  }
   let stride=(segy?240:0)+4*n,parts=[]
   if(segy){
    let h=new DataView(new ArrayBuffer(3600))
@@ -565,7 +572,7 @@ async function exportData(type){
      }
      else {d.setInt32(p+188,val(j,20),little);d.setInt32(p+192,val(j,21),little)}
      if(D.mapping){d.setInt32(p+188,val(j,20),little);d.setInt32(p+192,val(j,21),little)}
-     d.setInt32(p+4,k+r+1,little);d.setInt16(p+108,delay,little);d.setInt16(p+214,1,little);d.setUint16(p+114,n,little);d.setUint16(p+116,dt,little);p+=240
+     d.setInt32(p+4,k+r+1,little);d.setInt16(p+108,delayWord(j),little);if(D.shape||D.su||!D.rev)d.setInt16(p+214,1,little);d.setUint16(p+114,n,little);d.setUint16(p+116,dt,little);p+=240
     }
     for(let z=start;z<=end;z++,p+=4){
      let v=amp(j,z);if(segy&&!Number.isFinite(v))throw Error('Invalid sample in SEG-Y selection')
@@ -875,7 +882,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.8.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.8.1 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1068,7 +1075,7 @@ class SurveyReview{
    if(this.prev&&this.prev.length===n&&n>=16){
     const corr=lag=>{
      let xy=0,xx=0,yy=0
-     for(let k=Math.max(0,-lag);k<Math.min(n,n-lag);k++){
+     for(let k=4;k<n-4;k++){
       const x=a[k]-sum/n,y=this.prev[k+lag]-this.mean
       xy+=x*y;xx+=x*x;yy+=y*y
      }
@@ -1097,6 +1104,7 @@ class SurveyReview{
  }
 }
 function scanEntireFile(){
+ const started=performance.now()
  const original=D,input=regionSources.get(D),data=input?{...D,source:input.file,total:D.layout.dims[0]*D.layout.dims[1]}:D
  const review=new SurveyReview(data,data.total,true),job=input?new Worker('formats.js'):decodeJob()
  panel('Full file QC','<p id=coverage></p><progress id=scanProgress style="width:100%"></progress><button id=cancelScan>Cancel scan</button>')
@@ -1112,9 +1120,19 @@ function scanEntireFile(){
   $('cancelScan').remove()
   if(reason)return
   const flags=review.finish(),rows=Object.entries(flags)
-  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
-  const html='<h2>Seis3D 0.8.0 · Screening results</h2><p>'+escapeText(info.filter(Boolean).join(' · '))+'</p><table><tr><th>Screening check</th><th>Count</th><th>First source IDs</th></tr>'+rows.map(([key,v])=>'<tr><td>'+key+'</td><td>'+v.length+'</td><td>'+v.slice(0,10).join(', ')+'</td></tr>').join('')+'</table><p>'+criteria+'</p><p>Only triggered checks shown. Review findings against survey specifications before sign-off.</p>'
-  bar.insertAdjacentHTML('afterend',html+'<button id=fullCsv>All findings CSV</button><button id=fullHtml>Printable report</button>')
+  const elapsed=((performance.now()-started)/1000).toFixed(1)
+  const format=data.format||(data.su?'Seismic Unix':data.shape?'NumPy':'SEG-Y rev '+data.rev)
+  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,format,'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
+  const flagged=new Set()
+  for(const [,ids] of rows)for(const id of ids)flagged.add(id)
+  const number=x=>x.toLocaleString('en-US')
+  const summary=`<h2>Full survey review</h2><p>${escapeText(data.name)} · ${escapeText(format)} · ${(data.source.size/1e9).toFixed(3)} GB</p>
+   <p><b>${number(flagged.size)} of ${number(review.count)} traces flagged</b> · ${elapsed} s · ${number(review.valid)} finite samples · ${number(review.bad)} invalid</p>
+   <table><tr><th>Screening check</th><th>Count</th><th>Share</th><th>First source IDs</th></tr>
+   ${rows.map(([key,v])=>'<tr><td>'+key+'</td><td>'+number(v.length)+'</td><td>'+(100*v.length/review.count).toPrecision(3)+'%</td><td>'+v.slice(0,10).join(', ')+'</td></tr>').join('')}</table>
+   <p>Counts overlap. Only triggered checks appear. Review findings against survey specifications before sign-off.</p>`
+  const evidence='<h3>Scope and settings</h3><p>'+escapeText(info.filter(Boolean).join(' · '))+'</p><h3>Screening criteria</h3><p>'+criteria+'</p>'
+  bar.insertAdjacentHTML('afterend',summary+'<details><summary>Scope and criteria</summary>'+evidence+'</details><details><summary>Client report details</summary><div class=row><label>Client <input id=fullClient></label><label>Project <input id=fullProject></label><label>Reviewer <input id=fullReviewer></label></div><textarea id=fullNotes placeholder="Review notes and agreed criteria" style="width:100%"></textarea></details><button id=fullCsv>All findings CSV</button><button class=primary id=fullHtml>Printable report</button>')
   $('fullCsv').onclick=()=>{
    const chunks=['Source,Completed,Total,Check,Trace ID,Criteria,Settings\n']
    const prefix=[csvText(data.name),review.count,data.total].join(',')+','
@@ -1125,7 +1143,16 @@ function scanEntireFile(){
    }
    download(new Blob(chunks,{type:'text/csv'}),'full-QC.csv')
   }
-  $('fullHtml').onclick=()=>download(new Blob(['<!doctype html><meta charset=utf-8><title>Survey review</title><style>body{font:16px/1.55 system-ui;margin:5%;color:#163748}h2{border-top:5px solid teal;padding-top:1em}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:left}</style>',html],{type:'text/html'}),'full-QC.html')
+  $('fullHtml').onclick=()=>{
+   const field=id=>escapeText($(id).value.trim()||'Not supplied')
+   const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
+    <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
+    <header>SEIS3D 0.8.1 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
+    ${summary}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
+    <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
+   download(new Blob([doc],{type:'text/html'}),'full-QC.html')
+  }
  }
  const stop=()=>finish('Cancelled')
  lab.addEventListener('close',stop)

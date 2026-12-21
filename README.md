@@ -1,8 +1,14 @@
-# Seis3D 0.8.0 · Survey workstation
+# Seis3D 0.8.1 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Validation in 0.8.1
+
+Full-file printable reports include client and reviewer fields, duration, source identity, sample totals and distinct flagged traces. The shift detector compares equal-length windows at all nine lags to reduce edge artifacts.
+
+With the local viewer running on port 8173, run `python test_roundtrip.py` with NumPy, segyio 1.9.16, Playwright and Chromium. This checks array subset shape, sample values, bin annotations, interval and scaled delay and mute headers. Run `python benchmark_scan.py` separately with at least 2.18 GB of temporary disk space. It generates 131,072 synthetic traces, checks the final two defects and exercises both full-file downloads. Scan timing includes the initial window QC, excludes import and will vary with hardware and file layout.
 
 ## Delivery review in 0.8.0
 
@@ -89,7 +95,7 @@ Choose Open file or drop SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ, BIN, RAW or a S
 - **Processing** recomputes from original samples across the loaded window. Toggle with B. RMS, AGC, DC removal, power gain, FFT filters, phase and analytic signal attributes are available. FFT cutoffs are abrupt and may ring. The Spectrum panel provides normalized Hann spectra, mean spectrum, spectrogram and F–K preview for up to 256 uniformly spaced traces in selection order. QC statistics refer to originals.
 - **ML overlay** uses a thresholded co-registered array on density sections and GPU volumes. Match the exact shape and orientation. A 2D mask follows file trace order. A 3D mask follows ascending inline, crossline and sample order. Values in GPU mode are clipped to 0–1. There is no automatic registration.
 - **QC** inspects dead or nonfinite traces, unusual peaks, timing, repeated bins, zero source coordinates and gaps in the observed grid. Results are screening flags. Print to PDF or download CSV. Inspect selects flagged traces.
-- **Export** writes selected sample and trace ranges to NPY or a new fixed-length SEG-Y rev 1 copy with IBM or IEEE float32 samples. SEG-Y uses source endianness, standard trace headers and new text/binary headers. Original extended metadata is omitted. Choose an interval and whole-millisecond start delay. Exported amplitudes reflect active processing. Reopen outputs to verify them.
+- **Export** writes selected sample and trace ranges to NPY or a new fixed-length SEG-Y rev 1 copy with IBM or IEEE float32 samples. SEG-Y uses big-endian byte order for array inputs and source endianness for SEG-Y and SU, standard trace headers and new text/binary headers. Original extended metadata is omitted. Choose an interval and a start delay representable by the time scalar on each trace. Exported amplitudes reflect active processing. Reopen outputs to verify them.
 - **Cache** stores decoded samples, trace bytes and survey metadata. Export a portable SHA-256 checked .s3dc v1 snapshot to move the current window between machines. This includes current headers and original samples. It excludes the source file, display state, picks, masks and processing. The checksum detects damage and does not authenticate a file. Open only trusted inputs.
 
 ## Reader boundaries
