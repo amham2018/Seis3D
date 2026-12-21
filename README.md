@@ -1,12 +1,34 @@
-# Seis3D 0.8.5 · Survey workstation
+# Seis3D 0.8.6 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
+## Survey boundaries and exclusions in 0.8.6
+
+In **Run QC → Sample gate & planned grid**, enter both axis ranges and expand **Boundary and exclusions**. Paste vertices or open a local CSV. Each line gives the ring name, inline and crossline. Use survey annotations in perimeter order. Projected world XY, latitude and longitude must be converted to annotation coordinates before use.
+
+```csv
+ring,inline,crossline
+boundary,100,900
+boundary,100,2000
+boundary,900,2400
+boundary,1250,1100
+exclude1,300,1200
+exclude1,500,1200
+exclude1,500,1450
+exclude1,300,1450
+```
+
+Rings close automatically. Use one optional `boundary` ring and optional `exclude1`, `exclude2` and subsequent numbered rings. Without an outer ring the rectangular grid is used. A planned bin centre must be on or inside the outer boundary and strictly outside every exclusion. Overlapping exclusions count once. Self-intersections, invalid rings and empty plans are rejected. The uploader accepts files up to 1 MB. Rings are limited to 2,000 vertices each and the number of planned inline positions times total vertices must be at most 30 million.
+
+Both **Measure selection** and **Scan entire file** apply these rules. Gray positions are outside the plan. Delivered records there are listed as **Outside footprint** in the grid CSV. Off-grid records fall beyond the axis bounds or do not match the increments. An entire inline or crossline is missing only if it has expected bins but none were delivered. The grid CSV lists ring vertices and individual exception IDs. The HTML report includes an expandable vertex list.
+
+Run `python test_boundary.py` with Shapely 2.1 or later installed alongside the test dependencies. The test uses a synthetic 302,493-trace SEG-Y and verifies every missing range against Shapely. The viewer itself requires no Shapely installation.
+
 ## Planned grid coverage in 0.8.5
 
-Open **Run QC → Sample gate & planned grid**. For each axis enter the first and last integer annotation and a positive increment separated by commas. For example, inline `100,1298,2` and crossline `900,2427,3` define 306,000 expected positions. Each axis may have up to one million steps. The plan assumes a complete rectangle. Confirm any intentional exclusions against the delivery specification.
+Open **Run QC → Sample gate & planned grid**. For each axis enter the first and last integer annotation and a positive increment separated by commas. For example, inline `100,1298,2` and crossline `900,2427,3` define 306,000 expected positions. Each axis may have up to one million steps. A plan without boundary or exclusion vertices covers the entire rectangle.
 
 **Measure selection** compares selected traces with the plan and calculates the sample gate over those traces. For windowed and regional files **Scan entire file** applies the plan in original record order across all windows and uses the complete sample range. When the whole file is loaded, select all traces and use **Measure selection**. Confirm mappings, particularly SU header locations, before interpreting results.
 

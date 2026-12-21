@@ -946,7 +946,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.8.5 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.8.6 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1093,7 +1093,8 @@ class SurveyReview{
    else if(!d.shape)pair=(this.data.mapping||[189,193]).map(pos=>word(pos))
    else if(d.cropAxis)pair=[d.cropAxis.y[Math.floor(j/d.shape[1])],d.cropAxis.x[j%d.shape[1]]]
    else pair=[Math.floor((id-1)/d.shape.at(-2)),(id-1)%d.shape.at(-2)]
-   if(!this.plan.add(...pair,id))flag('Outside planned grid')
+   const count=this.plan.excluded.length
+   if(!this.plan.add(...pair,id))flag(this.plan.excluded.length>count?'Outside survey footprint':'Outside planned grid')
   }
   if(this.full&&d.bins)this.duplicate(this.bins,d.bins[j].join(','),id,'Repeated inline / crossline')
   if(!d.shape&&!d.demo){
@@ -1261,7 +1262,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 0.8.5 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 0.8.6 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -1309,8 +1310,28 @@ function reviewGate(){
  const area=$('extraStats')
  if($('planY'))return $('planY').focus()
  area.innerHTML='<label>First sample <input id=gateA type=number value=0></label> '+input('gateB','Last sample',D.n-1,1)+
-  '<p>Optional planned grid. Enter first, last and positive step, separated by commas. Measure checks the selection. Scan entire file uses the same grid across all original records. Array axes without annotations use index positions.</p><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label> <button id=checkGate>Measure selection</button>'+(D.source&&isWindow()||regionSources.has(D)?'<button class=primary id=scanPlan>Scan entire file</button>':'')+'<div id=gateResult></div>'
+  '<p>Optional planned grid. Enter first, last and positive step, separated by commas. Measure checks the selection. Scan entire file uses the same grid across all original records. Array axes without annotations use index positions.</p><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label> <details id=boundaryTools><summary>Boundary and exclusions · optional CSV</summary><p>Enter inline and crossline vertices in perimeter order. Use boundary for the outer ring and exclude1, exclude2, … for holes. Without an outer ring the grid rectangle is used. Outer edges count, exclusion edges do not. Use annotation numbers, never world XY.</p><input id=boundaryFile type=file accept=".csv,.txt"><textarea id=boundaryText aria-label="Boundary vertices" style="width:100%;font:13px monospace" rows=6 placeholder="ring,inline,crossline&#10;boundary,100,900&#10;boundary,200,900&#10;boundary,150,1100"></textarea><button id=clearBoundary>Clear boundary</button></details><button id=checkGate>Measure selection</button>'+(D.source&&isWindow()||regionSources.has(D)?'<button class=primary id=scanPlan>Scan entire file</button>':'')+'<div id=gateResult></div>'
  if($('scanPlan'))$('scanPlan').onclick=scanEntireFile
+ const file=$('boundaryFile'),text=$('boundaryText')
+ file.onchange=async()=>{
+  const f=file.files[0]
+  if(!f)return
+  text.value='';text.disabled=true;delete text.dataset.invalid
+  try{
+   if(f.size>1000000)throw Error('Boundary CSV must be under 1 MB.')
+   const body=await f.text()
+   if(file.files[0]!==f)return
+   text.value=body
+   if(!body.trim())throw Error('Empty boundary file. Replace or clear it before scanning.')
+   parseBoundary(body)
+   warn('')
+  }catch(e){if(file.files[0]===f){text.dataset.invalid=e.message;warn(e.message)}}
+  finally{if(file.files[0]===f){text.disabled=false;file.value=''}}
+ }
+ text.oninput=()=>{delete text.dataset.invalid}
+ $('clearBoundary').onclick=()=>{
+  file.value='';text.disabled=false;text.value='';text.dispatchEvent(new Event('input',{bubbles:true}));warn('')
+ }
  area.oninput=()=>{selectionGrid=null;extraEvidence={};$('gateResult').innerHTML=''}
  $('checkGate').onclick=()=>{
   let plan
@@ -1450,22 +1471,31 @@ class ZgyCoverage{
 
 // Sparse bin keys avoid allocating the entire rectangular survey in memory.
 class PlannedGrid{
- constructor(axes,scope){
+ constructor(axes,scope,boundary){
   this.axes=axes
   this.scope=scope
   this.name=D.name
   const [ny,nx]=axes.map(([a,b,s])=>(b-a)/s+1)
   this.ny=ny;this.nx=nx
+  this.mask=boundary?planMask(this,boundary):null
+  this.total=this.mask?.total??nx*ny
+  this.expected=this.mask?.expected||[ny,nx]
+  this.excluded=[]
   this.keys=new Set()
   this.repeat=new Set()
   this.outside=[]
   this.lines=[new Set(),new Set()]
  }
+ required(i,j){return !this.mask||(i?this.mask.columns[j]>0:this.mask.rows[j].length>0)}
  add(il,xl,id){
   const [[y0,,dy],[x0,,dx]]=this.axes
   const y=(il-y0)/dy,x=(xl-x0)/dx
   if(!Number.isInteger(y)||!Number.isInteger(x)||y<0||x<0||y>=this.ny||x>=this.nx){
    this.outside.push([id,il,xl])
+   return false
+  }
+  if(this.mask&&!this.mask.rows[y].some(([a,b])=>a<=x&&x<=b)){
+   this.excluded.push([id,il,xl])
    return false
   }
   const key=y*this.nx+x
@@ -1475,9 +1505,9 @@ class PlannedGrid{
   return true
  }
  stats(){
-  return {'Plan IL / XL':this.axes.join(' / '),'Planned bins':this.ny*this.nx,'Occupied bins':this.keys.size,
-   'Missing planned bins':this.ny*this.nx-this.keys.size,'Missing inlines':this.ny-this.lines[0].size,
-   'Missing crosslines':this.nx-this.lines[1].size,'Repeated bins':this.repeat.size,'Off-grid traces':this.outside.length}
+  return {'Plan IL / XL':this.axes.join(' / '),'Planned bins':this.total,'Occupied bins':this.keys.size,
+   'Missing planned bins':this.total-this.keys.size,'Missing inlines':this.expected[0]-this.lines[0].size,
+   'Missing crosslines':this.expected[1]-this.lines[1].size,'Repeated bins':this.repeat.size,'Off-grid traces':this.outside.length,...(this.mask?{'Excluded positions':this.ny*this.nx-this.total,'Traces outside footprint':this.excluded.length}:{})}
  }
  summary(){return Object.entries(this.stats()).map(row=>row.join(' ')).join(' · ')}
  render(){
@@ -1489,25 +1519,37 @@ class PlannedGrid{
    if(this.repeat.has(key))repeated[pos]=1
   }
   const image=ctx.createImageData(w,h)
+  const planned=new Float64Array(w*h)
+  if(this.mask)for(let y=0;y<this.ny;y++){
+   const base=Math.floor(y*h/this.ny)*w
+   for(const [a,b] of this.mask.rows[y]){
+    for(let x=Math.floor(a*w/this.nx);x<=Math.floor(b*w/this.nx);x++){
+     planned[base+x]+=Math.min(b+1,Math.ceil((x+1)*this.nx/w))-Math.max(a,Math.ceil(x*this.nx/w))
+    }
+   }
+  }
   const span=(i,n,size)=>Math.ceil((i+1)*n/size)-Math.ceil(i*n/size)
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const p=y*w+x
-   image.data.set(hits[p]<span(x,this.nx,w)*span(y,this.ny,h)?[194,51,74,255]:repeated[p]?[230,149,48,255]:[17,127,118,255],4*p)
+   const expected=this.mask?planned[p]:span(x,this.nx,w)*span(y,this.ny,h)
+   image.data.set(!expected?[180,192,206,255]:hits[p]<expected?[194,51,74,255]:repeated[p]?[230,149,48,255]:[17,127,118,255],4*p)
   }
   ctx.putImageData(image,0,0)
-  const n=this.nx*this.ny
+  const n=this.total
   const absent=i=>{
    const [a,b,s]=this.axes[i],ids=[]
-   for(let j=0;a+j*s<=b&&ids.length<10;j++)if(!this.lines[i].has(j))ids.push(a+j*s)
+   for(let j=0;a+j*s<=b&&ids.length<10;j++)if(this.required(i,j)&&!this.lines[i].has(j))ids.push(a+j*s)
    return ids.join(', ')||'None'
   }
+  const footprint=this.mask?`<p><b style="color:#b4c0ce">■</b> Outside footprint · ${(this.nx*this.ny-n).toLocaleString('en-US')} positions excluded · ${this.excluded.length.toLocaleString('en-US')} delivered traces outside footprint</p>
+  <details><summary>Boundary vertices · inline, crossline</summary>${Array.from(this.mask.rings,([name,pts])=>'<p>'+escapeText(name)+' · '+pts.map(p=>p.join(', ')).join(' / ')+'</p>').join('')}</details>`:''
   return `<section style="break-inside:avoid"><h3>Planned grid · ${this.scope}</h3>
    <p><b>${this.keys.size.toLocaleString('en-US')} of ${n.toLocaleString('en-US')} bins occupied</b> · ${(n-this.keys.size).toLocaleString('en-US')} missing · ${this.repeat.size} repeated · ${this.outside.length} off-grid trace${this.outside.length===1?'':'s'}</p>
    <p>Inline ↓ ${this.axes[0].join(' / ')} &nbsp; Crossline → ${this.axes[1].join(' / ')} · first / last / step</p>
    <img alt="Planned bin occupancy" src="${canvas.toDataURL()}" style="width:100%;height:230px;image-rendering:pixelated">
    <p><b style="color:#138f83">■</b> Occupied &nbsp; <b style="color:#cb3a53">■</b> Missing &nbsp; <b style="color:#e69530">■</b> Repeated</p>
-   <p>Missing inlines (${this.ny-this.lines[0].size}) · ${absent(0)}<br>Missing crosslines (${this.nx-this.lines[1].size}) · ${absent(1)}</p>
-   <small>First ten absent IDs per axis. Missing bins take priority in shared pixels. This checks grid positions only. Repeats can be expected for gathers. Confirm the rectangular plan against the survey boundary.</small></section>`
+   ${footprint}<p>Missing inlines (${this.expected[0]-this.lines[0].size}) · ${absent(0)}<br>Missing crosslines (${this.expected[1]-this.lines[1].size}) · ${absent(1)}</p>
+   <small>First ten absent IDs per axis. Missing bins take priority in shared pixels. This checks grid positions only. Repeats can be expected for gathers. Outer edges are included and exclusion edges removed. Verify the planned footprint.</small></section>`
  }
  download(){
   const [[y0,,dy],[x0,,dx]]=this.axes
@@ -1518,31 +1560,40 @@ class PlannedGrid{
    chunk+=prefix+values.join(',')+'\n'
    if(chunk.length>262144){parts.push(chunk);chunk=''}
   }
-  emit(['Planned bins','',x0,this.axes[1][1],dx,'',this.nx*this.ny])
+  emit(['Planned bins','',x0,this.axes[1][1],dx,'',this.total])
+  if(this.mask)for(const [name,points] of this.mask.rings)for(const [il,xl] of points)emit(['Vertex '+name,il,xl,'','','',''])
   for(const [name,count] of Object.entries(this.stats()).slice(2))emit([name,'','','','','',count])
-  for(let x=0;x<this.nx;x++)if(!this.lines[1].has(x))emit(['Missing crossline','',x0+x*dx,x0+x*dx,dx,'',1])
+  for(let x=0;x<this.nx;x++)if(this.required(1,x)&&!this.lines[1].has(x))emit(['Missing crossline','',x0+x*dx,x0+x*dx,dx,'',1])
   const sorted=Array.from(this.keys).sort((a,b)=>a-b)
   let i=0
   for(let y=0;y<this.ny;y++){
    const il=y0+dy*y,base=y*this.nx
+   if(!this.required(0,y))continue
    if(!this.lines[0].has(y))emit(['Missing inline',il,'','','','',1])
    const gap=(a,b)=>emit(['Missing range',il,x0+a*dx,x0+b*dx,dx,'',b-a+1])
-   let first=0
-   while(i<sorted.length&&sorted[i]<base+this.nx){
-    const key=sorted[i++],x=key-base
-    if(first<x)gap(first,x-1)
-    if(this.repeat.has(key))emit(['Repeated bin',il,x0+x*dx,x0+x*dx,dx,'',1])
-    first=x+1
+   for(const [a,b] of this.mask?.rows[y]||[[0,this.nx-1]]){
+    let first=a
+    while(i<sorted.length&&sorted[i]<=base+b){
+     const key=sorted[i++],x=key-base
+     if(first<x)gap(first,x-1)
+     if(this.repeat.has(key))emit(['Repeated bin',il,x0+x*dx,x0+x*dx,dx,'',1])
+     first=x+1
+    }
+    if(first<=b)gap(first,b)
    }
-   if(first<this.nx)gap(first,this.nx-1)
   }
+  for(const [id,y,x] of this.excluded)emit(['Outside footprint',y,x,x,'',id,1])
   for(const [id,y,x] of this.outside)emit(['Off-grid trace',y,x,x,'',id,1])
   download(new Blob([...parts,chunk],{type:'text/csv'}),'Grid-QC.csv')
  }
 }
 function readGridPlan(scope){
  const inputs=[$('planY'),$('planX')]
- if(!inputs.some(el=>el?.value.trim()))return null
+ const text=$('boundaryText')
+ if(text?.disabled)throw Error('Wait for the boundary file to finish loading.')
+ if(text?.dataset.invalid)throw Error(text.dataset.invalid)
+ const boundary=text?.value.trim()||''
+ if(!boundary&&!inputs.some(el=>el?.value.trim()))return null
  if(D.su&&!D.mapping)throw Error('Confirm SU inline and crossline byte positions in Survey scan first.')
  const axes=inputs.map(el=>{
   const parts=el.value.split(','),[a,b,s]=parts.map(Number)
@@ -1550,5 +1601,97 @@ function readGridPlan(scope){
    throw Error('Enter both integer ranges with a positive step that divides the span, up to one million steps per axis.')
   return [a,b,s]
  })
- return new PlannedGrid(axes,scope)
+ return new PlannedGrid(axes,scope,boundary)
+}
+
+// Vertices are in annotation space, never projected world coordinates.
+function parseBoundary(text){
+ const rings=new Map()
+ const rows=text.trim().split(/\r?\n/)
+ if(rows[0].replace(/\s/g,'').toLowerCase()==='ring,inline,crossline')rows.shift()
+ for(const row of rows){
+  if(!row.trim())continue
+  const parts=row.split(',').map(s=>s.trim())
+  const name=parts[0].toLowerCase()
+  if(parts.length!==3||!/^(boundary|exclude[1-9]\d*)$/.test(name)||!parts.slice(1).every(v=>/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(v)&&Math.abs(Number(v))<=1e10))
+   throw Error('Use one row per vertex, for example boundary,100,900 or exclude1,150,975.')
+  if(!rings.has(name))rings.set(name,[])
+  rings.get(name).push(parts.slice(1).map(Number))
+ }
+ if(!rings.size)throw Error('Enter vertices or clear the boundary input.')
+ const turn=([y,x],[v,u],[b,a])=>(u-x)*(b-y)-(v-y)*(a-x)
+ const same=(a,b)=>a[0]===b[0]&&a[1]===b[1]
+ const overlap=(a,b,c,d)=>Math.max(Math.min(a,b),Math.min(c,d))<=Math.min(Math.max(a,b),Math.max(c,d))
+ for(const [name,points] of rings){
+  if(points.length>1&&same(points[0],points.at(-1)))points.pop()
+  const n=points.length
+  if(n<3||n>2000)throw Error(name+' requires 3 to 2,000 vertices.')
+  for(let i=0;i<n;i++){
+   const a=points[i],b=points[(i+1)%n],next=points[(i+2)%n]
+   if(same(a,b)||(!turn(a,b,next)&&(a[0]-b[0])*(next[0]-b[0])+(a[1]-b[1])*(next[1]-b[1])>0))
+    throw Error(name+' contains a zero-length or doubled-back edge.')
+   for(let j=i+2;j<n;j++){
+    if(i===0&&j===n-1)continue
+    const c=points[j],d=points[(j+1)%n]
+    if(overlap(a[0],b[0],c[0],d[0])&&overlap(a[1],b[1],c[1],d[1])&&
+       turn(a,b,c)*turn(a,b,d)<=0&&turn(c,d,a)*turn(c,d,b)<=0)
+     throw Error(name+' crosses or touches itself. Check vertex order.')
+   }
+  }
+ }
+ return rings
+}
+
+// Inclusive integer spans. Explicit edge spans retain horizontal edges and tips.
+function polygonRow(points,y,nx){
+ const spans=[],cuts=[]
+ const add=(a,b)=>{
+  const lo=Math.max(0,Math.ceil(Math.min(a,b)-1e-8))
+  const hi=Math.min(nx-1,Math.floor(Math.max(a,b)+1e-8))
+  if(lo<=hi)spans.push([lo,hi])
+ }
+ for(let i=0;i<points.length;i++){
+  const [v,x]=points[i],[w,z]=points[(i+1)%points.length]
+  if(v===y)add(x,x)
+  if(v===w){if(v===y)add(x,z);continue}
+  if((v>y)!==(w>y))cuts.push(x+(y-v)*(z-x)/(w-v))
+ }
+ cuts.sort((a,b)=>a-b)
+ for(let i=0;i<cuts.length;i+=2)add(cuts[i],cuts[i+1])
+ return spans.sort((a,b)=>a[0]-b[0]).reduce((out,[a,b])=>{
+  const last=out.at(-1)
+  if(last&&a<=last[1]+1)last[1]=Math.max(last[1],b)
+  else out.push([a,b])
+  return out
+ },[])
+}
+function planMask(plan,text){
+ const rings=parseBoundary(text),{nx,ny,axes:[[y0,,dy],[x0,,dx]]}=plan
+ const polygons=Array.from(rings,([name,points])=>[name,points.map(([y,x])=>[(y-y0)/dy,(x-x0)/dx])])
+ if(ny*polygons.reduce((n,p)=>n+p[1].length,0)>30000000)throw Error('Simplify the boundary or narrow the inline range for this browser scan.')
+ const outer=polygons.find(p=>p[0]==='boundary')?.[1]
+ const holes=polygons.filter(p=>p[0]!=='boundary')
+ const rows=[],columns=new Int32Array(nx+1)
+ let total=0,lines=0
+ for(let y=0;y<ny;y++){
+  let spans=outer?polygonRow(outer,y,nx):[[0,nx-1]]
+  for(const [,points] of holes)for(const [lo,hi] of polygonRow(points,y,nx)){
+   const next=[]
+   for(const [a,b] of spans){
+    if(b<lo||a>hi)next.push([a,b])
+    else{
+     if(a<lo)next.push([a,lo-1])
+     if(b>hi)next.push([hi+1,b])
+    }
+   }
+   spans=next
+  }
+  rows.push(spans)
+  if(spans.length)lines++
+  for(const [a,b] of spans){total+=b-a+1;columns[a]++;columns[b+1]--}
+ }
+ if(!total)throw Error('No planned bin centres remain. Check axis order and boundary coordinates.')
+ let count=0
+ for(let i=0;i<nx;i++){if(i)columns[i]+=columns[i-1];if(columns[i])count++}
+ return {rows,columns,total,expected:[lines,count],rings}
 }
