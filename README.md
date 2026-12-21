@@ -1,8 +1,20 @@
-# Seis3D 0.8.4 · Survey workstation
+# Seis3D 0.8.5 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Planned grid coverage in 0.8.5
+
+Open **Run QC → Sample gate & planned grid**. For each axis enter the first and last integer annotation and a positive increment separated by commas. For example, inline `100,1298,2` and crossline `900,2427,3` define 306,000 expected positions. Each axis may have up to one million steps. The plan assumes a complete rectangle. Confirm any intentional exclusions against the delivery specification.
+
+**Measure selection** compares selected traces with the plan and calculates the sample gate over those traces. For windowed and regional files **Scan entire file** applies the plan in original record order across all windows and uses the complete sample range. When the whole file is loaded, select all traces and use **Measure selection**. Confirm mappings, particularly SU header locations, before interpreting results.
+
+**Grid findings CSV** includes the plan, distinct occupied and missing counts, missing inline and crossline IDs, contiguous missing crossline ranges per inline, repeated positions and off-grid source IDs. Sum only the rows marked **Missing range** to reconstruct the missing-bin total. Missing lines intersect and should not be added to this total. The display prioritizes gaps in shared pixels. Repeated positions can be expected for prestack gathers.
+
+A bin with dead or missing amplitudes can still have an assigned position. Compare the grid results with the amplitude findings and ZGY storage map. For arrays without physical annotations the grid uses index positions. The full survey report lists missing bins separately from the count of flagged traces because absent bins have no trace ID.
+
+Run `python test_grid.py` against the local viewer on port 8173 to reproduce the cross-window validation.
 
 ## ZGY storage coverage in 0.8.4
 

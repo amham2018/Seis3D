@@ -159,7 +159,7 @@ function filterTraces(){
  for(let j=0;j<D.count;j++)if(cond.every(([k,l,r])=>(!l||metric(j,k)>=+l)&&(!r||metric(j,k)<=+r)))ids.push(j)
  ids.sort((a,b)=>sign*(metric(a,sort)-metric(b,sort)));usePool(ids)
 }
-let issues,extraEvidence={},selectionCoverage
+let issues,extraEvidence={},selectionCoverage,selectionGrid
 const qcModes=new WeakMap()
 function headerMode(d){
  if(d.demo)return 'Demo'
@@ -177,6 +177,7 @@ function scopeNote(d){
 }
 function qc(){
  extraEvidence={}
+ selectionGrid=null
  measure()
  issues={'Dead traces':[],'Non-finite samples':[],'Peak > 8× median nonzero peak':[]}
  let peaks=pool.map(j=>stats[j*4+1]).filter(Boolean).sort((a,b)=>a-b),med=peaks[Math.floor(peaks.length/2)]||0
@@ -215,7 +216,7 @@ function qc(){
  ${selectionCoverage?.render()||''}
  <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
  <p>Flags are screening checks. Repeated bins use the entire loaded window and can be expected in prestack data. Empty bins exclude wholly absent lines.</p>
- <div class=row><button onclick="reviewGate()">Sample gate & planned grid</button></div><p id=extraStats></p>
+ <div class=row><button onclick="reviewGate()">Sample gate & planned grid</button></div><div id=extraStats></div>
  <details><summary>Client report · printable HTML</summary>
  <div class=row><label>Client <input id=clientName></label><label>Project <input id=projectName></label><label>Reviewer <input id=reviewer></label></div>
  <label>Review notes and agreed criteria<textarea id=reviewNotes rows=4 style="width:100%"></textarea></label>
@@ -227,11 +228,11 @@ function qc(){
   $('headerMode').value=headerMode(D)
   $('headerMode').onchange=e=>{
    const saved=['clientName','projectName','reviewer','reviewNotes'].map(id=>[id,$(id).value])
-   const prior=extraEvidence
+   const prior=extraEvidence,grid=selectionGrid,area=$('extraStats')
    qcModes.set(D,e.target.value);qc()
    saved.forEach(([id,v])=>$(id).value=v)
-   extraEvidence=prior
-   $('extraStats').textContent=Object.entries(prior).map(row=>row.join(' ')).join(' · ')
+   extraEvidence=prior;selectionGrid=grid
+   $('extraStats').replaceWith(area)
   }
  }
 }
@@ -945,7 +946,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.8.4 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.8.5 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -960,6 +961,7 @@ function clientReport(){
  <p>Counts overlap. Repeated bins use the loaded grid and may be expected in prestack data. Entirely missing lines require a planned survey grid. Timing comparisons use the first loaded trace. Export QC CSV for the complete flagged IDs.</p>
  ${D.format?'<h2>Source information</h2><p>'+esc(D.region||'Full input')+' · '+esc(D.indexAxes?'Missing ZGY step · index positions used':D.format==='ZGY'?'Survey annotation axes':D.bins?'Trace bin columns':'Index axes')+'</p><p>'+esc(D.text.slice(0,1500))+(D.text.length>1500?'…':'')+'</p>':D.shape?'<p>Array inputs have no native trace headers. Verify axes, units and timing against source metadata.</p>':'<h2>Selected trace header ranges</h2>'+table(ranges)+'<p>Byte positions start at 1. Coordinates include the trace scalar. Confirm units and CRS independently. Interval words are in µs.</p>'}
  ${overlayData?'<h2>AI layer screening</h2>'+table({'Array':overlayName,'Finite predictions':predicted,['At or above '+threshold]:above,'Outside [0, 1]':outside})+'<p>Range checks apply to probabilities. Confirm registration and compare against labeled references to assess accuracy.</p>':''}
+ ${selectionGrid?.render()||''}
  ${Object.keys(extraEvidence).length?'<h2>Additional checks</h2>'+table(extraEvidence):''}
  <h2>Reproduction details</h2><p>${esc(criteria)}</p>
  ${table({'Header checks':scopeNote(D),'Grid bytes':D.shape?'Array axes':D.su&&!D.mapping?'Unmapped':(D.mapping||[189,193]).join(', '),'Display processing (excluded)':pipeline||'None','Source IDs in order':compactIds(pool.map(sourceId))})}
@@ -1085,6 +1087,14 @@ class SurveyReview{
   const word=(pos,size=4)=>this.view[size===4?'getInt32':'getInt16'](p+pos-1,d.little)
   const flag=name=>this.flag(name,id)
   let n=d.n
+  if(this.plan){
+   let pair
+   if(d.bins)pair=d.bins[j]
+   else if(!d.shape)pair=(this.data.mapping||[189,193]).map(pos=>word(pos))
+   else if(d.cropAxis)pair=[d.cropAxis.y[Math.floor(j/d.shape[1])],d.cropAxis.x[j%d.shape[1]]]
+   else pair=[Math.floor((id-1)/d.shape.at(-2)),(id-1)%d.shape.at(-2)]
+   if(!this.plan.add(...pair,id))flag('Outside planned grid')
+  }
   if(this.full&&d.bins)this.duplicate(this.bins,d.bins[j].join(','),id,'Repeated inline / crossline')
   if(!d.shape&&!d.demo){
    const ns=word(115,2)&65535,dt=word(117,2)&65535
@@ -1199,9 +1209,12 @@ class SurveyReview{
  }
 }
 function scanEntireFile(){
+ let plan
+ try{plan=readGridPlan('Entire file')}catch(e){return warn(e.message)}
  const started=performance.now()
  const original=D,input=regionSources.get(D),data=input?{...D,source:input.file,total:D.layout.dims[0]*D.layout.dims[1]}:D
  const review=new SurveyReview(data,data.total,true),job=input?new Worker('formats.js'):decodeJob()
+ review.plan=plan
  panel('Full file QC','<p id=coverage></p><progress id=scanProgress style="width:100%"></progress><button id=cancelScan>Cancel scan</button>')
  const status=$('coverage'),bar=$('scanProgress')
  bar.max=data.total
@@ -1217,18 +1230,23 @@ function scanEntireFile(){
   const flags=review.finish(),rows=Object.entries(flags)
   const elapsed=((performance.now()-started)/1000).toFixed(1)
   const format=data.format||(data.su?'Seismic Unix':data.shape?'NumPy':'SEG-Y rev '+data.rev)
-  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,format,review.coverage?.summary(),scopeNote(original),'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
+  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,format,plan?.summary(),review.coverage?.summary(),scopeNote(original),'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
   const flagged=new Set()
   for(const [,ids] of rows)for(const id of ids)flagged.add(id)
   const number=x=>x.toLocaleString('en-US')
   const summary=`<h2>Full survey review</h2><p>${escapeText(data.name)} · ${escapeText(format)} · ${(data.source.size/1e9).toFixed(3)} GB</p>
    <p><b>${number(flagged.size)} of ${number(review.count)} traces flagged</b> · ${elapsed} s · ${number(review.valid)} finite samples · ${number(review.bad)} invalid</p>
+   ${plan?.render()||''}
    ${review.coverage?.render()||''}
    <table><tr><th>Screening check</th><th>Count</th><th>Share</th><th>First source IDs</th></tr>
    ${rows.map(([key,v])=>'<tr><td>'+key+'</td><td>'+number(v.length)+'</td><td>'+(100*v.length/review.count).toPrecision(3)+'%</td><td>'+v.slice(0,10).join(', ')+'</td></tr>').join('')}</table>
    <p>Counts overlap. Only triggered checks appear. Review findings against survey specifications before sign-off.</p>`
   const evidence='<h3>Scope and settings</h3><p>'+escapeText(info.filter(Boolean).join(' · '))+'</p><h3>Screening criteria</h3><p>'+criteria+'</p>'
   bar.insertAdjacentHTML('afterend',summary+'<details><summary>Scope and criteria</summary>'+evidence+'</details><details><summary>Client report details</summary><div class=row><label>Client <input id=fullClient></label><label>Project <input id=fullProject></label><label>Reviewer <input id=fullReviewer></label></div><textarea id=fullNotes placeholder="Review notes and agreed criteria" style="width:100%"></textarea></details><button id=fullCsv>All findings CSV</button><button class=primary id=fullHtml>Printable report</button>')
+  if(plan){
+   bar.insertAdjacentHTML('afterend','<button id=gridCsv>Grid findings CSV</button>')
+   $('gridCsv').onclick=()=>plan.download()
+  }
   $('fullCsv').onclick=()=>{
    const chunks=['Source,Completed,Total,Check,Trace ID,Criteria,Settings\n']
    const prefix=[csvText(data.name),review.count,data.total].join(',')+','
@@ -1243,7 +1261,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 0.8.4 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 0.8.5 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -1289,9 +1307,14 @@ function scanEntireFile(){
 
 function reviewGate(){
  const area=$('extraStats')
+ if($('planY'))return $('planY').focus()
  area.innerHTML='<label>First sample <input id=gateA type=number value=0></label> '+input('gateB','Last sample',D.n-1,1)+
-  '<p>Optional planned grid. Enter first, last and positive step, separated by commas. Counts use selected traces only.</p><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label> <button id=checkGate>Measure</button><output id=gateResult></output>'
+  '<p>Optional planned grid. Enter first, last and positive step, separated by commas. Measure checks the selection. Scan entire file uses the same grid across all original records. Array axes without annotations use index positions.</p><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label> <button id=checkGate>Measure selection</button>'+(D.source&&isWindow()||regionSources.has(D)?'<button class=primary id=scanPlan>Scan entire file</button>':'')+'<div id=gateResult></div>'
+ if($('scanPlan'))$('scanPlan').onclick=scanEntireFile
+ area.oninput=()=>{selectionGrid=null;extraEvidence={};$('gateResult').innerHTML=''}
  $('checkGate').onclick=()=>{
+  let plan
+  try{plan=readGridPlan('Selected traces')}catch(e){return warn(e.message)}
   const start=num('gateA'),end=num('gateB')
   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||start>end)return warn('Invalid inclusive sample range')
   let sum=0,count=0
@@ -1300,26 +1323,18 @@ function reviewGate(){
    if(Number.isFinite(v)){sum+=v*v;count++}
   }
   const result={'Sample gate (zero-based)':start+'–'+end,'Finite samples in gate':count,'Gate RMS':count?Math.sqrt(sum/count).toPrecision(6):'Unavailable'}
-  if($('planY').value||$('planX').value){
-   const axes=[]
-   for(const name of ['planY','planX']){
-    const parts=$(name).value.split(','),[a,b,s]=parts.map(Number)
-    if(parts.length!==3||parts.some(x=>!x.trim()||!Number.isSafeInteger(+x))||s<=0||a>b||(b-a)%s||(b-a)/s>1000000)return warn('Provide both ordered integer ranges with exact increments, up to one million steps each.')
-    axes.push([a,b,s])
-   }
-   const seen=new Set(),ys=new Set(),xs=new Set()
-   let outside=0
-   for(const j of pool){
-    const pair=[val(j,20),val(j,21)]
-    if(!pair.every((v,i)=>{const [a,b,s]=axes[i];return v>=a&&v<=b&&(v-a)%s===0})){outside++;continue}
-    seen.add(pair.join(','));ys.add(pair[0]);xs.add(pair[1])
-   }
-   const [ny,nx]=axes.map(([a,b,s])=>(b-a)/s+1)
-   Object.assign(result,{'Plan IL / XL':axes.join(' / '),'Missing inlines':ny-ys.size,'Missing crosslines':nx-xs.size,'Missing planned bins':nx*ny-seen.size,'Off-grid traces':outside})
+  if(plan){
+   for(const j of pool)plan.add(val(j,20),val(j,21),sourceId(j))
+   Object.assign(result,plan.stats())
   }
+  selectionGrid=plan
   extraEvidence=result
   warn('')
-  $('gateResult').textContent=Object.entries(result).map(pair=>pair.join(' ')).join(' · ')
+  $('gateResult').textContent=Object.entries(result).slice(0,3).map(pair=>pair.join(' ')).join(' · ')
+  if(plan){
+   $('gateResult').insertAdjacentHTML('beforeend',plan.render()+'<button id=gridCsv>Grid findings CSV</button>')
+   $('gridCsv').onclick=()=>plan.download()
+  }
  }
 }
 
@@ -1431,4 +1446,109 @@ class ZgyCoverage{
   <div style="position:relative;margin:10px"><img alt="Trace coverage in file order" style="display:block;width:100%;height:160px;image-rendering:pixelated" src="${canvas.toDataURL()}" >${markers.join('')}</div>
   <p>${legend}</p><small>${markers.length?'Rings highlight rare categories. ':''}File order · inline rows ↓ · crossline columns → · ${this.ny} × ${this.nx} bins. Later legend categories take priority in shared pixels. Unstored samples may be intentional survey gaps. Check the planned footprint.</small></section>`
  }
+}
+
+// Sparse bin keys avoid allocating the entire rectangular survey in memory.
+class PlannedGrid{
+ constructor(axes,scope){
+  this.axes=axes
+  this.scope=scope
+  this.name=D.name
+  const [ny,nx]=axes.map(([a,b,s])=>(b-a)/s+1)
+  this.ny=ny;this.nx=nx
+  this.keys=new Set()
+  this.repeat=new Set()
+  this.outside=[]
+  this.lines=[new Set(),new Set()]
+ }
+ add(il,xl,id){
+  const [[y0,,dy],[x0,,dx]]=this.axes
+  const y=(il-y0)/dy,x=(xl-x0)/dx
+  if(!Number.isInteger(y)||!Number.isInteger(x)||y<0||x<0||y>=this.ny||x>=this.nx){
+   this.outside.push([id,il,xl])
+   return false
+  }
+  const key=y*this.nx+x
+  if(this.keys.has(key))this.repeat.add(key)
+  this.keys.add(key)
+  this.lines[0].add(y);this.lines[1].add(x)
+  return true
+ }
+ stats(){
+  return {'Plan IL / XL':this.axes.join(' / '),'Planned bins':this.ny*this.nx,'Occupied bins':this.keys.size,
+   'Missing planned bins':this.ny*this.nx-this.keys.size,'Missing inlines':this.ny-this.lines[0].size,
+   'Missing crosslines':this.nx-this.lines[1].size,'Repeated bins':this.repeat.size,'Off-grid traces':this.outside.length}
+ }
+ summary(){return Object.entries(this.stats()).map(row=>row.join(' ')).join(' · ')}
+ render(){
+  const canvas=document.createElement('canvas'),w=canvas.width=Math.min(this.nx,600),h=canvas.height=Math.min(this.ny,240)
+  const ctx=canvas.getContext('2d'),hits=new Uint32Array(w*h),repeated=new Uint8Array(w*h)
+  for(const key of this.keys){
+   const pos=Math.floor(Math.floor(key/this.nx)*h/this.ny)*w+Math.floor(key%this.nx*w/this.nx)
+   hits[pos]++
+   if(this.repeat.has(key))repeated[pos]=1
+  }
+  const image=ctx.createImageData(w,h)
+  const span=(i,n,size)=>Math.ceil((i+1)*n/size)-Math.ceil(i*n/size)
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const p=y*w+x
+   image.data.set(hits[p]<span(x,this.nx,w)*span(y,this.ny,h)?[194,51,74,255]:repeated[p]?[230,149,48,255]:[17,127,118,255],4*p)
+  }
+  ctx.putImageData(image,0,0)
+  const n=this.nx*this.ny
+  const absent=i=>{
+   const [a,b,s]=this.axes[i],ids=[]
+   for(let j=0;a+j*s<=b&&ids.length<10;j++)if(!this.lines[i].has(j))ids.push(a+j*s)
+   return ids.join(', ')||'None'
+  }
+  return `<section style="break-inside:avoid"><h3>Planned grid · ${this.scope}</h3>
+   <p><b>${this.keys.size.toLocaleString('en-US')} of ${n.toLocaleString('en-US')} bins occupied</b> · ${(n-this.keys.size).toLocaleString('en-US')} missing · ${this.repeat.size} repeated · ${this.outside.length} off-grid trace${this.outside.length===1?'':'s'}</p>
+   <p>Inline ↓ ${this.axes[0].join(' / ')} &nbsp; Crossline → ${this.axes[1].join(' / ')} · first / last / step</p>
+   <img alt="Planned bin occupancy" src="${canvas.toDataURL()}" style="width:100%;height:230px;image-rendering:pixelated">
+   <p><b style="color:#138f83">■</b> Occupied &nbsp; <b style="color:#cb3a53">■</b> Missing &nbsp; <b style="color:#e69530">■</b> Repeated</p>
+   <p>Missing inlines (${this.ny-this.lines[0].size}) · ${absent(0)}<br>Missing crosslines (${this.nx-this.lines[1].size}) · ${absent(1)}</p>
+   <small>First ten absent IDs per axis. Missing bins take priority in shared pixels. This checks grid positions only. Repeats can be expected for gathers. Confirm the rectangular plan against the survey boundary.</small></section>`
+ }
+ download(){
+  const [[y0,,dy],[x0,,dx]]=this.axes
+  const parts=['Source,Scope,Planned inline start,Planned inline end,Inline step,Planned crossline start,Planned crossline end,Planned crossline step,Finding,Inline,First crossline,Last crossline,Crossline step,Source trace ID,Count\n']
+  const prefix=[csvText(this.name),this.scope,...this.axes.flat()].join(',')+','
+  let chunk=''
+  function emit(values){
+   chunk+=prefix+values.join(',')+'\n'
+   if(chunk.length>262144){parts.push(chunk);chunk=''}
+  }
+  emit(['Planned bins','',x0,this.axes[1][1],dx,'',this.nx*this.ny])
+  for(const [name,count] of Object.entries(this.stats()).slice(2))emit([name,'','','','','',count])
+  for(let x=0;x<this.nx;x++)if(!this.lines[1].has(x))emit(['Missing crossline','',x0+x*dx,x0+x*dx,dx,'',1])
+  const sorted=Array.from(this.keys).sort((a,b)=>a-b)
+  let i=0
+  for(let y=0;y<this.ny;y++){
+   const il=y0+dy*y,base=y*this.nx
+   if(!this.lines[0].has(y))emit(['Missing inline',il,'','','','',1])
+   const gap=(a,b)=>emit(['Missing range',il,x0+a*dx,x0+b*dx,dx,'',b-a+1])
+   let first=0
+   while(i<sorted.length&&sorted[i]<base+this.nx){
+    const key=sorted[i++],x=key-base
+    if(first<x)gap(first,x-1)
+    if(this.repeat.has(key))emit(['Repeated bin',il,x0+x*dx,x0+x*dx,dx,'',1])
+    first=x+1
+   }
+   if(first<this.nx)gap(first,this.nx-1)
+  }
+  for(const [id,y,x] of this.outside)emit(['Off-grid trace',y,x,x,'',id,1])
+  download(new Blob([...parts,chunk],{type:'text/csv'}),'Grid-QC.csv')
+ }
+}
+function readGridPlan(scope){
+ const inputs=[$('planY'),$('planX')]
+ if(!inputs.some(el=>el?.value.trim()))return null
+ if(D.su&&!D.mapping)throw Error('Confirm SU inline and crossline byte positions in Survey scan first.')
+ const axes=inputs.map(el=>{
+  const parts=el.value.split(','),[a,b,s]=parts.map(Number)
+  if(parts.length!==3||parts.some(x=>!x.trim()||!Number.isSafeInteger(+x))||s<=0||a>b||!Number.isSafeInteger(b-a)||(b-a)%s||(b-a)/s>1000000)
+   throw Error('Enter both integer ranges with a positive step that divides the span, up to one million steps per axis.')
+  return [a,b,s]
+ })
+ return new PlannedGrid(axes,scope)
 }
