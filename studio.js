@@ -32,7 +32,7 @@ function summary(){
 }
 function updateStatus(uncertain){
  let msg=[]
- if(D.lengthConflicts)msg.push(D.lengthConflicts+' trace sample counts conflict with the fixed layout. Using '+D.n+' samples from the binary header.')
+ if(D.lengthConflicts)msg.push(D.lengthConflicts+' trace sample counts conflict with the fixed layout. Using '+D.n+' samples from '+(D.options?.n?'the fixed record override.':'the binary header.'))
  if(D.preview)msg.push('Preview only • validating input')
  if(isWindow())msg.push((volume?'3D':'2D')+' window • '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+'. Use Survey QC for a full file scan. Exports use this window.'+(D.source?'<div class=row>Start <input id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div><div class=row><button onclick="jump(-1)">Previous</button><button onclick="jump(1)">Next</button></div>':''))
  if(D.gridConfirmed&&!volume&&!D.preview)msg.push('Cannot build 3D here. Check inline and crossline bytes, repeated bins and timing in Survey scan.'+(isWindow()?' Try Index whole file.':''))
@@ -160,6 +160,21 @@ function filterTraces(){
  ids.sort((a,b)=>sign*(metric(a,sort)-metric(b,sort)));usePool(ids)
 }
 let issues,extraEvidence={}
+const qcModes=new WeakMap()
+function headerMode(d){
+ if(d.demo)return 'Demo'
+ if(d.shape)return 'Array'
+ const sort=d.bin?new DataView(d.bin).getInt16(28,d.little):0
+ return qcModes.get(d)||(d.gridConfirmed||(!d.gatherOnly&&sort===4&&volume)?'Stacked':'Acquisition')
+}
+function scopeNote(d){
+ const mode=headerMode(d)
+ if(mode==='Demo')return 'Synthetic demonstration headers'
+ if(mode==='Array')return 'Array axes · acquisition headers unavailable'
+ return (mode==='Stacked'?'Stacked · checks CDP positions. Source, receiver, offset and channel checks excluded.':'Acquisition · checks source, receiver, offset and shot/channel headers.')+
+  (d.options?.n?' Fixed record override '+d.options.n+' samples.':'')+
+  (d.bin?' Binary sample count '+d.binaryN+'.':'')
+}
 function qc(){
  extraEvidence={}
  measure()
@@ -184,12 +199,14 @@ function qc(){
    if(!D.su||D.mapping){bins.add(binKey(j));if(attribute(j,23)>1)issues['Repeated inline / crossline'].push(j)}
   }
  }
+ if(headerMode(D)==='Stacked')delete issues['Zero source XY']
  const review=new SurveyReview(D,pool.length)
  for(const j of pool)review.add(D,j,j)
  Object.assign(issues,review.finish())
  if(!D.shape&&bins.size===1&&bins.has('0,0'))issues['Repeated inline / crossline']=[]
  let gaps=volume?G.reduce((a,j)=>a+(j<0),0):null
  panel('Survey QC',`<p id=surveyName></p>
+ ${D.shape||D.demo?'':'<label>Header checks <select id=headerMode><option>Acquisition</option><option>Stacked</option></select></label><p>'+escapeText(scopeNote(D))+'</p>'}
  ${(D.source&&isWindow()||regionSources.has(D))?'<button class=primary onclick="scanEntireFile()">Scan entire file</button>':''}
 <p>${D.region?'Region · local IDs':isWindow()?'Window only':'Loaded dataset'} · Original samples · ${pool.length} selected of ${D.count} loaded traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
  <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
@@ -202,13 +219,24 @@ function qc(){
  <p>Open the downloaded file and print to PDF. Save the QC CSV alongside it.</p></details><details><summary>Screening criteria</summary><p>${criteria}</p></details>
  <div class=row><button onclick="report()">CSV report</button><button onclick="window.print()">Print / PDF</button><button onclick="chooseAll()">All traces</button></div>`)
  $('surveyName').textContent=D.name
+ if($('headerMode')){
+  $('headerMode').value=headerMode(D)
+  $('headerMode').onchange=e=>{
+   const saved=['clientName','projectName','reviewer','reviewNotes'].map(id=>[id,$(id).value])
+   const prior=extraEvidence
+   qcModes.set(D,e.target.value);qc()
+   saved.forEach(([id,v])=>$(id).value=v)
+   extraEvidence=prior
+   $('extraStats').textContent=Object.entries(prior).map(row=>row.join(' ')).join(' · ')
+  }
+ }
 }
 function report(){
  const scope=D.region?'Region (source IDs)':isWindow()?'Window only':'Loaded dataset'
  const selected=csvText(compactIds(pool.map(sourceId)))
- const rows=['Check,Count,Trace numbers,Scope,First loaded trace,Loaded,Selected,Total in dataset,Effective interval ms,Override us,Source,Selected IDs in order,Mapping,Criteria,Additional checks']
+ const rows=['Check,Count,Trace numbers,Scope,First loaded trace,Loaded,Selected,Total in dataset,Effective interval ms,Override us,Source,Selected IDs in order,Mapping,Criteria,Additional checks,Header checks']
  for(const [check,ids] of Object.entries(issues)){
-  rows.push([check,ids.length,'"'+ids.map(sourceId).join(' ')+'"',scope,metric(0,-1),D.count,pool.length,D.total||D.count,D.dt||'',D.options?.interval||'',csvText(D.name),selected,csvText(JSON.stringify(D.mapping||[])),csvText(criteria),csvText(JSON.stringify(extraEvidence))].join(','))
+  rows.push([check,ids.length,'"'+ids.map(sourceId).join(' ')+'"',scope,metric(0,-1),D.count,pool.length,D.total||D.count,D.dt||'',D.options?.interval||'',csvText(D.name),selected,csvText(JSON.stringify(D.mapping||[])),csvText(criteria),csvText(JSON.stringify(extraEvidence)),csvText(scopeNote(D))].join(','))
  }
  download(new Blob([rows.join('\n')],{type:'text/csv'}),'QC.csv')
 }
@@ -842,6 +870,34 @@ function binMap(){
 }
 
 // A standalone, script-free report. Keep client details in the open dialog only.
+// Preserve both extrema when many traces share a plot column.
+function amplitudePlot(count,value,label){
+ const width=Math.min(720,count)
+ if(!width)return ''
+ let peak=0
+ for(let i=0;i<count;i++)if(value(i)>peak)peak=value(i)
+ if(!peak)return ''
+ const y=v=>+(100-95*v/peak).toFixed(2)
+ let bars='',line='',join=false
+ for(let x=0;x<width;x++){
+  let low=Infinity,high=0
+  for(let i=Math.floor(x*count/width);i<Math.floor((x+1)*count/width);i++){
+   const v=value(i)
+   if(!Number.isFinite(v))continue
+   low=Math.min(low,v);high=Math.max(high,v)
+  }
+  if(low===Infinity){join=false;continue}
+  const pos=+((x+.5)*720/width).toFixed(2)
+  bars+='M'+pos+' '+y(low)+'V'+(y(high)-.6)
+  line+=(join?'L':'M')+pos+' '+y(high)
+  join=true
+ }
+ return `<section style="break-inside:avoid"><h3>Trace RMS · ${label}</h3>
+ <svg viewBox="0 0 720 108" width="100%" role="img" aria-label="Trace RMS from zero to ${peak}">
+ <rect width="720" height="108" fill="#f1f7f7"/><path d="M0 100H720M0 52.5H720M0 5H720" stroke="#ccdddd"/>
+ <path d="${bars}" stroke="#599f9d"/><path d="${line}" fill="none" stroke="#086663" stroke-width="1.6"/></svg>
+ <small>Records 1–${count} · Linear scale from 0 to ${peak.toPrecision(5)} · Original amplitudes${count>width?' · Min–max per column':''}</small></section>`
+}
 function clientReport(){
  const esc=escapeText
  const fmt=x=>Number.isFinite(x)?Number(x.toPrecision(6)).toLocaleString('en-US',{maximumSignificantDigits:6}):'Unavailable'
@@ -882,20 +938,21 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.8.1 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.8.2 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
  <h2>Deliverable and scope</h2>${table({'Source':D.name,'Data':D.demo?'Demo':D.shape?D.format||'Array · index axes':(D.su?'SU':'SEG-Y rev '+D.rev)+(D.little?' · little endian':' · big endian'),'Loaded trace IDs':metric(0,-1)+'–'+metric(D.count-1,-1)+(D.region?' · '+D.region:' of '+(D.total||D.count)),'Geometry':grid,'Samples per trace':(D.variable?'Up to ':'')+D.n,'First sample':D.depthStep?D.depthOrigin+' m':D.dt?originTime+' ms':'Index 0','Effective interval':interval,'Binary interval':D.bin?(D.binaryDt||0)+' ms':'Not applicable','Interval override':D.options?.interval?D.options.interval+' µs':'None'})}
  <h2>Amplitude evidence</h2>${table({'Finite samples':valid,'Non-finite samples':missing,'Sample-weighted RMS':valid?fmt(Math.sqrt(squares/valid)):'Unavailable','Absolute peak':valid?fmt(peak):'Unavailable'})}
  <p>Original decoded amplitudes, excluding non-finite values and padding. Header checks use current in-memory values. Dead means all finite samples are zero. The peak threshold uses the upper middle nonzero trace peak in the selection.</p>
+ ${amplitudePlot(pool.length,i=>stats[4*pool[i]],'Selection order')}
  <h2>Trace findings</h2><table><thead><tr><th>Check</th><th>Traces</th><th>Share</th><th>First IDs</th></tr></thead><tbody>${findings}</tbody></table>
  <p>Counts overlap. Repeated bins use the loaded grid and may be expected in prestack data. Entirely missing lines require a planned survey grid. Timing comparisons use the first loaded trace. Export QC CSV for the complete flagged IDs.</p>
  ${D.format?'<h2>Source information</h2><p>'+esc(D.region||'Full input')+' · '+esc(D.indexAxes?'Missing ZGY step · index positions used':D.format==='ZGY'?'Survey annotation axes':D.bins?'Trace bin columns':'Index axes')+'</p><p>'+esc(D.text.slice(0,1500))+(D.text.length>1500?'…':'')+'</p>':D.shape?'<p>Array inputs have no native trace headers. Verify axes, units and timing against source metadata.</p>':'<h2>Selected trace header ranges</h2>'+table(ranges)+'<p>Byte positions start at 1. Coordinates include the trace scalar. Confirm units and CRS independently. Interval words are in µs.</p>'}
  ${overlayData?'<h2>AI layer screening</h2>'+table({'Array':overlayName,'Finite predictions':predicted,['At or above '+threshold]:above,'Outside [0, 1]':outside})+'<p>Range checks apply to probabilities. Confirm registration and compare against labeled references to assess accuracy.</p>':''}
  ${Object.keys(extraEvidence).length?'<h2>Additional checks</h2>'+table(extraEvidence):''}
  <h2>Reproduction details</h2><p>${esc(criteria)}</p>
- ${table({'Grid bytes':D.shape?'Array axes':D.su&&!D.mapping?'Unmapped':(D.mapping||[189,193]).join(', '),'Display processing (excluded)':pipeline||'None','Source IDs in order':compactIds(pool.map(sourceId))})}
+ ${table({'Header checks':scopeNote(D),'Grid bytes':D.shape?'Array axes':D.su&&!D.mapping?'Unmapped':(D.mapping||[189,193]).join(', '),'Display processing (excluded)':pipeline||'None','Source IDs in order':compactIds(pool.map(sourceId))})}
  <h2>Review notes and agreed criteria</h2><p>${field('reviewNotes')}</p>
  <footer>Reviewer sign-off _______________________ &nbsp; Date ______________</footer></html>`
  download(new Blob([doc],{type:'text/html;charset=utf-8'}),'Seis3D-QC.html')
@@ -972,7 +1029,7 @@ function sourceId(j){
  const r=D.layout
  return D.sourceIds?.[j]??(r?(r.y+Math.floor(j/r.w))*r.dims[1]+r.x+j%r.w+1:metric(j,-1))
 }
-const criteria='Original samples. Near-dead below 1% of median live RMS. High peak above 8× median nonzero peak. Flat runs ≥4 nonzero samples, zero runs ≥25% (minimum 8), DC above half RMS, neighboring correlation below −0.8 or below 0.5 at zero lag and above 0.9 within ±4 samples. Header comparisons use the first reviewed record. Offset tolerance is 5% or 2 length units. Repeated bins may be expected in gathers.'
+const criteria='Original samples. Near-dead below 1% of median live RMS. High peak above 8× median nonzero peak. Flat runs ≥4 nonzero samples, zero runs ≥25% (minimum 8), DC above half RMS, neighboring correlation below −0.8 or below 0.5 at zero lag and above 0.9 within ±4 samples. Adjacent comparisons require consecutive records within a shot or inline where available. Moveout can produce genuine shifts. Header comparisons use the first reviewed record. Offset tolerance is 5% or 2 length units. Repeated bins may be expected in gathers.'
 function csvText(x){
  return '"'+String(x).replace(/^([=+@-])/,"'$1").replaceAll('"','""')+'"'
 }
@@ -989,6 +1046,7 @@ class SurveyReview{
  constructor(data,size,full=false){
   this.data=data
   this.full=full
+  this.stacked=headerMode(data)==='Stacked'
   this.flags={}
   this.peaks=new Float32Array(size)
   this.rms=new Float64Array(size)
@@ -1035,23 +1093,40 @@ class SurveyReview{
    if(!d.su&&(!units||units<1||units>4||units!==this.units))flag('Missing, invalid or varying coordinate units')
    if(scale!==this.scale||![0,1,10,100,1000,10000].includes(Math.abs(scale)))flag('Coordinate scalar variation or invalid value')
    const sx=word(73)*s,sy=word(77)*s,gx=word(81)*s,gy=word(85)*s
-   if(!sx&&!sy&&this.full)flag('Zero source XY')
-   if(!gx&&!gy)flag('Zero receiver XY')
-   const distance=Math.hypot(gx-sx,gy-sy)
-   if(units===1&&(gx||gy)&&(sx||sy)&&Math.abs(distance-Math.abs(word(37)))>Math.max(2,.05*distance))flag('Offset differs from XY distance')
    if(word(29,2)===2)flag('Header marked dead')
-   const shot=word(9),channel=word(13)
-   if(shot||channel){
-    if(!channel||!shot)flag('Missing shot or channel')
-    else this.duplicate(this.channels,shot+','+channel,id,'Repeated shot / channel')
-    if(shot===this.shot&&Math.abs(channel-this.channel)>1)flag('Channel gap in review order')
-    this.shot=shot;this.channel=channel
+   if(!d.su&&(units===2||units===3)){
+    const factor=units===2?3600:1
+    const invalid=(x,y)=>Math.abs(x)>180*factor||Math.abs(y)>90*factor
+    if(this.stacked?d.rev>=1&&invalid(word(181)*s,word(185)*s):invalid(sx,sy)||invalid(gx,gy))
+     flag('Coordinates outside declared angular range')
+   }
+   if(this.stacked){
+    if(d.rev>=1&&!d.su&&!word(181)&&!word(185))flag('Zero CDP XY')
+   }else{
+    if(!sx&&!sy&&this.full)flag('Zero source XY')
+    if(!gx&&!gy)flag('Zero receiver XY')
+    const distance=Math.hypot(gx-sx,gy-sy)
+    if(units===1&&(gx||gy)&&(sx||sy)&&Math.abs(distance-Math.abs(word(37)))>Math.max(2,.05*distance))flag('Offset differs from XY distance')
+    const shot=word(9),channel=word(13)
+    if(shot||channel||this.data.gatherOnly){
+     if(!channel||!shot)flag('Missing shot or channel')
+     else this.duplicate(this.channels,shot+','+channel,id,'Repeated shot / channel')
+     if(shot===this.shot&&Math.abs(channel-this.channel)>1)flag('Channel gap in review order')
+     this.shot=shot;this.channel=channel
+    }
    }
    if(this.full&&(!d.su||this.data.mapping)){
     const [a,b]=this.data.mapping||[189,193],y=word(a),x=word(b)
     this.duplicate(this.bins,y+','+x,id,'Repeated inline / crossline')
    }
   }
+  // A change of line or shot is not evidence of a discontinuity.
+  let group
+  if(d.shape?.length===3)group=Math.floor(((d.offset||0)+j)/d.shape[1])
+  else if(d.bins)group=d.bins[j][0]
+  else if(!d.shape)group=this.stacked||d.demo?word(this.data.mapping?.[0]||189):word(9)
+  if(group!==this.group||id!==this.lastId+1)this.prev=null
+  this.group=group;this.lastId=id
   const a=d.values.subarray(j*d.n,j*d.n+n)
   let sum=0,sq=0,peak=0,valid=0,run=0,flat=false,mute=false
   for(let k=0;k<n;k++){
@@ -1064,7 +1139,7 @@ class SurveyReview{
   }
   this.energy+=sq;this.valid+=valid;this.bad+=n-valid
   this.peaks[i]=peak
-  const rms=this.rms[i]=valid?Math.sqrt(sq/valid):0
+  const rms=this.rms[i]=valid?Math.sqrt(sq/valid):NaN
   if(this.full&&valid&&!peak)flag('Dead traces')
   if(this.full&&valid<n)flag('Non-finite samples')
   if(!valid)flag('No finite samples')
@@ -1122,7 +1197,7 @@ function scanEntireFile(){
   const flags=review.finish(),rows=Object.entries(flags)
   const elapsed=((performance.now()-started)/1000).toFixed(1)
   const format=data.format||(data.su?'Seismic Unix':data.shape?'NumPy':'SEG-Y rev '+data.rev)
-  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,format,'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
+  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,format,scopeNote(original),'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
   const flagged=new Set()
   for(const [,ids] of rows)for(const id of ids)flagged.add(id)
   const number=x=>x.toLocaleString('en-US')
@@ -1147,9 +1222,9 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 0.8.1 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 0.8.2 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
-    ${summary}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
+    ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
    download(new Blob([doc],{type:'text/html'}),'full-QC.html')
   }

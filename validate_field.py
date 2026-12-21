@@ -1,0 +1,111 @@
+"""Usage: python validate_field.py folder_with_three_public_files [viewer_url]"""
+
+import shutil
+import segyio, numpy as np, sys, base64
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=shutil.which("chromium"))
+    t = b.new_page(viewport={"width": 1550, "height": 1000})
+    errors = []
+    t.on("pageerror", lambda e: errors.append(str(e)))
+    t.goto(sys.argv[2] if len(sys.argv) > 2 else "http://127.0.0.1:8173/")
+    t.wait_for_function("D.demo")
+    ev = t.evaluate
+    for name in ["f3.sgy", "viking_small.segy", "F3_seismic.npy"]:
+        path = Path(sys.argv[1]) / name
+        t.set_input_files("#file", path)
+        if not name.endswith("npy"):
+            t.click("#skipSegy")
+        if name.startswith("viking"):
+            t.wait_for_selector("#acceptFixed")
+            assert "1500" in t.inner_text("#lab")
+            t.click("#acceptFixed")
+        t.wait_for_function("name=>D.name===name&&!D.preview", arg=name, timeout=8000)
+        print(
+            name, ev("[D.count,D.n,D.dt,volume,shots.length,sectionType]"), flush=True
+        )
+        if name.endswith("npy"):
+            a = np.load(path)
+        else:
+            with segyio.open(str(path), ignore_geometry=True) as f:
+                assert ev("[D.dt,D.n,D.count]") == [
+                    f.bin[3217] / 1000,
+                    f.bin[3221],
+                    f.tracecount,
+                ]
+                a = f.trace.raw[:]
+                for i, key in [
+                    (1, 9),
+                    (2, 13),
+                    (3, 21),
+                    (5, 37),
+                    (15, 109),
+                    (16, 115),
+                    (17, 117),
+                    (20, 189),
+                    (21, 193),
+                ]:
+                    np.testing.assert_equal(
+                        ev("i=>pool.map(j=>val(j,i))", i), f.attributes(key)[:]
+                    )
+                for i, key in [
+                    (11, 73),
+                    (12, 77),
+                    (13, 81),
+                    (14, 85),
+                    (18, 181),
+                    (19, 185),
+                ]:
+                    s = f.attributes(71)[:].astype(float)
+                    np.testing.assert_allclose(
+                        ev("i=>pool.map(j=>val(j,i))", i),
+                        f.attributes(key)[:] * np.where(s < 0, -1 / s, s),
+                    )
+        buf = ev(
+            """()=>{let x=new Uint8Array(D.values.buffer),s='';for(let i=0;i<x.length;i+=16384)s+=String.fromCharCode(...x.subarray(i,i+16384));return btoa(s)}"""
+        )
+        np.testing.assert_array_equal(
+            np.frombuffer(base64.b64decode(buf), "<f4"), a.ravel()
+        )
+        ev("switchTab(1);setStyle(3)")
+        ev("qc()")
+        print(
+            ev("Object.fromEntries(Object.entries(issues).map(([k,v])=>[k,v.length]))"),
+            flush=True,
+        )
+        np.testing.assert_allclose(
+            ev("pool.map(j=>stats[j*4])"),
+            np.sqrt(np.mean(a.reshape(-1, a.shape[-1]).astype(float) ** 2, axis=1)),
+            rtol=1e-10,
+        )
+        if name == "f3.sgy":
+            assert ev(
+                "issues['Fixed trace length conflict'].length===414&&!issues['Zero receiver XY']"
+            )
+            t.select_option("#headerMode", "Acquisition")
+            assert ev("issues['Zero receiver XY'].length===414")
+            t.select_option("#headerMode", "Stacked")
+        if name.startswith("viking"):
+            assert ev(
+                "issues['Fixed trace length conflict'].length===480&&issues['Coordinates outside declared angular range'].length===480"
+            )
+            ev(
+                "document.getElementById('projectName').value='Viking · public tutorial extract';document.getElementById('reviewNotes').value='The binary header specifies 600 samples. All trace headers declare 1500. Data were read using the fixed 600-sample layout and checked against segyio. Verify coordinate units before spatial use. Apparent time shifts may reflect normal moveout.'"
+            )
+            with t.expect_download() as result:
+                ev("clientReport()")
+            r = b.new_page(viewport={"width": 1000, "height": 1030})
+            r.set_content(result.value.path().read_text())
+            assert (
+                "Fixed record override 600" in r.inner_text("body")
+                and r.locator("svg").count()
+            )
+            r.close()
+        ev("closeLab()")
+        if name == "f3.sgy":
+            ev("switchTab(3)")
+            t.select_option("#columnGroup", index=1)
+    assert not errors, errors
+    b.close()

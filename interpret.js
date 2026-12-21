@@ -628,9 +628,10 @@ function segyDialog(f){
     ' · '+d.n+' samples · '+numberText(d.dt*1000)+' µs · first byte '+(d.start+1)+' · '+
     (Number.isInteger(d.count)?d.count.toLocaleString()+' traces if fixed':'variable or inconsistent length')
    $('segyText').textContent=d.text
-   const rows=d.samples.map(([i,h])=>[i,...mapping.map(p=>h.getInt32(p-1,d.little)),h.getInt32(8,d.little)])
-   $('traceExamples').innerHTML='<small>Estimated positions assuming fixed records</small><table><tr><th>Trace</th><th>Inline</th><th>Crossline</th><th>Shot</th></tr>'+
+   const rows=d.samples.map(([i,h])=>[i,...mapping.map(p=>h.getInt32(p-1,d.little)),h.getInt32(8,d.little),h.getUint16(114,d.little),h.getUint16(116,d.little)])
+   $('traceExamples').innerHTML='<small>Estimated positions assuming fixed records</small><table><tr><th>Trace</th><th>Inline</th><th>Crossline</th><th>Shot</th><th>Samples</th><th>µs</th></tr>'+
     rows.map(row=>'<tr><td>'+row.join('</td><td>')+'</td></tr>').join('')+'</table>'
+   if(rows.some(row=>row[4]&&row[4]!==d.n))$('traceExamples').insertAdjacentHTML('beforeend','<p>Trace sample counts differ from the proposed layout. Check for cropped or variable records.</p>')
    $('readSegy').disabled=false
    $('readSegy').onclick=()=>{closeLab();openFile(f,0,false,options)}
   }

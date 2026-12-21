@@ -1,8 +1,22 @@
-# Seis3D 0.8.1 · Survey workstation
+# Seis3D 0.8.2 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Field examples in 0.8.2
+
+Review the sampled trace lengths and intervals in **Open SEG-Y**. For revision 0 with conflicting trace counts and an exact fixed-size fit, the reader stops for a decision. Use the binary sample count only after confirming the physical layout. The original trace values remain in the header table and QC flags. The fixed-length override is recorded in reports.
+
+Choose **Run QC → Header checks**. Acquisition reviews source, receiver, offset and channel fields. Stacked reviews CDP coordinates instead, where defined. Stacked is selected for explicitly confirmed grids and detected volumes with sort code 4. Check the choice before reporting. Geographic range checks cover SEG-Y decimal degrees and arc seconds. They do not establish a CRS. Shot moveout can trigger shift checks. The trace RMS plots show original amplitudes with min/max values per column for dense selections.
+
+### Reproduce the public-data check
+
+Download these files to a separate folder and run `python validate_field.py FOLDER` with the same dependencies as test_roundtrip.py. No field data are bundled.
+
+- [Equinor segyio F3 subset](https://github.com/equinor/segyio/blob/4b914fffeb11905953ab5ad9c989152dd2e1ee6f/test-data/f3.sgy) has 414 traces with 75 samples. The trace headers still specify 462.
+- [Equinor segyio Viking tutorial](https://github.com/equinor/segyio/blob/4b914fffeb11905953ab5ad9c989152dd2e1ee6f/python/tutorials/viking_small.segy) has 480 traces with 600 samples. The trace headers specify 1500. The script chooses the 600-sample layout for this fixture.
+- [Bruges F3 array](https://github.com/agilescientific/bruges/blob/905fe4fee2bd03f4852ecaacd9a004d84ed8441f/docs/data/F3_seismic.npy) uses 10 × 250 × 463 samples. The test compares array values and per-trace RMS. It does not infer acquisition metadata.
 
 ## Validation in 0.8.1
 
