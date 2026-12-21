@@ -41,14 +41,14 @@ const palettes=[
 const styles=['Density','Wiggle · line only','Density + wiggle','Positive fill','Negative fill','Two-tone fill','Density + fill','Classic ink']
 const prefsKey='seis3d-appearance-04'
 let themeIndex=0,theme=themes[0],mapPalette=2,halo='#1c2a39',gridInk='#546783'
-let strokeSize=1,fillOpacity=.85,baseLines=false,fillColor='auto',lastWiggle=5
+let allowOverlap=false,fillOutline=true,strokeSize=1,fillOpacity=.85,baseLines=false,fillColor='auto',lastWiggle=5
 const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))
 function mix(a,b,t){
  const end=rgb(b)
  return '#'+rgb(a).map((v,i)=>Math.round(v*(1-t)+end[i]*t).toString(16).padStart(2,'0')).join('')
 }
 function rememberAppearance(){
- try{localStorage.setItem(prefsKey,JSON.stringify({fillVersion:1,themeIndex,palette:$('palette').selectedIndex,mapPalette,custom:palettes.at(-1)[1],style,lastWiggle,strokeSize,fillOpacity,baseLines,fillColor,wiggleSpace,wiggleGain}))}catch{}
+ try{localStorage.setItem(prefsKey,JSON.stringify({fillVersion:1,themeIndex,palette:$('palette').selectedIndex,mapPalette,custom:palettes.at(-1)[1],style,lastWiggle,allowOverlap,fillOutline,strokeSize,fillOpacity,baseLines,fillColor,wiggleSpace,wiggleGain}))}catch{}
 }
 function setTheme(i,save=true){
  themeIndex=i;theme=themes[i]
@@ -94,6 +94,7 @@ function toggleWiggle(){
  }else setStyle(style?0:lastWiggle)
 }
 function setStyle(i){
+ if(i>=3&&style!==i&&fillOpacity===0)fillOpacity=.85
  style=i;if(style)lastWiggle=i
  syncAppearance();paint();rememberAppearance()
 }
@@ -113,6 +114,8 @@ function syncAppearance(){
   }
   $('bases').checked=baseLines;$('fillInk').value=fillColor
   $('lobeMode').value=style===2?'1':String(style)
+  $('overlap').checked=allowOverlap
+  $('fillOutline').checked=fillOutline
   $('fillOptions').hidden=style<3
   $('inkOptions').hidden=style===7
  }
@@ -120,18 +123,27 @@ function syncAppearance(){
 }
 function wigSettings(){
  wiggleSpace=num('spacing');wiggleGain=num('swing');strokeSize=num('stroke')
+ allowOverlap=$('overlap').checked
+ fillOutline=$('fillOutline').checked
  fillOpacity=num('strength')/100;baseLines=$('bases').checked;fillColor=$('fillInk').value
  syncAppearance();rememberAppearance();paint()
 }
 function wigDefaults(){
- wiggleGain=1;wiggleSpace=12;strokeSize=1;fillOpacity=.85;fillColor='auto';baseLines=false
+ allowOverlap=false;fillOutline=true;wiggleGain=1;wiggleSpace=12;strokeSize=1;fillOpacity=.85;fillColor='auto';baseLines=false
  syncAppearance();rememberAppearance();paint()
 }
 // Split lobes at interpolated zero crossings. A missing sample terminates the path.
 function drawWiggles(a,b,w,h,m,n,get){
  const overlay=style===2||style===6,classic=style===7
  const step=Math.max(1,Math.ceil(m*wiggleSpace/w)),pitch=step*w/m,dy=h/n
- const scale=($('flip').checked?-1:1)*pitch*.78*wiggleGain/limit
+ // Reserve half the displayed trace spacing for each polarity.
+ const separate=style>=3&&!allowOverlap
+ const swing=separate ? .46 : .78
+ const scale=($('flip').checked?-1:1)*pitch*swing*wiggleGain/limit
+ // Once several samples share a pixel, preserve each sign independently.
+ const pixels=c.getTransform().d
+ const filled=style>=3&&fillOpacity>0
+ const dense=filled&&dy*pixels<1
  const first=Math.max(0,Math.floor(-b/dy)-1),last=Math.min(n-1,Math.ceil((L-b)/dy)+1)
  const ink=classic?'#101010':overlay?'#111823':theme[4]
  const colors=fillColor==='theme'?[theme[6],theme[7]?'#b22449':'#ff8977']:fillColor==='mono'?[ink,ink]:fillColor==='redblue'?['#db392f','#286ad5']:[ramps[$('palette').selectedIndex].at(-1),ramps[$('palette').selectedIndex][0]]
@@ -148,16 +160,29 @@ function drawWiggles(a,b,w,h,m,n,get){
  for(let x=0;x<m;x+=step){
   const cx=a+(x+.5)*w/m
   if(cx<-pitch*wiggleGain*2||cx>W+pitch*wiggleGain*2)continue
+  if(separate){
+   c.save();c.beginPath();c.rect(cx-pitch/2,b,pitch,h);c.clip()
+  }
   if(baseLines){c.globalAlpha=.24;c.lineWidth=.75;line([cx,b],[cx,b+h],ink);c.globalAlpha=1}
   const curve=new Path2D(),pos=new Path2D(),neg=new Path2D()
   let prior=null,y0=0,lobe=null
+  let row=-1,high=0,low=0
+  function flushRow(){
+   if(fillPos&&high>0)pos.rect(cx,row/pixels,high,1/pixels)
+   if(fillNeg&&low<0)neg.rect(cx,row/pixels,low,1/pixels)
+   high=low=0
+  }
   function close(y){if(lobe){lobe.lineTo(cx,y);lobe.closePath();lobe=null}}
   for(let z=first;z<=last;z++){
    let v=get(x,z)*scale,y=b+(z+.5)*dy
    if(!Number.isFinite(v)){close(y0);prior=null;continue}
    if(prior===null)curve.moveTo(cx+v,y)
    else curve.lineTo(cx+v,y)
-   if(fillPos||fillNeg){
+   if(dense){
+    const next=Math.floor(y*pixels)
+    if(row!==next){flushRow();row=next}
+    high=Math.max(high,v);low=Math.min(low,v)
+   }else if(filled){
     let crossing=y
     if(prior!==null&&prior*v<0)crossing=y0+(y-y0)*prior/(prior-v)
     if(v===0||prior!==null&&prior*v<0)close(crossing)
@@ -168,16 +193,29 @@ function drawWiggles(a,b,w,h,m,n,get){
    }
    prior=v;y0=y
   }
-  close(y0)
-  c.globalAlpha=fillOpacity
-  if(fillPos){c.fillStyle=colors[0];c.fill(pos)}
-  if(fillNeg){c.fillStyle=colors[1];c.fill(neg)}
-  c.globalAlpha=1
-  if(overlay){c.strokeStyle='#ffffff99';c.lineWidth=strokeSize+1.1;c.stroke(curve)}
-  c.strokeStyle=ink;c.lineWidth=strokeSize;c.stroke(curve)
+  if(dense)flushRow()
+  else close(y0)
+  function outline(){
+   // A solid stroke or halo can cover a whole lobe on compressed sections.
+   c.globalAlpha=filled?Math.min(1,dy/strokeSize):1
+   if(overlay&&!dense){c.strokeStyle='#ffffff99';c.lineWidth=strokeSize+1.1;c.stroke(curve)}
+   c.strokeStyle=ink;c.lineWidth=strokeSize;c.stroke(curve)
+   c.globalAlpha=1
+  }
+  if(dense&&fillOutline)outline()
+  if(filled){
+   c.globalAlpha=fillOpacity
+   if(fillPos){c.fillStyle=colors[0];c.fill(pos)}
+   if(fillNeg){c.fillStyle=colors[1];c.fill(neg)}
+   c.globalAlpha=1
+  }
+  if(!dense&&(!filled||fillOutline))outline()
+  if(separate)c.restore()
  }
  c.restore()
- $('wigNote').textContent=step>1?'Every '+step+' traces · zoom in for detail':'All traces drawn'
+ const spacing=step>1?'Every '+step+' traces':'All traces drawn'
+ const info=dense?' · Peak fill per pixel · zoom vertically for detail':style>=3&&!fillOpacity?' · Fill opacity is 0%':''
+ $('wigNote').textContent=spacing+info
 }
 function loadAppearance(){
  let pref={}
@@ -192,6 +230,8 @@ function loadAppearance(){
  style=idx('style',styles,0);lastWiggle=idx('lastWiggle',styles,5)||5
  wiggleSpace=between('wiggleSpace',1,200,12);wiggleGain=between('wiggleGain',.01,50,1)
  strokeSize=between('strokeSize',.25,3,1);fillOpacity=between('fillOpacity',0,1,.85)
+ allowOverlap=pref.allowOverlap===true
+ fillOutline=pref.fillOutline!==false
  baseLines=pref.baseLines===true
  if(['auto','palette','redblue','theme','mono'].includes(pref.fillColor))fillColor=pref.fillColor==='palette'&&!pref.fillVersion?'auto':pref.fillColor
  setTheme(idx('themeIndex',themes,0),false)
@@ -200,7 +240,6 @@ function loadAppearance(){
  $('wigControls').oninput=e=>{
   if(e.target.id!=='lobeMode')return wigSettings()
   const mode=num('lobeMode')
-  if(mode>=3&&!fillOpacity)fillOpacity=.85
   setStyle(mode===1&&[2,6].includes(style)?2:mode)
  }
  document.addEventListener('keydown',e=>{

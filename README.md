@@ -1,8 +1,14 @@
-# Seis3D 0.7 · Survey workstation
+# Seis3D 0.7.1 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Wiggle fill in 0.7.1
+
+On a vertical section press **W**, choose **Both polarities**, then **High contrast**. Positive displayed amplitudes fill right and negative amplitudes fill left. Reverse polarity exchanges the sides. **Trace outline** hides or shows the line over the filled lobes. **Allow trace overlap** restores the wider swing across neighboring traces. Reset restores the separated display and 85% opacity. Sections with several samples per pixel show the largest positive and most negative excursion in each pixel row. Zoom vertically for exact zero crossings and individual samples. These controls affect display only.
+
+Run `python test_wiggle.py` against the local server to check compressed and resolved traces, polarity, gaps and preferences.
 
 ## Direct imports in 0.7
 
