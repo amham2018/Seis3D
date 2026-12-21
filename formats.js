@@ -23,6 +23,7 @@ function area(dims,selected,labels){
  return {y,x,h,w}
 }
 function markArea(d,r,dims){
+ d.layout={...r,dims}
  if(r.h!==dims[0]||r.w!==dims[1])d.region='Rows '+(r.y+1)+'–'+(r.y+r.h)+' of '+dims[0]+', columns '+(r.x+1)+'–'+(r.x+r.w)+' of '+dims[1]
 }
 async function decoder(){
@@ -216,8 +217,8 @@ async function parquet(file,selected){
    const dt=cols.includes('dt_us')?Number(row.dt_us)/1000:0
    const delay=cols.includes('delay_ms')?Number(row.delay_ms):0
    check(Number.isFinite(dt)&&Number.isFinite(delay)&&(!cols.includes('dt_us')||dt>0)&&(!cols.includes('delay_ms')||row.delay_ms!=null),'Invalid timing fields')
-   if(!loaded){d.dt=dt;d.startMs=dt?delay:0}
-   check(dt===d.dt&&(!dt||delay===d.startMs),'Mixed Parquet timing. Check dt_us and delay_ms.')
+   if(!loaded){d.dt=dt;d.startMs=delay}
+   check(dt===d.dt&&delay===d.startMs,'Mixed Parquet timing. Check dt_us and delay_ms.')
    loaded++
   }
   progress(loaded,r.w)

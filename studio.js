@@ -34,7 +34,7 @@ function updateStatus(uncertain){
  let msg=[]
  if(D.lengthConflicts)msg.push(D.lengthConflicts+' trace sample counts conflict with the fixed layout. Using '+D.n+' samples from the binary header.')
  if(D.preview)msg.push('Preview only • validating input')
- if(isWindow())msg.push((volume?'3D':'2D')+' window • '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+'. QC and exports cover this window only.'+(D.source?'<div class=row>Start <input id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div><div class=row><button onclick="jump(-1)">Previous</button><button onclick="jump(1)">Next</button></div>':''))
+ if(isWindow())msg.push((volume?'3D':'2D')+' window • '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+'. Use Survey QC for a full file scan. Exports use this window.'+(D.source?'<div class=row>Start <input id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div><div class=row><button onclick="jump(-1)">Previous</button><button onclick="jump(1)">Next</button></div>':''))
  if(D.gridConfirmed&&!volume&&!D.preview)msg.push('Cannot build 3D here. Check inline and crossline bytes, repeated bins and timing in Survey scan.'+(isWindow()?' Try Index whole file.':''))
  if(uncertain)msg.push('Possible gathers. Verify shot and channel headers. For stacked data choose Confirmed stacked grid under Import mode and reopen.')
  if(D.indexAxes)msg.push('ZGY annotation step missing. Using index positions for the affected axis. Check Headers.')
@@ -89,7 +89,11 @@ function drawSection(a,b,w,h,m,n,get,id,flat){
   const mask=document.createElement('canvas'),mw=mask.width=im.width,mh=mask.height=im.height,ctx=mask.getContext('2d'),pixels=ctx.createImageData(mw,mh)
   for(let x=0;x<mw;x++)for(let y=0;y<mh;y++){
    let p=4*(y*mw+x),xx=x0+Math.floor(x*u/mw),yy=y0+Math.floor(y*v/mh),j=id(xx,yy)
-   let value=overlayData[j*D.n+(flat?Z:yy)]
+   let value=-Infinity
+   for(let i=xx;i<x0+Math.floor((x+1)*u/mw);i++)for(let k=yy;k<y0+Math.floor((y+1)*v/mh);k++){
+    const score=overlayData[id(i,k)*D.n+(flat?Z:k)]
+    if(Number.isFinite(score)&&score>value)value=score
+   }
    if(value>=threshold)pixels.data.set([255,196,0,Math.round(255*opacity)],p)
   }
   ctx.putImageData(pixels,0,0);c.drawImage(mask,...rect)
@@ -155,12 +159,13 @@ function filterTraces(){
  for(let j=0;j<D.count;j++)if(cond.every(([k,l,r])=>(!l||metric(j,k)>=+l)&&(!r||metric(j,k)<=+r)))ids.push(j)
  ids.sort((a,b)=>sign*(metric(a,sort)-metric(b,sort)));usePool(ids)
 }
-let issues
+let issues,extraEvidence={}
 function qc(){
+ extraEvidence={}
  measure()
  issues={'Dead traces':[],'Non-finite samples':[],'Peak > 8× median nonzero peak':[]}
  let peaks=pool.map(j=>stats[j*4+1]).filter(Boolean).sort((a,b)=>a-b),med=peaks[Math.floor(peaks.length/2)]||0
- if(D.bin){
+ if(D.bin||D.su){
   issues['Binary / trace interval conflict']=pool.filter(intervalConflict)
   issues['Missing trace interval']=pool.filter(j=>!val(j,17))
   issues['Missing trace sample count']=pool.filter(j=>!val(j,16))
@@ -176,26 +181,34 @@ function qc(){
   if(!D.shape){
    if(!val(j,11)&&!val(j,12))issues['Zero source XY'].push(j)
    if(traceStart(j)!=traceStart(0)||traceStep(j)!=traceStep(0))issues['Timing differs from first trace'].push(j)
-   if(val(j,20)||val(j,21)){bins.add(binKey(j));if(attribute(j,23)>1)issues['Repeated inline / crossline'].push(j)}
+   if(!D.su||D.mapping){bins.add(binKey(j));if(attribute(j,23)>1)issues['Repeated inline / crossline'].push(j)}
   }
  }
+ const review=new SurveyReview(D,pool.length)
+ for(const j of pool)review.add(D,j,j)
+ Object.assign(issues,review.finish())
+ if(!D.shape&&bins.size===1&&bins.has('0,0'))issues['Repeated inline / crossline']=[]
  let gaps=volume?G.reduce((a,j)=>a+(j<0),0):null
- panel('Survey QC',`<p id=surveyName></p><p>${D.region?'Region · local IDs':isWindow()?'Window only':'Loaded dataset'} · Original samples · ${pool.length} selected of ${D.count} loaded traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
+ panel('Survey QC',`<p id=surveyName></p>
+ ${(D.source&&isWindow()||regionSources.has(D))?'<button class=primary onclick="scanEntireFile()">Scan entire file</button>':''}
+<p>${D.region?'Region · local IDs':isWindow()?'Window only':'Loaded dataset'} · Original samples · ${pool.length} selected of ${D.count} loaded traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
  <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
  <p>Flags are screening checks. Repeated bins use the entire loaded window and can be expected in prestack data. Empty bins exclude wholly absent lines.</p>
+ <div class=row><button onclick="reviewGate()">Sample gate & planned grid</button></div><p id=extraStats></p>
  <details><summary>Client report · printable HTML</summary>
  <div class=row><label>Client <input id=clientName></label><label>Project <input id=projectName></label><label>Reviewer <input id=reviewer></label></div>
  <label>Review notes and agreed criteria<textarea id=reviewNotes rows=4 style="width:100%"></textarea></label>
  <button class=primary onclick="clientReport()">Download client report</button>
- <p>Open the downloaded file and print to PDF. Save the QC CSV alongside it.</p></details>
+ <p>Open the downloaded file and print to PDF. Save the QC CSV alongside it.</p></details><details><summary>Screening criteria</summary><p>${criteria}</p></details>
  <div class=row><button onclick="report()">CSV report</button><button onclick="window.print()">Print / PDF</button><button onclick="chooseAll()">All traces</button></div>`)
  $('surveyName').textContent=D.name
 }
 function report(){
- const scope=D.region?'Region (local IDs)':isWindow()?'Window only':'Loaded dataset'
- const rows=['Check,Count,Trace numbers,Scope,First loaded trace,Loaded,Selected,Total in dataset,Effective interval ms,Override us']
+ const scope=D.region?'Region (source IDs)':isWindow()?'Window only':'Loaded dataset'
+ const selected=csvText(compactIds(pool.map(sourceId)))
+ const rows=['Check,Count,Trace numbers,Scope,First loaded trace,Loaded,Selected,Total in dataset,Effective interval ms,Override us,Source,Selected IDs in order,Mapping,Criteria,Additional checks']
  for(const [check,ids] of Object.entries(issues)){
-  rows.push([check,ids.length,'"'+ids.map(j=>metric(j,-1)).join(' ')+'"',scope,metric(0,-1),D.count,pool.length,D.total||D.count,D.dt||'',D.options?.interval||''].join(','))
+  rows.push([check,ids.length,'"'+ids.map(sourceId).join(' ')+'"',scope,metric(0,-1),D.count,pool.length,D.total||D.count,D.dt||'',D.options?.interval||'',csvText(D.name),selected,csvText(JSON.stringify(D.mapping||[])),csvText(criteria),csvText(JSON.stringify(extraEvidence))].join(','))
  }
  download(new Blob([rows.join('\n')],{type:'text/csv'}),'QC.csv')
 }
@@ -300,11 +313,16 @@ function processPanel(){
  <div class=row><button class=primary onclick="applyProcess()">Apply</button><button onclick="toggleProcess()">Compare A / B</button><button onclick="clearProcess()">Restore original</button></div>`)
 }
 function percentClip(arr,p){
- let s=[];for(let j=0;j<arr.length;j+=Math.ceil(arr.length/150000))if(Number.isFinite(arr[j]))s.push(Math.abs(arr[j]))
+ let s=[],step=Math.ceil(arr.length/150000)
+ for(let i=0;i<arr.length;i+=step){
+  const j=i+(Math.imul(i/step+1,2654435761)>>>0)%Math.min(step,arr.length-i)
+  if(Number.isFinite(arr[j]))s.push(Math.abs(arr[j]))
+ }
  s.sort((a,b)=>a-b);return s[Math.floor((s.length-1)*Math.min(100,Math.max(0,p))/100)]||s.at(-1)||1
 }
 function applyProcess(){
  let dt=num('dtp'),opt={agc:num('agc')?Math.max(1,Math.round(num('agc')/(2*dt))):0,dc:$('dc').checked,rms:$('rms').checked,timeGain:num('tg'),low:num('low'),high:num('high'),notch:num('notch'),band:num('band'),phase:num('phase'),attr:num('attr')}
+ if(D.depthStep&&(opt.agc||opt.timeGain||opt.low||opt.high||opt.notch||opt.attr===6))return warn('Time processing is unavailable for depth data')
  if(timingIssue||D.variable)return warn('Requires uniform trace lengths and timing')
  if(dt<=0||num('agc')<0||opt.low<0||opt.high>500/dt||opt.low>500/dt||opt.high&&opt.low>=opt.high||opt.notch<0||opt.notch>500/dt||opt.band<=0||Math.abs(opt.timeGain)>6)return warn('Check interval, filter limits, Nyquist and gain exponent (±6)')
  let d=D,p=num('percent')
@@ -325,11 +343,15 @@ function toggleProcess(){
 }
 function clearProcess(){processor?.terminate();if(backup)clip=originalClip;backup=processed=null;pipeline='';summary();paint();closeLab()}
 function spectrum(){
- panel('Frequency analysis',`<div class=row>Trace ${trace+1} ${input('freqdt','Interval ms',traceStep(trace))} ${choice('spec',['Single trace','Mean of selection','Spectrogram','F–K • selection order'])}<button onclick="drawSpec()">Calculate</button></div><canvas width=900 height=400 id=sp></canvas><p id=spInfo></p><button onclick="$('sp').toBlob(b=>download(b,'spectrum.png'))">Save PNG</button>`)
+ if(timingIssue||D.variable)return warn('Resolve conflicting timing or trace lengths before spectral analysis.')
+ const spatial=!!D.depthStep, indexed=!spatial&&!D.dt
+
+ panel('Frequency analysis',`<div class=row>Trace ${trace+1} ${input('freqdt',spatial?'Spacing m':indexed?'Spacing in samples':'Interval ms',spatial?Math.abs(D.depthStep):traceStep(trace))} ${choice('spec',['Single trace','Mean of selection','Spectrogram','F–K • selection order'])}<button onclick="drawSpec()">Calculate</button></div><canvas width=900 height=400 id=sp></canvas><p id=spInfo></p><button onclick="$('sp').toBlob(b=>download(b,'spectrum.png'))">Save PNG</button>`)
  drawSpec()
 }
 function drawSpec(){
- const dt=num('freqdt'),kind=num('spec'),el=$('sp'),g=el.getContext('2d'),n=D.n
+ const unit=D.depthStep?'cycles/m':D.dt?'Hz':'cycles/sample'
+ const dt=num('freqdt')*(D.dt?1:1000),kind=num('spec'),el=$('sp'),g=el.getContext('2d'),n=D.n
  if(!(dt>0)||n<4)return warn('Need a positive sample interval and at least four samples')
  if(kind==1&&timingIssue)return warn('Choose a consistent sample interval before averaging')
  let N=2**Math.ceil(Math.log2(kind==2?Math.min(128,n):n)),m=kind==3?2**Math.ceil(Math.log2(Math.min(256,pool.length))):1
@@ -360,13 +382,13 @@ function drawSpec(){
  if(kind<2){
   sums.forEach((a,k)=>{if(a>peaks){peaks=a;at=k}})
   g.beginPath();sums.forEach((v,k)=>g.lineTo(50+805*k/(N/2),345-310*v/(peaks||1)));g.strokeStyle='#52e2cc';g.stroke()
-  for(let k=0;k<=5;k++)g.fillText((100*k/dt).toFixed(1),40+161*k,375)
-  $('spInfo').textContent='Frequency (Hz) · normalized Hann amplitude · peak '+(1000*at/(N*dt)).toFixed(2)+' Hz'+(!D.dt?' · verify assumed interval':'')
+  for(let k=0;k<=5;k++)g.fillText((100*k/dt).toFixed(D.dt?1:4),40+161*k,375)
+  $('spInfo').textContent='Frequency ('+unit+') · normalized Hann amplitude · peak '+(1000*at/(N*dt)).toFixed(D.dt?2:5)+' '+unit
  }else{
   let colors=ramp(ramps[3]).map(a=>'rgb('+a+')')
   for(let col of grid)for(let v of col)peaks=Math.max(peaks,v)
   grid.forEach((col,x)=>{for(let k=0;k<col.length;k+=Math.ceil(col.length/320)){g.fillStyle=colors[Math.round(1023*Math.sqrt(col[k]/(peaks||1)))];g.fillRect(75+x*800/grid.length,340-k*310/col.length,Math.ceil(800/grid.length),Math.ceil(310/col.length)+1)}})
-  g.fillStyle='white';g.fillText((500/dt).toFixed(1),4,35);g.fillText('0 Hz',4,345)
+  g.fillStyle='white';g.fillText((500/dt).toFixed(D.dt?1:4),4,35);g.fillText('0 '+unit,4,345)
   $('spInfo').textContent=kind==3?'Spatial frequency −0.5 to <0.5 cycles/trace · first '+Math.min(256,pool.length)+' selected traces · assumes uniform spacing':'Window centers along trace · '+N+' samples/window'
  }
 }
@@ -481,10 +503,25 @@ async function unpack(){
   closeLab();openFile(new File(chunks,name),0,overlay)
  }catch(e){warn(e.message)}
 }
+function exportShape(n){
+ const fallback=[pool.length,n]
+ if(!volume||pool.length<2)return fallback
+ const y0=val(pool[0],20),x0=val(pool[0],21)
+ let w=pool.findIndex(j=>val(j,20)!==y0)
+ if(w<1||pool.length%w)return fallback
+ const a=Y.indexOf(y0),b=X.indexOf(x0)
+ if(a<0||b<0||!pool.every((j,i)=>val(j,20)===Y[a+Math.floor(i/w)]&&val(j,21)===X[b+i%w]))return fallback
+ return [pool.length/w,w,n]
+}
+function traceMap(){
+ const rows=['Output row,Source trace,Inline,Crossline,First sample,Last sample,Source']
+ pool.forEach((j,i)=>rows.push([i+1,sourceId(j),val(j,20),val(j,21),num('begin'),num('end'),csvText(D.name)].join(',')))
+ download(new Blob([rows.join('\n')],{type:'text/csv'}),'trace-map.csv')
+}
 function exportPanel(){
- panel('Export & cache',`<p>${pool.length} traces in selection order. Sample indices start at zero and include the final sample. Exports use ${processed?'processed':'original'} amplitudes. NPY files use [trace, sample] order.</p>
- <div class=row>${input('begin','From',0,1)} ${input('end','Through',D.n-1,1)} ${input('exportDt','Interval µs',Math.round(D.dt*1000),1)}</div>
- <div class=row><button onclick="exportData('sgy')">SEG-Y IEEE</button><button onclick="exportData('ibm')">SEG-Y IBM</button><button onclick="exportData('npy')">NumPy</button><button onclick="csv()">Header CSV</button></div>
+ panel('Export & cache',`<p>${pool.length} traces in selection order. Sample indices start at zero and include the final sample. Exports use ${processed?'processed':'original'} amplitudes. Rectangular ordered 3D selections retain cube shape in NumPy. Other selections use trace and sample axes. Download the trace map for source IDs.</p>
+ <div class=row>${input('begin','From',0,1)} ${input('end','Through',D.n-1,1)} ${input('exportDt','Interval µs',Number((D.dt*1000).toPrecision(12)),'any')}</div>
+ <div class=row><button onclick="exportData('sgy')">SEG-Y IEEE</button><button onclick="exportData('ibm')">SEG-Y IBM</button><button onclick="exportData('npy')">NumPy</button><button onclick="csv()">Header CSV</button><button onclick="traceMap()">Trace map</button></div>
  <div class=row><button onclick="geo()">GeoJSON points</button><button onclick="portable()">Save .s3dc</button></div>
  <p>SEG-Y writes a new rev 1 file with standard 240-byte trace headers, source byte order and a regenerated text header. Extended metadata is excluded. ${D.su?'SU bytes 181–240 are omitted except for explicitly mapped grid values.':''} Verify output before use.</p>
  <p>Portable cache includes the loaded window, current headers and original amplitudes, independent of selection. Use Open file to restore.</p>`)
@@ -501,6 +538,11 @@ async function exportData(type){
   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||n<1)throw Error('Check sample bounds')
   if(segy&&D.depthStep)throw Error('Depth samples cannot be exported with a time interval')
   if(segy&&(D.variable||timingIssue||!Number.isInteger(dt)||dt<1||dt>65535||n>65535))throw Error('Requires uniform timing, valid interval and at most 65535 samples')
+  if(segy&&D.dt&&Math.abs(dt-D.dt*1000)>1e-6)throw Error('SEG-Y rev 1 needs the exact source interval in whole microseconds. Resample first.')
+  if(segy&&(D.shape||D.mapping))for(const j of pool)for(const axis of [20,21]){
+   const bin=val(j,axis)
+   if(!Number.isInteger(bin)||bin<-2147483648||bin>2147483647)throw Error('SEG-Y requires integer bins in Int32 range. Fractional annotations would be lost.')
+  }
   let delay=originTime+dt*start/1000
   if(segy&&(!Number.isInteger(delay)||Math.abs(delay)>32767))throw Error('Choose bounds giving a whole millisecond delay within Int16')
   let stride=(segy?240:0)+4*n,parts=[]
@@ -510,7 +552,7 @@ async function exportData(type){
    for(let i=1;i<=40;i++)new Uint8Array(h.buffer).set(new TextEncoder().encode(('C'+String(i).padStart(2,'0')+' '+(cards[i-1]||(i==40?'END TEXTUAL HEADER':''))).padEnd(80)),80*(i-1))
    for(let [p,v] of [[3216,dt],[3218,dt],[3220,n],[3222,n],[3224,format],[3228,volume?4:0],[3254,D.bin?new DataView(D.bin).getUint16(54,little):0],[3500,256],[3502,1]])h.setUint16(p,v,little)
    parts.push(h.buffer)
-  }else parts.push(npHeader([pool.length,n]))
+  }else parts.push(npHeader(exportShape(n)))
   let block=Math.max(1,Math.floor(4194304/stride))
   for(let k=0;k<pool.length;k+=block){
    let count=Math.min(block,pool.length-k),d=new DataView(new ArrayBuffer(count*stride))
@@ -823,9 +865,9 @@ function clientReport(){
  }
  const findings=Object.entries(issues).map(([label,ids])=>{
   for(const j of ids)flagged.add(j)
-  return '<tr><td>'+esc(label)+'</td><td>'+ids.length+'</td><td>'+fmt(100*ids.length/pool.length)+'%</td><td>'+ids.slice(0,8).map(j=>metric(j,-1)).join(', ')+'</td></tr>'
+  return '<tr><td>'+esc(label)+'</td><td>'+ids.length+'</td><td>'+fmt(100*ids.length/pool.length)+'%</td><td>'+ids.slice(0,8).map(sourceId).join(', ')+'</td></tr>'
  }).join('')
- const scope=D.demo?'Synthetic demonstration':D.region?'Extracted region · local trace IDs':isWindow()?'Partial file · loaded window':'Loaded dataset'
+ const scope=D.demo?'Synthetic demonstration':D.region?'Extracted region · findings use source IDs':isWindow()?'Partial file · loaded window':'Loaded dataset'
  const interval=D.depthStep?D.depthStep+' m':D.dt?D.dt+' ms':timingIssue?'Unresolved timing':'Sample indices'
  const grid=volume?Y.length+' × '+X.length+' observed bins · '+G.reduce((n,j)=>n+(j<0),0)+' empty in loaded grid':'Trace order'
  const table=obj=>'<table>'+Object.entries(obj).map(([k,v])=>'<tr><th>'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join('')+'</table>'
@@ -833,7 +875,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.6 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.8.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -844,6 +886,9 @@ function clientReport(){
  <p>Counts overlap. Repeated bins use the loaded grid and may be expected in prestack data. Entirely missing lines require a planned survey grid. Timing comparisons use the first loaded trace. Export QC CSV for the complete flagged IDs.</p>
  ${D.format?'<h2>Source information</h2><p>'+esc(D.region||'Full input')+' · '+esc(D.indexAxes?'Missing ZGY step · index positions used':D.format==='ZGY'?'Survey annotation axes':D.bins?'Trace bin columns':'Index axes')+'</p><p>'+esc(D.text.slice(0,1500))+(D.text.length>1500?'…':'')+'</p>':D.shape?'<p>Array inputs have no native trace headers. Verify axes, units and timing against source metadata.</p>':'<h2>Selected trace header ranges</h2>'+table(ranges)+'<p>Byte positions start at 1. Coordinates include the trace scalar. Confirm units and CRS independently. Interval words are in µs.</p>'}
  ${overlayData?'<h2>AI layer screening</h2>'+table({'Array':overlayName,'Finite predictions':predicted,['At or above '+threshold]:above,'Outside [0, 1]':outside})+'<p>Range checks apply to probabilities. Confirm registration and compare against labeled references to assess accuracy.</p>':''}
+ ${Object.keys(extraEvidence).length?'<h2>Additional checks</h2>'+table(extraEvidence):''}
+ <h2>Reproduction details</h2><p>${esc(criteria)}</p>
+ ${table({'Grid bytes':D.shape?'Array axes':D.su&&!D.mapping?'Unmapped':(D.mapping||[189,193]).join(', '),'Display processing (excluded)':pipeline||'None','Source IDs in order':compactIds(pool.map(sourceId))})}
  <h2>Review notes and agreed criteria</h2><p>${field('reviewNotes')}</p>
  <footer>Reviewer sign-off _______________________ &nbsp; Date ______________</footer></html>`
  download(new Blob([doc],{type:'text/html;charset=utf-8'}),'Seis3D-QC.html')
@@ -902,6 +947,7 @@ function readSurvey(file,payload=null,selected=null,overlay=false){
    return
   }
   if(overlay)return attach(d)
+  if(d.region)regionSources.set(d,{file,payload})
   loadData(d)
   if(d.region){
    const change=document.createElement('button')
@@ -911,4 +957,245 @@ function readSurvey(file,payload=null,selected=null,overlay=false){
   }
  }
  job.postMessage({file,payload,selected})
+}
+
+// Keep compact per-trace summaries between decoded windows. Never join sample buffers.
+const regionSources=new WeakMap()
+function sourceId(j){
+ const r=D.layout
+ return D.sourceIds?.[j]??(r?(r.y+Math.floor(j/r.w))*r.dims[1]+r.x+j%r.w+1:metric(j,-1))
+}
+const criteria='Original samples. Near-dead below 1% of median live RMS. High peak above 8× median nonzero peak. Flat runs ≥4 nonzero samples, zero runs ≥25% (minimum 8), DC above half RMS, neighboring correlation below −0.8 or below 0.5 at zero lag and above 0.9 within ±4 samples. Header comparisons use the first reviewed record. Offset tolerance is 5% or 2 length units. Repeated bins may be expected in gathers.'
+function csvText(x){
+ return '"'+String(x).replace(/^([=+@-])/,"'$1").replaceAll('"','""')+'"'
+}
+function compactIds(ids){
+ const runs=[]
+ for(let i=0;i<ids.length;i++){
+  const first=ids[i]
+  while(ids[i+1]===ids[i]+1)i++
+  runs.push(ids[i]===first?first:first+'–'+ids[i])
+ }
+ return runs.join(', ')
+}
+class SurveyReview{
+ constructor(data,size,full=false){
+  this.data=data
+  this.full=full
+  this.flags={}
+  this.peaks=new Float32Array(size)
+  this.rms=new Float64Array(size)
+  this.ids=new Uint32Array(size)
+  this.bins=new Map()
+  this.channels=new Map()
+  this.count=this.valid=this.energy=this.bad=0
+ }
+ flag(name,id){(this.flags[name]??=[]).push(id)}
+ duplicate(map,key,id,name){
+  if(!map.has(key))map.set(key,id)
+  else{
+   const first=map.get(key)
+   if(first!==null){this.flag(name,first);map.set(key,null)}
+   this.flag(name,id)
+  }
+ }
+ add(d,j,id){
+  const i=this.count++,p=j*240
+  this.ids[i]=id
+  if(this.buffer!==d.headers.buffer){
+   this.buffer=d.headers.buffer
+   this.view=new DataView(this.buffer)
+  }
+  const word=(pos,size=4)=>this.view[size===4?'getInt32':'getInt16'](p+pos-1,d.little)
+  const flag=name=>this.flag(name,id)
+  let n=d.n
+  if(this.full&&d.bins)this.duplicate(this.bins,d.bins[j].join(','),id,'Repeated inline / crossline')
+  if(!d.shape&&!d.demo){
+   const ns=word(115,2)&65535,dt=word(117,2)&65535
+   if(d.variable)n=ns||n
+   const timing=[dt,word(109,2)*(d.su||!d.rev?1:scalar(word(215,2)))].join('/')
+   this.firstTiming??=timing
+   if(timing!==this.firstTiming)flag('Raw timing variation')
+   if(this.full){
+    if(!dt)flag('Missing trace interval')
+    if(!ns)flag('Missing trace sample count')
+    if(dt&&d.binaryDt&&Math.abs(dt-d.binaryDt*1000)>1e-6)flag('Binary / trace interval conflict')
+    if(ns&&d.fixed&&ns!==d.n)flag('Fixed trace length conflict')
+   }
+   const units=word(89,2),scale=word(71,2),s=scalar(scale)
+   this.units??=units
+   this.scale??=scale
+   if(!d.su&&(!units||units<1||units>4||units!==this.units))flag('Missing, invalid or varying coordinate units')
+   if(scale!==this.scale||![0,1,10,100,1000,10000].includes(Math.abs(scale)))flag('Coordinate scalar variation or invalid value')
+   const sx=word(73)*s,sy=word(77)*s,gx=word(81)*s,gy=word(85)*s
+   if(!sx&&!sy&&this.full)flag('Zero source XY')
+   if(!gx&&!gy)flag('Zero receiver XY')
+   const distance=Math.hypot(gx-sx,gy-sy)
+   if(units===1&&(gx||gy)&&(sx||sy)&&Math.abs(distance-Math.abs(word(37)))>Math.max(2,.05*distance))flag('Offset differs from XY distance')
+   if(word(29,2)===2)flag('Header marked dead')
+   const shot=word(9),channel=word(13)
+   if(shot||channel){
+    if(!channel||!shot)flag('Missing shot or channel')
+    else this.duplicate(this.channels,shot+','+channel,id,'Repeated shot / channel')
+    if(shot===this.shot&&Math.abs(channel-this.channel)>1)flag('Channel gap in review order')
+    this.shot=shot;this.channel=channel
+   }
+   if(this.full&&(!d.su||this.data.mapping)){
+    const [a,b]=this.data.mapping||[189,193],y=word(a),x=word(b)
+    this.duplicate(this.bins,y+','+x,id,'Repeated inline / crossline')
+   }
+  }
+  const a=d.values.subarray(j*d.n,j*d.n+n)
+  let sum=0,sq=0,peak=0,valid=0,run=0,flat=false,mute=false
+  for(let k=0;k<n;k++){
+   const x=a[k]
+   if(!Number.isFinite(x))continue
+   valid++;sum+=x;sq+=x*x;peak=Math.max(peak,Math.abs(x))
+   run=x===a[k-1]?run+1:1
+   if(x&&run>=4)flat=true
+   if(!x&&run>=Math.max(8,n/4))mute=true
+  }
+  this.energy+=sq;this.valid+=valid;this.bad+=n-valid
+  this.peaks[i]=peak
+  const rms=this.rms[i]=valid?Math.sqrt(sq/valid):0
+  if(this.full&&valid&&!peak)flag('Dead traces')
+  if(this.full&&valid<n)flag('Non-finite samples')
+  if(!valid)flag('No finite samples')
+  if(peak&&mute)flag('Long zero run')
+  if(peak&&n>=8&&valid===n){
+   if(flat)flag('Constant amplitude run / possible clipping')
+   if(Math.abs(sum/valid)>.5*rms)flag('Large DC component')
+   if(this.prev&&this.prev.length===n&&n>=16){
+    const corr=lag=>{
+     let xy=0,xx=0,yy=0
+     for(let k=Math.max(0,-lag);k<Math.min(n,n-lag);k++){
+      const x=a[k]-sum/n,y=this.prev[k+lag]-this.mean
+      xy+=x*y;xx+=x*x;yy+=y*y
+     }
+     return xy/Math.sqrt(xx*yy)
+    }
+    const r=corr(0)
+    if(r<-.8)flag('Possible polarity reversal vs previous')
+    else if(r<.5)for(let k=1;k<=4;k++)if(Math.max(corr(k),corr(-k))>.9){flag('Possible shift vs previous');break}
+   }
+  }
+  this.prev=valid===n&&peak?a:null;this.mean=sum/n
+ }
+ finish(){
+  const median=arr=>{const sorted=arr.filter(x=>x>0).sort();return sorted[sorted.length>>1]}
+  const low=.01*median(this.rms),high=8*median(this.peaks)
+  for(let i=0;i<this.count;i++){
+   if(this.rms[i]&&this.rms[i]<low)this.flag('Near-dead RMS',this.ids[i])
+   if(this.full&&this.peaks[i]>high)this.flag('Peak > 8× median nonzero peak',this.ids[i])
+  }
+  if(!this.full)delete this.flags['Repeated inline / crossline']
+  if(!this.data.bins&&this.bins.size===1&&this.bins.has('0,0')){
+   delete this.flags['Repeated inline / crossline']
+   this.unmapped=true
+  }
+  return this.flags
+ }
+}
+function scanEntireFile(){
+ const original=D,input=regionSources.get(D),data=input?{...D,source:input.file,total:D.layout.dims[0]*D.layout.dims[1]}:D
+ const review=new SurveyReview(data,data.total,true),job=input?new Worker('formats.js'):decodeJob()
+ panel('Full file QC','<p id=coverage></p><progress id=scanProgress style="width:100%"></progress><button id=cancelScan>Cancel scan</button>')
+ const status=$('coverage'),bar=$('scanProgress')
+ bar.max=data.total
+ let done=false
+ function finish(reason){
+  if(done)return
+  done=true;job.terminate();lab.removeEventListener('close',stop)
+  if(!status.isConnected||D!==original)return
+  const counts=review.count+' / '+data.total+' traces'
+  status.textContent=(reason?'Incomplete · '+reason:'Complete')+' · '+counts
+  $('cancelScan').remove()
+  if(reason)return
+  const flags=review.finish(),rows=Object.entries(flags)
+  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
+  const html='<h2>Seis3D 0.8.0 · Screening results</h2><p>'+escapeText(info.filter(Boolean).join(' · '))+'</p><table><tr><th>Screening check</th><th>Count</th><th>First source IDs</th></tr>'+rows.map(([key,v])=>'<tr><td>'+key+'</td><td>'+v.length+'</td><td>'+v.slice(0,10).join(', ')+'</td></tr>').join('')+'</table><p>'+criteria+'</p><p>Only triggered checks shown. Review findings against survey specifications before sign-off.</p>'
+  bar.insertAdjacentHTML('afterend',html+'<button id=fullCsv>All findings CSV</button><button id=fullHtml>Printable report</button>')
+  $('fullCsv').onclick=()=>{
+   const chunks=['Source,Completed,Total,Check,Trace ID,Criteria,Settings\n']
+   const prefix=[csvText(data.name),review.count,data.total].join(',')+','
+   chunks.push(prefix+'Completed,,'+csvText(criteria)+','+csvText(info.filter(Boolean).join(' · '))+'\n')
+   for(const [key,ids] of rows){
+    const line=prefix+csvText(key)+','
+    for(let k=0;k<ids.length;k+=8192)chunks.push(ids.slice(k,k+8192).map(id=>line+id+',,\n').join(''))
+   }
+   download(new Blob(chunks,{type:'text/csv'}),'full-QC.csv')
+  }
+  $('fullHtml').onclick=()=>download(new Blob(['<!doctype html><meta charset=utf-8><title>Survey review</title><style>body{font:16px/1.55 system-ui;margin:5%;color:#163748}h2{border-top:5px solid teal;padding-top:1em}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:left}</style>',html],{type:'text/html'}),'full-QC.html')
+ }
+ const stop=()=>finish('Cancelled')
+ lab.addEventListener('close',stop)
+ $('cancelScan').onclick=stop
+ job.onerror=e=>finish(e.message||'Reader failed')
+ job.onmessage=async({data:d})=>{
+  if(done||d.preview||'progress' in d)return
+  if(d.error)return finish(d.error)
+  try{
+   if(input){
+    d.offset=d.layout.y*d.layout.dims[1]+d.layout.x
+    d.total=d.layout.dims[0]*d.layout.dims[1]
+    if(d.n!==data.n||d.dt!==data.dt||d.startMs!==data.startMs||d.depthStep!==data.depthStep)throw Error('Sample axes differ across regions')
+   }
+   if(d.offset!==review.count||d.total!==data.total||!d.count)throw Error('Window mismatch')
+   for(let j=0;j<d.count;j++){
+    if(done)return
+    review.add(d,j,d.offset+j+1)
+    if(j%Math.max(1,Math.min(8192,Math.floor(500000/d.n)))===0){
+     bar.value=review.count;status.textContent='Reviewing '+review.count+' / '+data.total
+     await new Promise(resolve=>setTimeout(resolve,0))
+    }
+   }
+   bar.value=review.count
+   if(review.count===data.total)finish('')
+   else next()
+  }catch(e){finish(e.message)}
+ }
+ function next(){
+  if(!input)return job.postMessage({f:data.source,offset:review.count,options:data.options})
+  const [ny,nx,n]=data.layout.dims,limit=Math.min(300000,Math.floor(192000000/(4*n+260)))
+  const y=Math.floor(review.count/nx),x=review.count%nx
+  const h=Math.min(ny-y,Math.max(1,Math.floor(limit/nx))),w=Math.min(nx-x,limit)
+  job.postMessage({...input,selected:[y,x,h,w]})
+ }
+ next()
+}
+
+function reviewGate(){
+ const area=$('extraStats')
+ area.innerHTML='<label>First sample <input id=gateA type=number value=0></label> '+input('gateB','Last sample',D.n-1,1)+
+  '<p>Optional planned grid. Enter first, last and positive step, separated by commas. Counts use selected traces only.</p><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label> <button id=checkGate>Measure</button><output id=gateResult></output>'
+ $('checkGate').onclick=()=>{
+  const start=num('gateA'),end=num('gateB')
+  if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||start>end)return warn('Invalid inclusive sample range')
+  let sum=0,count=0
+  for(const j of pool)for(let k=start;k<=end;k++){
+   const v=D.values[j*D.n+k]
+   if(Number.isFinite(v)){sum+=v*v;count++}
+  }
+  const result={'Sample gate (zero-based)':start+'–'+end,'Finite samples in gate':count,'Gate RMS':count?Math.sqrt(sum/count).toPrecision(6):'Unavailable'}
+  if($('planY').value||$('planX').value){
+   const axes=[]
+   for(const name of ['planY','planX']){
+    const parts=$(name).value.split(','),[a,b,s]=parts.map(Number)
+    if(parts.length!==3||parts.some(x=>!x.trim()||!Number.isSafeInteger(+x))||s<=0||a>b||(b-a)%s||(b-a)/s>1000000)return warn('Provide both ordered integer ranges with exact increments, up to one million steps each.')
+    axes.push([a,b,s])
+   }
+   const seen=new Set(),ys=new Set(),xs=new Set()
+   let outside=0
+   for(const j of pool){
+    const pair=[val(j,20),val(j,21)]
+    if(!pair.every((v,i)=>{const [a,b,s]=axes[i];return v>=a&&v<=b&&(v-a)%s===0})){outside++;continue}
+    seen.add(pair.join(','));ys.add(pair[0]);xs.add(pair[1])
+   }
+   const [ny,nx]=axes.map(([a,b,s])=>(b-a)/s+1)
+   Object.assign(result,{'Plan IL / XL':axes.join(' / '),'Missing inlines':ny-ys.size,'Missing crosslines':nx-xs.size,'Missing planned bins':nx*ny-seen.size,'Off-grid traces':outside})
+  }
+  extraEvidence=result
+  warn('')
+  $('gateResult').textContent=Object.entries(result).map(pair=>pair.join(' ')).join(' · ')
+ }
 }

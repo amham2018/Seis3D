@@ -102,7 +102,7 @@ function fitLobes(m,n,get,step){
  const dx=step*Math.max(1,Math.ceil(m/(256*step)))
  const dz=Math.max(1,Math.ceil(n/256))
  for(let x=0;x<m;x+=dx)for(let z=0;z<n;z+=dz){
-  const v=sign*get(x,z)
+  const v=sign*get(x,Math.min(n-1,z+(Math.imul(z/dz+1,2654435761)>>>0)%dz))
   if(!Number.isFinite(v)||!v)continue
   if(style===4?v<0:style===3||style===7?v>0:true)sample.push(Math.abs(v))
  }

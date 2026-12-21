@@ -1,8 +1,18 @@
-# Seis3D 0.7.2 · Survey workstation
+# Seis3D 0.8.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Delivery review in 0.8.0
+
+Run QC screens the selected records. Use **Sample gate & planned grid** to measure original RMS over inclusive zero-based sample indices and compare selected bins to the specified survey extent. Counts include whole missing lines. Download a client report and CSV before changing the selection. The table offers geometry, acquisition and signal columns. Source IDs start at one.
+
+For windowed SEG-Y, SU and NumPy or regional ZGY, RSF and Parquet, choose **Scan entire file** from QC with the original file open. This reads original records in source order, independently of filters, edits, processing or prediction layers. It has separate printable and CSV results. Closing cancels the scan. Reopen originals for cached or indexed subsets. Sample buffers are windowed, but summaries, duplicate maps and findings grow with trace count. Very large scans can exhaust browser memory. Validate coverage against expected trace totals.
+
+Screening includes near-dead traces, flat runs, DC, long mutes, adjacent polarity and lag indicators, coordinate units and scalars, shot/channel repeats and offset consistency. Adjacent comparisons assume meaningful order. Mutes, clipping, prestack fold and steep events need human review. Detection thresholds appear in reports. A flag alone cannot establish a defect.
+
+**Export** preserves regular ordered rectangular cube shape in NPY. Download the trace map for arbitrary selections. SEG-Y rev 1 export rejects fractional bins and intervals it cannot represent exactly. Compare checks ZGY control points and vertical domain. Spectra use cycles per metre for depth and cycles per sample for uncalibrated axes.
 
 ## Wiggle fill in 0.7.2
 
@@ -23,7 +33,7 @@ Choose **Open file** or drag files onto the viewer. The bundled readers decode l
 | Parquet | One .parquet file | One row per trace with an equal-length numeric list named samples. Optional ns, inline and crossline integers, uniform dt_us and delay_ms. Null samples and variable trace lengths are rejected. A unique, sufficiently populated grid enables 3D. Other columns remain in the original. |
 | Python / AI | Numeric .npy or .npz, or raw data with dimensions | Use Open file for a primary volume or ML overlay for a prediction. Executable Python files are not seismic data. |
 
-For large ZGY, RSF and Parquet inputs choose a rectangle using **1-based positions**. The limit is 300,000 traces or approximately 192 MB of decoded data. Parquet row groups, scratch buffers and graphics need additional memory. Change region reads again from the original file. Inspect and save results before switching. Trace IDs and statistics are local to the region. QC does not automatically cover unseen areas.
+For large ZGY, RSF and Parquet inputs choose a rectangle using **1-based positions**. The limit is 300,000 traces or approximately 192 MB of decoded data. Parquet row groups, scratch buffers and graphics need additional memory. Change region reads again from the original file. Inspect and save results before switching. QC findings identify source rows. Viewer navigation is local to the region. QC does not automatically cover unseen areas.
 
 Use **Compare** or **ML overlay** with ZGY, RSF or Parquet for matched datasets. Verify timing, orientation, spatial registration and units. ZGY and keyed Parquet use bin matching for volumes. A volume without keys follows ascending grid order. Raw control points are not a CRS transformation. No automatic resampling is performed.
 
@@ -44,7 +54,7 @@ The [optional Python utility](IMPORT.md) remains available for batch evidence ge
 
 Run `python test_integrity.py` alongside the three existing browser scripts on a local server at port 8173. The new script tests canvas pixels, ambiguous byte order, mapped and unmapped SU exports, a binary timing conflict, an explicit override, QC CSV and numerical limits.
 
-**Operating limits.** QC covers loaded data only. RSF and Parquet still require external conversion. Bare NumPy arrays do not preserve survey headers. These checks use synthetic data. Validate field data and exported headers independently before operational use.
+**Operating limits.** Bare NumPy arrays do not preserve survey headers. These checks use synthetic data. Validate field data and exported headers independently before operational use.
 
 ## New in 0.4
 
@@ -58,7 +68,7 @@ Run `python test_appearance.py http://127.0.0.1:8173/` with Playwright and Chrom
 
 [Read the comparative review, evidence and limitations](REVIEW.md).
 
-- **Survey scan** displays loaded geometry, repeat counts, coverage, sampled coordinate units and text-header CRS clues. Scan other signed 32-bit inline/crossline byte locations before applying them. Applying a mapping clears the reference and prediction layer. A SEG-Y export writes mapped IL and XL into the standard words. A fixed-length conflict is flagged in QC and original trace words remain inspectable.
+- **Survey scan** displays loaded geometry, repeat counts, coverage, selected coordinate units and text-header CRS clues. Scan other signed 32-bit inline/crossline byte locations before applying them. Applying a mapping clears the reference and prediction layer. A SEG-Y export writes mapped IL and XL into the standard words. A fixed-length conflict is flagged in QC and original trace words remain inspectable.
 - **Index whole file** appears for eligible windowed fixed-record files and 3D arrays. For SEG-Y or SU verify stacked geometry first. An in-memory index supports up to three million traces. The scan can read most of the file. Closing the dialog cancels it. Choose a fully populated rectangle within the displayed memory budget. The region is a new dataset with local trace numbers. Use Change region to reuse the index. Save edits, picks and exports before changing windows. Reopen the original file to rebuild an index after closing the app.
 - **Compare** loads a second SEG-Y, SU, ZGY, RSF, Parquet or NPY that fits memory. Confirm registration first. Use the same header mapping for both stacked SEG-Y files. Stacked files align by bin. A 3D array follows ascending grid positions. Unstructured inputs use trace order. Swipe, blend or subtract in Section. Metrics compare the selected samples of current A and unprocessed B. Exports and the trace plot still use A. No automatic spatial or temporal resampling is performed.
 - **Horizons** manages up to 12 named layers. Pick on a vertical Section with Shift-click or Pick. Use Esc to stop and Ctrl/Cmd+Z for pick undo. Fill between seeds uses displayed order, so do not fill across unrelated traces. Optional snapping searches a symmetric sample gate. Map the active layer or inspect projected guides on intersecting slices. Save and reload via the Horizons CSV controls. The simple Lines & picks CSV is a separate single-layer format.

@@ -33,7 +33,7 @@ function initInterpret(d,remap){
 function surveyPanel(){
  let code=D.bin?new DataView(D.bin).getInt16(28,D.little):0
  let hints=Array.from(new Set(D.text.match(/\b(?:EPSG\s*[:=]?\s*\d{4,6}|UTM\s*(?:ZONE\s*)?\d{1,2}\s*[NS]?\b|WGS[ _-]?84|NAD[ _-]?83)/gi)||[])).slice(0,6)
- let units=D.shape?[]:unique(pool.slice(0,2000).map(j=>raw(j,89,2))).map(i=>['Unset','Linear','Arc seconds','Degrees','DMS'][i]||'Unknown')
+ let units=D.shape?[]:unique(pool.map(j=>raw(j,89,2))).map(i=>['Unset','Linear','Arc seconds','Degrees','DMS'][i]||'Unknown')
  let details=D.shape?D.indexAxes?'Missing ZGY annotation step · check index axes.':D.format==='ZGY'?'ZGY annotation axes · see Headers for control points and units.':D.bins?'Parquet inline and crossline columns.':'Array axes follow storage order.':(D.little?'Little':'Big')+' endian · sort code '+code+' · coordinate units '+units.join(', ')+'.'
  let name=D.region?'Subvolume':isWindow()?'Loaded window':volume?'3D grid':'2D survey'
  let mapping=D.mapping||[189,193]
@@ -167,11 +167,12 @@ function readRegion(){
   let cols=x1-x0+1,rows=y1-y0+1
   if(cols*rows>capacity)throw Error('Select fewer than '+(capacity+1)+' bins')
   let parts=shape?[npHeader([rows,cols,n],(D.little?'<':'>')+D.fmt)]:[source.slice(0,start)]
-  let first=-1,last=-1
+  let first=-1,last=-1,sourceIds=[]
   const flush=()=>{if(first>=0)parts.push(source.slice(start+first*stride,start+(last+1)*stride))}
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
    let k=y*X.length+x,j=shape?k:grid[k]
    if(j<0)throw Error('Missing bin at IL '+Y[y]+' XL '+X[x]+'. Choose a complete rectangle.')
+   sourceIds.push(j+1)
    if(first<0||j!==last+1){flush();first=j}
    last=j
   }
@@ -183,7 +184,7 @@ function readRegion(){
    if('progress'in d)return
    job.terminate();$('loadRegion').disabled=false
    if(d.error)return warn(d.error)
-   d.gridConfirmed=true;d.mapping=mapping
+   d.gridConfirmed=true;d.mapping=mapping;d.sourceIds=sourceIds;d.sourceTotal=fileIndex.total
    d.region='IL '+Y[y0]+'–'+Y[y1]+' · XL '+X[x0]+'–'+X[x1]
    fileIndex.current=d
    if(shape)d.cropAxis={x:X.slice(x0,x1+1),y:Y.slice(y0,y1+1)}
@@ -227,6 +228,12 @@ function readReference(){
  job.postMessage({f,overlay:true,options})
 }
 function registerReference(d){
+ if(D.depthStep&&(d.dt||!d.shape)||d.depthStep&&(D.dt||!D.shape))throw Error('Depth and time domains differ')
+ if(D.format==='ZGY'&&d.format==='ZGY'){
+  const a=JSON.parse(D.text),b=JSON.parse(d.text)
+  if(a.vertical!==b.vertical||a.horizontalToSI!==b.horizontalToSI||JSON.stringify(a.controlPoints)!==JSON.stringify(b.controlPoints))
+   throw Error('ZGY control points or units differ. Verify spatial registration before comparison.')
+ }
  if(d.variable||d.count!==D.count||d.n!==D.n)throw Error('Trace or sample count differs. Crop to matching extents first.')
  if(d.format){
   if(d.dt&&D.dt&&(Math.abs(d.dt-D.dt)>1e-6||Math.abs((d.startMs||0)-originTime)>1e-6))throw Error('Time axes differ')
