@@ -41,6 +41,7 @@ function surveyPanel(){
  ${cards([['Traces in view',D.count.toLocaleString()],['Interval',D.depthStep?D.depthStep+' m':D.dt?D.dt+' ms':timingIssue?'Mixed':'Samples'],['Start',D.depthStep?D.depthOrigin+' m':D.dt?originTime+' ms':'Index 0']])}
  <p>Text header CRS hints · ${escapeText(hints.join(' · ')||'None identified')}. Confirm the datum and zone before mapping.</p>
  ${D.shape?'':'<div class=row>'+input('ilbyte','Inline byte',mapping[0],1)+input('xlbyte','Crossline byte',mapping[1],1)+'<button onclick="inspectGrid()">Scan</button></div><small>1-based, signed 32-bit words. Common pairs are 189 / 193 and 9 / 21. Check the header documentation.</small>'}
+ ${gridFootprint()}
  <div id=geometryResult></div>
  ${!D.shape?'<div class=row><label><input id=stacked type=checkbox '+(D.gridConfirmed?'checked':'')+'> I verified this is a stacked grid</label><button onclick="mapGeometry()">Apply mapping</button></div>':''}
  <div id=indexTools></div><div class=row><button onclick="closeLab();switchTab(2)">Read headers</button><button onclick="headerReport()">Download text</button></div>`)
@@ -640,4 +641,52 @@ function segyDialog(f){
  $('segySettings').oninput=refresh
  $('segySettings').onsubmit=e=>e.preventDefault()
  refresh()
+}
+
+// Fit world XY from three independent annotation pairs. Validate the fourth
+// point before publishing positions, including coordinates for cropped areas.
+const gridTransforms=new WeakMap()
+function worldTransform(d){
+ if(d.format!=='ZGY'||d.indexAxes)return null
+ if(gridTransforms.has(d))return gridTransforms.get(d)
+ gridTransforms.set(d,null)
+ let points
+ try{points=JSON.parse(d.text).controlPoints}catch{return null}
+ if(!Array.isArray(points)||points.length!==4||!points.every(p=>Array.isArray(p)&&p.length===4&&p.every(Number.isFinite)))return null
+ const [a,b,c,last]=points
+ const delta=p=>p.map((v,i)=>v-a[i])
+ const u=delta(b),v=delta(c),det=u[0]*v[1]-u[1]*v[0]
+ const worldDet=u[2]*v[3]-u[3]*v[2]
+ if(!det||!Number.isFinite(det)||!worldDet||!Number.isFinite(worldDet))return null
+ function xy(il,xl){
+  const s=((il-a[0])*v[1]-(xl-a[1])*v[0])/det
+  const t=(u[0]*(xl-a[1])-u[1]*(il-a[0]))/det
+  return [a[2]+s*u[2]+t*v[2],a[3]+s*u[3]+t*v[3]]
+ }
+ const [x,y]=xy(last[0],last[1])
+ const span=Math.max(Math.hypot(u[2],u[3]),Math.hypot(v[2],v[3]))
+ if(!Number.isFinite(x+y)||Math.hypot(x-last[2],y-last[3])>Math.max(1e-6,span*1e-6))return null
+ gridTransforms.set(d,xy)
+ return xy
+}
+function gridFootprint(){
+ if(D.format!=='ZGY')return ''
+ const xy=worldTransform(D)
+ if(!xy)return '<p>World XY unavailable. Check the annotation axes and four control points.</p>'
+ const {x,y}=D.cropAxis
+ const pairs=[[y[0],x[0]],[y.at(-1),x[0]],[y.at(-1),x.at(-1)],[y[0],x.at(-1)]]
+ const points=pairs.map(p=>xy(...p))
+ const span=i=>points.map(p=>p[i])
+ const min=i=>Math.min(...span(i)),max=i=>Math.max(...span(i))
+ const scale=Math.min(310/(max(0)-min(0)||1),160/(max(1)-min(1)||1))
+ const positions=points.map(([a,b])=>[200+(a-(min(0)+max(0))/2)*scale,106-(b-(min(1)+max(1))/2)*scale])
+ const fmt=n=>Number(n.toFixed(5))
+ return `<section style="break-inside:avoid"><h3>ZGY grid footprint</h3>
+ <svg viewBox="0 0 400 214" style="width:100%;max-height:215px" role="img" aria-label="Loaded bin centres, positive Y upward">
+ <rect width="400" height="214" fill="#102736" rx="6"/><polygon points="${positions.join(' ')}" fill="#174b50" stroke="#54dac7" stroke-width="2"/>
+ ${positions.map(([a,b],i)=>'<circle cx="'+a+'" cy="'+b+'" r="10" fill="#94f5df"/><text x="'+a+'" y="'+(b+4)+'" fill="#102736" text-anchor="middle">'+(i+1)+'</text>').join('')}
+ <text x="12" y="22" fill="white">↑ Y</text><text x="358" y="200" fill="white">X →</text></svg>
+ <table><tr><th>Corner</th><th>Inline</th><th>Crossline</th><th>World X</th><th>World Y</th></tr>
+ ${pairs.map((pair,i)=>'<tr><td>'+(i+1)+'</td>'+[...pair,...points[i]].map(n=>'<td>'+fmt(n)+'</td>').join('')+'</tr>').join('')}</table>
+ <p>Loaded grid centres in native coordinate units. Derived from control points. Confirm units and CRS before spatial use.</p></section>`
 }

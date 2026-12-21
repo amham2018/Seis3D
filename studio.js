@@ -209,6 +209,8 @@ function qc(){
  ${D.shape||D.demo?'':'<label>Header checks <select id=headerMode><option>Acquisition</option><option>Stacked</option></select></label><p>'+escapeText(scopeNote(D))+'</p>'}
  ${(D.source&&isWindow()||regionSources.has(D))?'<button class=primary onclick="scanEntireFile()">Scan entire file</button>':''}
 <p>${D.region?'Region · local IDs':isWindow()?'Window only':'Loaded dataset'} · Original samples · ${pool.length} selected of ${D.count} loaded traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
+ ${headerMode(D)==='Acquisition'?'<button onclick="shotReview()">Shot gather QC</button>':''}
+ ${D.format==='ZGY'?'<button onclick="surveyPanel()">Grid footprint</button>':''}
  <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
  <p>Flags are screening checks. Repeated bins use the entire loaded window and can be expected in prestack data. Empty bins exclude wholly absent lines.</p>
  <div class=row><button onclick="reviewGate()">Sample gate & planned grid</button></div><p id=extraStats></p>
@@ -542,8 +544,9 @@ function exportShape(n){
  return [pool.length/w,w,n]
 }
 function traceMap(){
- const rows=['Output row,Source trace,Inline,Crossline,First sample,Last sample,Source']
- pool.forEach((j,i)=>rows.push([i+1,sourceId(j),val(j,20),val(j,21),num('begin'),num('end'),csvText(D.name)].join(',')))
+ const xy=worldTransform(D)
+ const rows=['Output row,Source trace,Inline,Crossline,First sample,Last sample,Source'+(xy?',World X,World Y':'')]
+ pool.forEach((j,i)=>rows.push([i+1,sourceId(j),val(j,20),val(j,21),num('begin'),num('end'),csvText(D.name),...(xy?xy(val(j,20),val(j,21)):[])].join(',')))
  download(new Blob([rows.join('\n')],{type:'text/csv'}),'trace-map.csv')
 }
 function exportPanel(){
@@ -938,7 +941,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.8.2 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.8.3 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -946,6 +949,8 @@ function clientReport(){
  <h2>Amplitude evidence</h2>${table({'Finite samples':valid,'Non-finite samples':missing,'Sample-weighted RMS':valid?fmt(Math.sqrt(squares/valid)):'Unavailable','Absolute peak':valid?fmt(peak):'Unavailable'})}
  <p>Original decoded amplitudes, excluding non-finite values and padding. Header checks use current in-memory values. Dead means all finite samples are zero. The peak threshold uses the upper middle nonzero trace peak in the selection.</p>
  ${amplitudePlot(pool.length,i=>stats[4*pool[i]],'Selection order')}
+ ${gridFootprint()}
+ ${headerMode(D)==='Acquisition'&&shots.length<D.count?'<h2>Shot gathers · first 20 selected shot IDs</h2><p>'+shotNote+'</p>'+shotTable(shotSummary()):''}
  <h2>Trace findings</h2><table><thead><tr><th>Check</th><th>Traces</th><th>Share</th><th>First IDs</th></tr></thead><tbody>${findings}</tbody></table>
  <p>Counts overlap. Repeated bins use the loaded grid and may be expected in prestack data. Entirely missing lines require a planned survey grid. Timing comparisons use the first loaded trace. Export QC CSV for the complete flagged IDs.</p>
  ${D.format?'<h2>Source information</h2><p>'+esc(D.region||'Full input')+' · '+esc(D.indexAxes?'Missing ZGY step · index positions used':D.format==='ZGY'?'Survey annotation axes':D.bins?'Trace bin columns':'Index axes')+'</p><p>'+esc(D.text.slice(0,1500))+(D.text.length>1500?'…':'')+'</p>':D.shape?'<p>Array inputs have no native trace headers. Verify axes, units and timing against source metadata.</p>':'<h2>Selected trace header ranges</h2>'+table(ranges)+'<p>Byte positions start at 1. Coordinates include the trace scalar. Confirm units and CRS independently. Interval words are in µs.</p>'}
@@ -1222,7 +1227,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 0.8.2 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 0.8.3 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -1300,4 +1305,62 @@ function reviewGate(){
   warn('')
   $('gateResult').textContent=Object.entries(result).map(pair=>pair.join(' ')).join(' · ')
  }
+}
+
+// Group by field record and inspect channel numbers independently of file order.
+function shotSummary(){
+ measure()
+ const records=new Map()
+ for(const j of pool){
+  const shot=val(j,1),channel=val(j,2),offset=val(j,5)
+  if(!records.has(shot))records.set(shot,{shot,ids:[],channels:new Set(),missing:0,duplicates:0,lo:Infinity,hi:-Infinity,near:Infinity,far:-Infinity,energy:0,valid:0,dead:0})
+  const r=records.get(shot)
+  r.ids.push(j)
+  if(channel<=0)r.missing++
+  else{
+   if(r.channels.has(channel))r.duplicates++
+   r.channels.add(channel)
+   r.lo=Math.min(r.lo,channel);r.hi=Math.max(r.hi,channel)
+  }
+  r.near=Math.min(r.near,offset);r.far=Math.max(r.far,offset)
+  const valid=(D.variable?val(j,16)||D.n:D.n)-stats[j*4+3]
+  if(valid>0){r.energy+=stats[j*4]**2*valid;r.valid+=valid}
+  r.dead+=stats[j*4+2]
+ }
+ return Array.from(records.values(),r=>({ids:r.ids,values:[r.shot,r.ids.length,r.channels.size?r.lo:'',r.channels.size?r.hi:'',
+  r.channels.size?r.hi-r.lo+1-r.channels.size:'',r.missing,r.duplicates,r.near,r.far,r.dead,r.valid?Number(Math.sqrt(r.energy/r.valid).toPrecision(6)):'']}))
+}
+const shotLabels=['Shot','Traces','First channel','Last channel','Gaps','Unset / invalid','Repeats','Min offset','Max offset','Dead','RMS']
+function shotTable(rows,interactive=false,first=0){
+ const visible=rows.slice(first,first+(interactive?50:20))
+ return '<table style="font-size:11px;width:100%"><tr>'+shotLabels.map(k=>'<th>'+k+'</th>').join('')+'</tr>'+visible.map((r,i)=>'<tr>'+r.values.map((v,k)=>'<td>'+(interactive&&!k?'<button data-shot="'+(first+i)+'">'+v+'</button>':v)+'</td>').join('')+'</tr>').join('')+'</table>'
+}
+const shotNote='Selected traces only. Gaps count missing integers between the first and last positive channel numbers. Repeats count extra records. Offsets are signed header values. RMS uses original finite samples.'
+function shotReview(){
+ const rows=shotSummary()
+ panel('Shot gather QC',`<p>${escapeText(D.name)} · ${rows.length} shot IDs · ${pool.length} selected traces</p><p>${shotNote}</p>
+ <div class=row><button id=prevShots>Previous</button><span id=shotPage></span><button id=nextShots>Next</button><button class=primary id=saveShots>Shot CSV</button></div>
+ <div id=shotRows style="overflow:auto"></div><p>Select a shot ID to view its selected traces in section order.</p>`)
+ let first=0
+ function show(){
+  $('shotRows').innerHTML=shotTable(rows,true,first)
+  $('shotPage').textContent=(first+1)+'–'+Math.min(first+50,rows.length)+' of '+rows.length
+  $('prevShots').disabled=first===0
+  $('nextShots').disabled=first+50>=rows.length
+ }
+ $('prevShots').onclick=()=>{first-=50;show()}
+ $('nextShots').onclick=()=>{first+=50;show()}
+ $('saveShots').onclick=()=>{
+  const lines=[shotLabels.join(',')+',Source,Source trace IDs']
+  for(const r of rows)lines.push([...r.values,csvText(D.name),csvText(compactIds(r.ids.map(sourceId)))].join(','))
+  download(new Blob([lines.join('\n')],{type:'text/csv'}),'Shot-QC.csv')
+ }
+ $('shotRows').onclick=e=>{
+  const button=e.target.closest('button[data-shot]')
+  if(!button)return
+  const ids=rows[Number(button.dataset.shot)].ids
+  linkTrace(ids[0]);usePool(ids)
+  if(tab!==1){sectionType=3;switchTab(1)}
+ }
+ show()
 }

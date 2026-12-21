@@ -38,6 +38,10 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 #panel table tr>:first-child{position:sticky;left:0;background:var(--line);z-index:1}
 #panel table tr>th:first-child{z-index:3}
 #panel table tr:hover td{background:#22635f;color:white}
+#lab:has(#shotRows){width:1080px;max-width:96vw}
+#shotRows th,#shotRows td{white-space:nowrap;text-align:right}
+#shotRows th{position:sticky;top:0;background:var(--line)}
+#shotRows{max-height:54vh}
 </style>
 <header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push id=themeToggle onclick="themePanel()"><i></i>Theme</button><button onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet"></header>
 <main><aside><div id=status></div>
@@ -57,7 +61,7 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
 <section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.8.2<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.8.3<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -188,6 +192,10 @@ function raw(j,p,w=4){return H['getInt'+w*8](j*240+p-1,D.little)}
 function val(j,i){
 if(i===31)return currentHorizonValue(j)
 if(i>=23)return attribute(j,i)
+if(D.format==='ZGY'&&(i===18||i===19)){
+ const xy=worldTransform(D)
+ return xy?xy(val(j,20),val(j,21))[i-18]:NaN
+}
 if(D.bins&&(i===20||i===21))return D.bins[j][i-20]
 if(D.shape&&D.cropAxis&&(i==20||i==21))return i==20?D.cropAxis.y[Math.floor(j/D.shape[1])]:D.cropAxis.x[j%D.shape[1]]
 if(D.columnOrigin!=null&&i===21)return j+D.columnOrigin
@@ -320,11 +328,11 @@ if(!b?.byteLength){p.textContent='No SEG-Y header in this dataset';return}
 let h=new DataView(b),s=(D.little?'Little':'Big')+' endian    '+(i==1?'Revision '+D.rev+'   Format '+D.fmt+'   Samples '+(D.binaryN??h.getUint16(20,D.little))+'   Interval '+(D.binaryDt??h.getUint16(16,D.little)/1000)+' ms · effective '+(D.dt?D.dt+' ms':'sample index'):fields.map(([name,k],a)=>name+(k?' ['+k+']':' (derived)')+'  '+val(trace,a)).join('\n'))+'\n\nByte     Hex    UInt16    Int16      Int32     Float32\n'
 for(let k=0;k<b.byteLength;k+=2)s+=[k+(i==1?3201:1),h.getUint16(k).toString(16).padStart(4,'0'),h.getUint16(k,D.little),h.getInt16(k,D.little),...(k+4<=b.byteLength?[h.getInt32(k,D.little),h.getFloat32(k,D.little).toPrecision(5)]:[])].map((x,l)=>String(x).padStart([4,8,10,9,11,14][l])).join('')+'\n'
 p.firstChild.textContent=s}
-function cols(){return D.shape?[20,21,16,24,25]:fields.slice(0,23).map((_,i)=>i).filter(i=>!D.su||i<18||i===22||D.mapping&&i>=20)}
+function cols(){return D.shape?(worldTransform(D)?[20,21,18,19,16,24,25]:[20,21,16,24,25]):fields.slice(0,23).map((_,i)=>i).filter(i=>!D.su||i<18||i===22||D.mapping&&i>=20)}
 function row(j,visible=false){
 const group=visible?$('columnGroup')?.selectedIndex:0
 const columns=group===3?[16,24,25,26]:cols().filter(i=>!group||(group===1?[3,5,11,12,13,14,18,19,20,21]:[0,1,2,3,4,5,15,16,17]).includes(i))
-return j<0?['Trace',...columns.map(i=>fields[i][0])]:[sourceId(j),...columns.map(i=>val(j,i))]}
+return j<0?['Trace',...columns.map(i=>D.format==='ZGY'&&(i===18||i===19)?(i===18?'World X':'World Y'):fields[i][0])]:[sourceId(j),...columns.map(i=>visible&&(i===24||i===25)?Number(val(j,i).toPrecision(6)):visible&&D.format==='ZGY'&&(i===18||i===19)?Number(val(j,i).toFixed(5)):val(j,i))]}
 function table(){
 $('pages').textContent=(page+1)+' / '+Math.ceil(pool.length/100)
 let s='<table><thead><tr><th>'+row(-1,true).join('</th><th>')+'</th></tr></thead>'

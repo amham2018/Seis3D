@@ -1,8 +1,16 @@
-# Seis3D 0.8.2 · Survey workstation
+# Seis3D 0.8.3 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Survey geometry and shot review in 0.8.3
+
+**Survey scan** displays a ZGY footprint when four finite control points define a consistent affine transform. The first three points determine the transform and the fourth must agree within one millionth of the grid span or 0.000001 native units, whichever is greater. The diagram shows the loaded grid centres, including cropped areas. XY appears in the trace table, header CSV and trace map. Coordinates stay in native units. Validate the CRS independently. The selection report includes the footprint of the loaded grid, even when filtered.
+
+**Run QC → Acquisition → Shot gather QC** groups selected traces by field record (byte 9). Choose a shot ID to isolate the selected records. The shot CSV lists source IDs, channel coverage, signed offset range, dead traces and finite-sample RMS. Channel gaps assume consecutive positive integers between observed limits. Boundary omissions require an acquisition plan. Repeats count extra records per channel. Confirm whether repeated channels are expected for multiple components. The selection report includes up to 20 shot IDs for gathers. Export the shot CSV for all selected IDs.
+
+Run `python validate_zgy.py FOLDER` with OpenZGY, segyio, NumPy, Playwright and Chromium. Put the five [Equinor PyZGY test volumes](https://github.com/equinor/pyzgy/tree/ca7b54fbde97b6c52514bb113eb7832f432dc361/test_data) and the Viking file linked below in FOLDER. The test compares all samples and positions, checks the rotated trace map, rejects contradictory control points, checks the four gathers, and injects a channel repeat and gap into browser memory. These small ZGY fixtures do not establish compatibility with every vendor codec or survey layout.
 
 ## Field examples in 0.8.2
 
