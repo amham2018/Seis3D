@@ -87,15 +87,39 @@ function refreshSwatches(){
  $('colorKey').style.background=gradient(tab===4?ramps[mapPalette]:colors)
  $('colorKey').title=(tab===4?'Map':'Seismic')+' palette · '+palettes[tab===4?mapPalette:$('palette').selectedIndex][0]
 }
+// Fit only on entry. A single display multiplier preserves relative amplitudes.
+// Keep it out of survey data, the density gain and saved preferences.
+let fitPending=true,fillBoost=1
+function prepareFill(){
+ fitPending=style>=3
+ fillBoost=1
+ if(fitPending&&fillOpacity<.1)fillOpacity=.85
+}
+function fitLobes(m,n,get,step){
+ const sample=[]
+ const sign=$('flip').checked?-1:1
+ // Sample the same traces as the renderer, with a bounded number of values.
+ const dx=step*Math.max(1,Math.ceil(m/(256*step)))
+ const dz=Math.max(1,Math.ceil(n/256))
+ for(let x=0;x<m;x+=dx)for(let z=0;z<n;z+=dz){
+  const v=sign*get(x,z)
+  if(!Number.isFinite(v)||!v)continue
+  if(style===4?v<0:style===3||style===7?v>0:true)sample.push(Math.abs(v))
+ }
+ if(!sample.length)return 1
+ sample.sort((a,b)=>a-b)
+ const ratio=sample[Math.floor(.95*sample.length)]*wiggleGain/limit
+ return ratio>0&&ratio<.6?1/ratio:1
+}
 function toggleWiggle(){
  if(tab!==1||sectionType===4){
   if(sectionType===4)sectionType=volume?0:3
-  style=lastWiggle;switchTab(1)
+  style=lastWiggle;prepareFill();switchTab(1)
  }else setStyle(style?0:lastWiggle)
 }
 function setStyle(i){
- if(i>=3&&style!==i&&fillOpacity===0)fillOpacity=.85
  style=i;if(style)lastWiggle=i
+ prepareFill()
  syncAppearance();paint();rememberAppearance()
 }
 function syncAppearance(){
@@ -130,7 +154,7 @@ function wigSettings(){
 }
 function wigDefaults(){
  allowOverlap=false;fillOutline=true;wiggleGain=1;wiggleSpace=12;strokeSize=1;fillOpacity=.85;fillColor='auto';baseLines=false
- syncAppearance();rememberAppearance();paint()
+ prepareFill();syncAppearance();rememberAppearance();paint()
 }
 // Split lobes at interpolated zero crossings. A missing sample terminates the path.
 function drawWiggles(a,b,w,h,m,n,get){
@@ -139,7 +163,11 @@ function drawWiggles(a,b,w,h,m,n,get){
  // Reserve half the displayed trace spacing for each polarity.
  const separate=style>=3&&!allowOverlap
  const swing=separate ? .46 : .78
- const scale=($('flip').checked?-1:1)*pitch*swing*wiggleGain/limit
+ if(fitPending&&style>=3){
+  fillBoost=fitLobes(m,n,get,step)
+  fitPending=false
+ }
+ const scale=($('flip').checked?-1:1)*pitch*swing*wiggleGain*fillBoost/limit
  // Once several samples share a pixel, preserve each sign independently.
  const pixels=c.getTransform().d
  const filled=style>=3&&fillOpacity>0
@@ -202,20 +230,20 @@ function drawWiggles(a,b,w,h,m,n,get){
    c.strokeStyle=ink;c.lineWidth=strokeSize;c.stroke(curve)
    c.globalAlpha=1
   }
-  if(dense&&fillOutline)outline()
+  // Paint the area last so a thick line cannot erase a narrow lobe.
+  if(!filled||fillOutline)outline()
   if(filled){
    c.globalAlpha=fillOpacity
    if(fillPos){c.fillStyle=colors[0];c.fill(pos)}
    if(fillNeg){c.fillStyle=colors[1];c.fill(neg)}
    c.globalAlpha=1
   }
-  if(!dense&&(!filled||fillOutline))outline()
   if(separate)c.restore()
  }
  c.restore()
  const spacing=step>1?'Every '+step+' traces':'All traces drawn'
  const info=dense?' · Peak fill per pixel · zoom vertically for detail':style>=3&&!fillOpacity?' · Fill opacity is 0%':''
- $('wigNote').textContent=spacing+info
+ $('wigNote').textContent=spacing+info+(fillBoost>1?' · Display fit ×'+Number(fillBoost.toPrecision(3)):'')
 }
 function loadAppearance(){
  let pref={}
@@ -234,6 +262,7 @@ function loadAppearance(){
  fillOutline=pref.fillOutline!==false
  baseLines=pref.baseLines===true
  if(['auto','palette','redblue','theme','mono'].includes(pref.fillColor))fillColor=pref.fillColor==='palette'&&!pref.fillVersion?'auto':pref.fillColor
+ prepareFill()
  setTheme(idx('themeIndex',themes,0),false)
  $('palette').oninput=()=>setPalette($('palette').selectedIndex)
  $('flip').oninput=()=>{refreshSwatches();paint()}

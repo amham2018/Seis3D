@@ -23,8 +23,30 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as playwright
         page.set_input_files('#file', str(file))
         page.wait_for_function('s=>D.name===s&&!D.preview', arg=name)
 
+    # Reproduce the Glacier demo with weak swing and a thick line.
+    page.set_viewport_size({'width':2180,'height':1250})
+    ev('setTheme(10);switchTab(1)')
+    page.select_option('#renderStyle','1')
+    page.locator('#gain').fill('20')
+    page.locator('#swing').fill('0.6')
+    page.locator('#stroke').fill('1.5')
+    def positive_pixels():
+        return ev('''()=>{
+            const d=c.getImageData(100,280,540,280).data
+            let red=0
+            for(let i=0;i<d.length;i+=4)if(d[i]>d[i+2]+60)red++
+            return red
+        }''')
+    assert positive_pixels()==0
+    for selector in ('#lobeMode','#renderStyle'):
+        page.select_option(selector,'3')
+        assert ev("style===3&&fillBoost>1&&$('gain').value==='20'")
+        assert positive_pixels()>2000
+        page.select_option('#renderStyle','1')
+    ev("setTheme(0);$('gain').value=100;wigDefaults();setStyle(0)")
+    page.set_viewport_size({'width':1280,'height':720})
     load('dense.npy', np.tile(np.sin(np.arange(4000)*np.pi/8), (60,1)))
-    page.click('#quickWig')
+    page.select_option('#renderStyle','5')
     page.locator('#strength').press('End')
     for mode in (5,6):
         page.select_option('#renderStyle', str(mode))

@@ -1,10 +1,12 @@
-# Seis3D 0.7.1 · Survey workstation
+# Seis3D 0.7.2 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
-## Wiggle fill in 0.7.1
+## Wiggle fill in 0.7.2
+
+Choose **Positive fill** in the section toolbar or **Positive** under Variable area fill. The renderer draws the area after the outline. When entering a filled mode or loading a survey, a weak display is fitted once using the sampled 95th percentile of nonzero magnitudes of the displayed polarity. The same factor applies to every trace. **Display fit ×** shows the additional swing multiplier. It does not change the underlying data, QC measurements or density gain. Re-entering fill with opacity below 10% restores 85%. Manual adjustments still apply after fitting.
 
 On a vertical section press **W**, choose **Both polarities**, then **High contrast**. Positive displayed amplitudes fill right and negative amplitudes fill left. Reverse polarity exchanges the sides. **Trace outline** hides or shows the line over the filled lobes. **Allow trace overlap** restores the wider swing across neighboring traces. Reset restores the separated display and 85% opacity. Sections with several samples per pixel show the largest positive and most negative excursion in each pixel row. Zoom vertically for exact zero crossings and individual samples. These controls affect display only.
 
