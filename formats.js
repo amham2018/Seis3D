@@ -61,6 +61,7 @@ async function zgy(file,selected){
  const r=area(dims,selected,['Inline','Crossline'].map((s,i)=>s+' · first '+origin[i]+' · step '+step[i]))
  if(!r)return
  const n=dims[2],d=dataset(file,'ZGY',[r.h,r.w,n])
+ d.absentSamples=Array(d.count).fill(0)
  markArea(d,r,dims)
  const axes=[r.h,r.w].map((len,i)=>{
   if(!step[i]&&dims[i]>1){d.indexAxes=true;return sequence(len,i?r.x:r.y,1)}
@@ -111,6 +112,7 @@ async function zgy(file,selected){
    for(let a=Math.max(i*bi,r.y);a<Math.min((i+1)*bi,r.y+r.h);a++)
     for(let b=Math.max(j*bj,r.x);b<Math.min((j+1)*bj,r.x+r.w);b++){
      const src=((a%bi)*bj+b%bj)*bk,dst=((a-r.y)*r.w+b-r.x)*n+k*bk
+     if(entry===0n)d.absentSamples[(a-r.y)*r.w+b-r.x]+=length
      if(!data)d.values.fill(constant*slope+bias,dst,dst+length)
      else if(type===6)d.values.set(data.subarray(src,src+length),dst)
      else for(let z=0;z<length;z++)d.values[dst+z]=data[src+z]*slope+bias

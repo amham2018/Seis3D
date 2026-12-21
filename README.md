@@ -1,8 +1,19 @@
-# Seis3D 0.8.3 · Survey workstation
+# Seis3D 0.8.4 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## ZGY storage coverage in 0.8.4
+
+**Run QC** shows coverage for selected traces in the loaded ZGY rectangle. **Scan entire file** reads the original volume and creates a separate map, report and findings CSV. Coordinates run in file order, including descending survey axes. Each trace has one map category, with absent storage taking precedence over stored non-finite samples. The findings table lists overlapping checks independently. Map pixels can combine several traces, so use the counts and CSV for exact results.
+
+- **No storage** and **Partial storage** reflect absent full-resolution ZGY bricks. Confirm the intended survey boundary and mute policy before rejecting the delivery. These samples appear as NaN in the viewer.
+- **Stored invalid** covers non-finite decoded samples in allocated bricks. The generic non-finite check includes both unallocated and invalid values.
+- **All zero** requires a complete, finite trace of zeros. Partly missing traces no longer count as dead, even if all available amplitudes are zero.
+- **Live** means the trace is complete, finite and contains a nonzero sample. Other amplitude or geometry checks can still flag it.
+
+New portable caches preserve storage counts. Reopen the original ZGY for caches made with older releases. Run `python benchmark_zgy.py` with the local viewer on port 8173 to check regional and full scans, the edge bin, CSV and HTML evidence and the cache round trip.
 
 ## Survey geometry and shot review in 0.8.3
 

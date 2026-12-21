@@ -106,7 +106,7 @@ function measure(){
  for(let j=0;j<D.count;j++){
   let sum=0,max=0,valid=0,length=D.variable?val(j,16)||D.n:D.n
   for(let i=0;i<length;i++){let x=D.values[j*D.n+i];if(!Number.isFinite(x))continue;sum+=x*x;max=Math.max(max,Math.abs(x));valid++}
-  stats.set([valid?Math.sqrt(sum/valid):NaN,valid?max:NaN,+(valid>0&&!max),length-valid],4*j)
+  stats.set([valid?Math.sqrt(sum/valid):NaN,valid?max:NaN,+(valid===length&&!max),length-valid],4*j)
  }
 }
 function binKey(j){return val(j,20)+','+val(j,21)}
@@ -159,7 +159,7 @@ function filterTraces(){
  for(let j=0;j<D.count;j++)if(cond.every(([k,l,r])=>(!l||metric(j,k)>=+l)&&(!r||metric(j,k)<=+r)))ids.push(j)
  ids.sort((a,b)=>sign*(metric(a,sort)-metric(b,sort)));usePool(ids)
 }
-let issues,extraEvidence={}
+let issues,extraEvidence={},selectionCoverage
 const qcModes=new WeakMap()
 function headerMode(d){
  if(d.demo)return 'Demo'
@@ -203,6 +203,7 @@ function qc(){
  const review=new SurveyReview(D,pool.length)
  for(const j of pool)review.add(D,j,j)
  Object.assign(issues,review.finish())
+ selectionCoverage=review.coverage
  if(!D.shape&&bins.size===1&&bins.has('0,0'))issues['Repeated inline / crossline']=[]
  let gaps=volume?G.reduce((a,j)=>a+(j<0),0):null
  panel('Survey QC',`<p id=surveyName></p>
@@ -211,6 +212,7 @@ function qc(){
 <p>${D.region?'Region · local IDs':isWindow()?'Window only':'Loaded dataset'} · Original samples · ${pool.length} selected of ${D.count} loaded traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
  ${headerMode(D)==='Acquisition'?'<button onclick="shotReview()">Shot gather QC</button>':''}
  ${D.format==='ZGY'?'<button onclick="surveyPanel()">Grid footprint</button>':''}
+ ${selectionCoverage?.render()||''}
  <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
  <p>Flags are screening checks. Repeated bins use the entire loaded window and can be expected in prestack data. Empty bins exclude wholly absent lines.</p>
  <div class=row><button onclick="reviewGate()">Sample gate & planned grid</button></div><p id=extraStats></p>
@@ -236,9 +238,10 @@ function qc(){
 function report(){
  const scope=D.region?'Region (source IDs)':isWindow()?'Window only':'Loaded dataset'
  const selected=csvText(compactIds(pool.map(sourceId)))
- const rows=['Check,Count,Trace numbers,Scope,First loaded trace,Loaded,Selected,Total in dataset,Effective interval ms,Override us,Source,Selected IDs in order,Mapping,Criteria,Additional checks,Header checks']
+ const total=D.layout?D.layout.dims[0]*D.layout.dims[1]:D.sourceTotal||D.total||D.count
+ const rows=['Check,Count,Trace numbers,Scope,First loaded trace,Loaded,Selected,Total in dataset,Effective interval ms,Override us,Source,Selected IDs in order,Mapping,Criteria,Additional checks,Header checks,ZGY coverage']
  for(const [check,ids] of Object.entries(issues)){
-  rows.push([check,ids.length,'"'+ids.map(sourceId).join(' ')+'"',scope,metric(0,-1),D.count,pool.length,D.total||D.count,D.dt||'',D.options?.interval||'',csvText(D.name),selected,csvText(JSON.stringify(D.mapping||[])),csvText(criteria),csvText(JSON.stringify(extraEvidence)),csvText(scopeNote(D))].join(','))
+  rows.push([check,ids.length,'"'+ids.map(sourceId).join(' ')+'"',scope,sourceId(0),D.count,pool.length,total,D.dt||'',D.options?.interval||'',csvText(D.name),selected,csvText(JSON.stringify(D.mapping||[])),csvText(criteria),csvText(JSON.stringify(extraEvidence)),csvText(scopeNote(D)),csvText(selectionCoverage?.summary()||'')].join(','))
  }
  download(new Blob([rows.join('\n')],{type:'text/csv'}),'QC.csv')
 }
@@ -648,6 +651,7 @@ async function restoreFile(f){
   if(hash.some((v,i)=>v!==stored[i]))throw Error('Cache checksum failed')
   let d=JSON.parse(new TextDecoder().decode(b.slice(12,end)))
   if(!Number.isInteger(d.n)||!Number.isInteger(d.count)||d.n<=0||d.count<=0||d.count>300000||!Number.isFinite(d.dt)||d.dt<0||typeof d.name!='string'||typeof d.text!='string'||d.shape&&(!Array.isArray(d.shape)||![2,3].includes(d.shape.length)||!d.shape.every(v=>Number.isSafeInteger(v)&&v>0))||!/^(1|2|3|5|6|8|10|11|16|[fiu][1248])$/.test(d.fmt))throw Error('Invalid cache metadata')
+  if(d.absentSamples!==undefined&&(!Array.isArray(d.absentSamples)||d.absentSamples.length!==d.count||d.absentSamples.some(v=>!Number.isSafeInteger(v)||v<0||v>d.n)))throw Error('Invalid coverage metadata')
   d.bin=d.binary?b.slice(end,end+=400):null
   let len=d.shape?0:240*d.count
   if(end+len+4*d.count*d.n!==b.byteLength)throw Error('Inconsistent cache')
@@ -941,14 +945,15 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.8.3 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.8.4 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
- <h2>Deliverable and scope</h2>${table({'Source':D.name,'Data':D.demo?'Demo':D.shape?D.format||'Array · index axes':(D.su?'SU':'SEG-Y rev '+D.rev)+(D.little?' · little endian':' · big endian'),'Loaded trace IDs':metric(0,-1)+'–'+metric(D.count-1,-1)+(D.region?' · '+D.region:' of '+(D.total||D.count)),'Geometry':grid,'Samples per trace':(D.variable?'Up to ':'')+D.n,'First sample':D.depthStep?D.depthOrigin+' m':D.dt?originTime+' ms':'Index 0','Effective interval':interval,'Binary interval':D.bin?(D.binaryDt||0)+' ms':'Not applicable','Interval override':D.options?.interval?D.options.interval+' µs':'None'})}
+ <h2>Deliverable and scope</h2>${table({'Source':D.name,'Data':D.demo?'Demo':D.shape?D.format||'Array · index axes':(D.su?'SU':'SEG-Y rev '+D.rev)+(D.little?' · little endian':' · big endian'),'Loaded traces':D.region?D.count+' · '+D.region:metric(0,-1)+'–'+metric(D.count-1,-1)+' of '+(D.total||D.count),'Geometry':grid,'Samples per trace':(D.variable?'Up to ':'')+D.n,'First sample':D.depthStep?D.depthOrigin+' m':D.dt?originTime+' ms':'Index 0','Effective interval':interval,'Binary interval':D.bin?(D.binaryDt||0)+' ms':'Not applicable','Interval override':D.options?.interval?D.options.interval+' µs':'None'})}
  <h2>Amplitude evidence</h2>${table({'Finite samples':valid,'Non-finite samples':missing,'Sample-weighted RMS':valid?fmt(Math.sqrt(squares/valid)):'Unavailable','Absolute peak':valid?fmt(peak):'Unavailable'})}
- <p>Original decoded amplitudes, excluding non-finite values and padding. Header checks use current in-memory values. Dead means all finite samples are zero. The peak threshold uses the upper middle nonzero trace peak in the selection.</p>
+ <p>Original decoded amplitudes, excluding non-finite values and padding. Header checks use current in-memory values. Dead means every sample is finite and zero. The peak threshold uses the upper middle nonzero trace peak in the selection.</p>
  ${amplitudePlot(pool.length,i=>stats[4*pool[i]],'Selection order')}
+ ${selectionCoverage?.render()||''}
  ${gridFootprint()}
  ${headerMode(D)==='Acquisition'&&shots.length<D.count?'<h2>Shot gathers · first 20 selected shot IDs</h2><p>'+shotNote+'</p>'+shotTable(shotSummary()):''}
  <h2>Trace findings</h2><table><thead><tr><th>Check</th><th>Traces</th><th>Share</th><th>First IDs</th></tr></thead><tbody>${findings}</tbody></table>
@@ -1051,6 +1056,7 @@ class SurveyReview{
  constructor(data,size,full=false){
   this.data=data
   this.full=full
+  if(data.format==='ZGY')this.coverage=new ZgyCoverage(data,full)
   this.stacked=headerMode(data)==='Stacked'
   this.flags={}
   this.peaks=new Float32Array(size)
@@ -1143,9 +1149,18 @@ class SurveyReview{
    if(!x&&run>=Math.max(8,n/4))mute=true
   }
   this.energy+=sq;this.valid+=valid;this.bad+=n-valid
+  if(this.coverage){
+   this.coverage.add(d,j,id,this.full,valid,peak)
+   if(this.coverage.known){
+    const absent=d.absentSamples[j]
+    if(absent===n)flag('ZGY · no stored samples')
+    else if(absent)flag('ZGY · partly stored trace')
+    if(n-valid>absent)flag('ZGY · stored non-finite samples')
+   }
+  }
   this.peaks[i]=peak
   const rms=this.rms[i]=valid?Math.sqrt(sq/valid):NaN
-  if(this.full&&valid&&!peak)flag('Dead traces')
+  if(this.full&&valid===n&&!peak)flag('Dead traces')
   if(this.full&&valid<n)flag('Non-finite samples')
   if(!valid)flag('No finite samples')
   if(peak&&mute)flag('Long zero run')
@@ -1202,12 +1217,13 @@ function scanEntireFile(){
   const flags=review.finish(),rows=Object.entries(flags)
   const elapsed=((performance.now()-started)/1000).toFixed(1)
   const format=data.format||(data.su?'Seismic Unix':data.shape?'NumPy':'SEG-Y rev '+data.rev)
-  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,format,scopeNote(original),'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
+  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,format,review.coverage?.summary(),scopeNote(original),'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
   const flagged=new Set()
   for(const [,ids] of rows)for(const id of ids)flagged.add(id)
   const number=x=>x.toLocaleString('en-US')
   const summary=`<h2>Full survey review</h2><p>${escapeText(data.name)} · ${escapeText(format)} · ${(data.source.size/1e9).toFixed(3)} GB</p>
    <p><b>${number(flagged.size)} of ${number(review.count)} traces flagged</b> · ${elapsed} s · ${number(review.valid)} finite samples · ${number(review.bad)} invalid</p>
+   ${review.coverage?.render()||''}
    <table><tr><th>Screening check</th><th>Count</th><th>Share</th><th>First source IDs</th></tr>
    ${rows.map(([key,v])=>'<tr><td>'+key+'</td><td>'+number(v.length)+'</td><td>'+(100*v.length/review.count).toPrecision(3)+'%</td><td>'+v.slice(0,10).join(', ')+'</td></tr>').join('')}</table>
    <p>Counts overlap. Only triggered checks appear. Review findings against survey specifications before sign-off.</p>`
@@ -1227,7 +1243,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 0.8.3 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 0.8.4 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -1363,4 +1379,56 @@ function shotReview(){
   if(tab!==1){sectionType=3;switchTab(1)}
  }
  show()
+}
+
+// Count full-resolution samples, not brick visits. A brick may cross scan windows.
+class ZgyCoverage{
+ constructor(data,full){
+  const [ny,nx]=full?data.layout.dims:data.shape
+  this.ny=ny;this.nx=nx
+  this.w=Math.min(nx,560);this.h=Math.min(ny,240)
+  this.cells=new Uint8Array(this.w*this.h)
+  this.counts=[0,0,0,0,0,0]
+  this.absent=0;this.invalid=0;this.finite=0
+  this.known=Array.isArray(data.absentSamples)||full
+  this.labels=['Outside selection','Live','All zero','Stored invalid','Partial storage','No storage']
+  this.colors=['#cbd5df','#107c75','#4667bd','#8c3d9e','#e69530','#bd3249']
+ }
+ add(d,j,id,full,valid,peak){
+  const absent=d.absentSamples?.[j]||0
+  const invalid=d.n-valid-absent
+  this.absent+=absent;this.invalid+=invalid;this.finite+=valid
+  const state=absent===d.n?5:absent?4:invalid?3:!peak?2:1
+  this.counts[state]++
+  const index=full?id-1:j
+  const x=Math.floor(index%this.nx*this.w/this.nx)
+  const y=Math.floor(Math.floor(index/this.nx)*this.h/this.ny)
+  const pos=y*this.w+x
+  this.cells[pos]=Math.max(state,this.cells[pos])
+ }
+ summary(){
+  if(!this.known)return 'Storage history unavailable in this cache. Reopen the original ZGY.'
+  return this.finite+' finite samples · '+this.absent+' unstored samples · '+this.invalid+' stored non-finite samples'
+ }
+ render(){
+  if(!this.known)return '<p>'+this.summary()+'</p>'
+  const canvas=document.createElement('canvas')
+  canvas.width=this.w;canvas.height=this.h
+  const g=canvas.getContext('2d')
+  const pixels=g.createImageData(this.w,this.h)
+  const palette=this.colors.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)).concat(255))
+  this.cells.forEach((v,i)=>pixels.data.set(palette[v],i*4))
+  g.putImageData(pixels,0,0)
+  // Outline rare categories without changing their actual footprint or counts.
+  const markers=[]
+  this.cells.forEach((state,i)=>{
+   if(state<2||this.counts[state]>8)return
+   const x=100*(i%this.w+.5)/this.w,y=100*(Math.floor(i/this.w)+.5)/this.h
+   markers.push(`<span style="position:absolute;left:${x}%;top:${y}%;width:11px;height:11px;border:2px solid white;box-shadow:0 0 0 2px ${this.colors[state]};border-radius:50%;transform:translate(-50%,-50%)"></span>`)
+  })
+  const legend=this.labels.map((s,i)=>'<span style="white-space:nowrap"><b style="color:'+this.colors[i]+'">■</b> '+s+' '+(i?this.counts[i].toLocaleString('en-US'):(this.nx*this.ny-this.counts.reduce((a,b)=>a+b,0)).toLocaleString('en-US'))+'</span>').join(' &nbsp; ')
+  return `<section style="break-inside:avoid"><h3>ZGY trace coverage</h3><p>${this.summary()}</p>
+  <div style="position:relative;margin:10px"><img alt="Trace coverage in file order" style="display:block;width:100%;height:160px;image-rendering:pixelated" src="${canvas.toDataURL()}" >${markers.join('')}</div>
+  <p>${legend}</p><small>${markers.length?'Rings highlight rare categories. ':''}File order · inline rows ↓ · crossline columns → · ${this.ny} × ${this.nx} bins. Later legend categories take priority in shared pixels. Unstored samples may be intentional survey gaps. Check the planned footprint.</small></section>`
+ }
 }
