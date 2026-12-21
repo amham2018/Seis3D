@@ -78,7 +78,7 @@ async function zgy(file,selected){
  }
  const details={indexFallback:!!d.indexAxes,revision:u(4),dimensions:dims,origin,step,brick,storage:['Int8',,'Int16',,,,'Float32'][type],
   vertical:['Unknown','Depth','Two-way time','One-way time'][domain]||'Unknown',verticalToSI:unit,
-  horizontalToSI:dbl(325),controlPoints:sequence(4,0,1).map(i=>[f(228+i*4),f(244+i*4),dbl(260+i*8),dbl(292+i*8)])}
+  horizontalDimension:head.getUint8(324),horizontalToSI:dbl(325),controlPoints:sequence(4,0,1).map(i=>[f(228+i*4),f(244+i*4),dbl(260+i*8),dbl(292+i*8)])}
  const [bi,bj,bk]=brick,[ni,nj,nk]=count
  const firstI=Math.floor(r.y/bi),lastI=Math.ceil((r.y+r.h)/bi),firstJ=Math.floor(r.x/bj),lastJ=Math.ceil((r.x+r.w)/bj)
  const size=product(brick)*bytes,low=f(22),high=f(26),span=2**(8*bytes)

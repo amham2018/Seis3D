@@ -1,5 +1,5 @@
-const version = 'seis3d-shell-17'
-const files = ['./','./formats.js','./zfp.wasm','./parquet.js','./THIRD_PARTY.txt','./studio.js','./interpret.js','./appearance.js','./index.html','./manifest.webmanifest','./icon192.png','./icon512.png','./LICENSE.txt']
+const version = 'seis3d-shell-19'
+const files = ['./','./formats.js','./zfp.wasm','./parquet.js','./THIRD_PARTY.txt','./studio.js','./proj4.js','./coordinates.js','./earth.js','./location.js','./interpret.js','./appearance.js','./index.html','./manifest.webmanifest','./icon192.png','./icon512.png','./LICENSE.txt']
 self.addEventListener('install', e => e.waitUntil(
   caches.open(version).then(cache => cache.addAll(files)).then(() => self.skipWaiting())
 ))

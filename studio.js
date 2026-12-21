@@ -122,6 +122,7 @@ function attribute(j,i){
 }
 const lab=$('lab'),closeLab=()=>lab.close(),num=id=>Number($(id).value)
 function panel(title,html){
+ lab.style.removeProperty('width')
  lab.innerHTML='<button class=close onclick="closeLab()">Close</button><h2>'+title+'</h2>'+html+'<output id=warning></output>'
  if(!lab.open)lab.showModal();lab.scrollTop=0
 }
@@ -216,7 +217,7 @@ function qc(){
  ${selectionCoverage?.render()||''}
  <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
  <p>Flags are screening checks. Repeated bins use the entire loaded window and can be expected in prestack data. Empty bins exclude wholly absent lines.</p>
- <div class=row><button onclick="reviewGate()">Sample gate & planned grid</button></div><div id=extraStats></div>
+ <div class=row><button onclick="reviewGate()">Sample gate & planned grid</button><button onclick="surveyLocation()">Earth map</button></div><div id=extraStats></div>
  <details><summary>Client report · printable HTML</summary>
  <div class=row><label>Client <input id=clientName></label><label>Project <input id=projectName></label><label>Reviewer <input id=reviewer></label></div>
  <label>Review notes and agreed criteria<textarea id=reviewNotes rows=4 style="width:100%"></textarea></label>
@@ -271,12 +272,14 @@ function editValues(){
   test['set'+t](0,v);if(!Number.isFinite(test['get'+t](0))||(!t.startsWith('Float')&&test['get'+t](0)!=v))throw Error('Value outside field range')
   let data=new Uint8Array(pool.length*w)
   pool.forEach((j,k)=>{let a=j*240+p-1;data.set(D.headers.subarray(a,a+w),k*w);H['set'+t](a,v,D.little)})
+  surveyLocations.delete(D)
   undo.push({p,w,data,ids:pool.slice()});if(undo.length>8)undo.shift()
   defineField()
  }catch(e){warn(e.message)}
 }
 function undoEdit(){
  let op=undo.pop();if(!op)return warn('No edits to undo')
+ surveyLocations.delete(D)
  op.ids.forEach((j,k)=>D.headers.set(op.data.subarray(k*op.w,(k+1)*op.w),j*240+op.p-1));closeLab();switchTab(3)
 }
 // Radix-2 transform shared by trace processing and spectrum views
@@ -946,7 +949,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.8.6 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.8.8 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -962,6 +965,7 @@ function clientReport(){
  ${D.format?'<h2>Source information</h2><p>'+esc(D.region||'Full input')+' · '+esc(D.indexAxes?'Missing ZGY step · index positions used':D.format==='ZGY'?'Survey annotation axes':D.bins?'Trace bin columns':'Index axes')+'</p><p>'+esc(D.text.slice(0,1500))+(D.text.length>1500?'…':'')+'</p>':D.shape?'<p>Array inputs have no native trace headers. Verify axes, units and timing against source metadata.</p>':'<h2>Selected trace header ranges</h2>'+table(ranges)+'<p>Byte positions start at 1. Coordinates include the trace scalar. Confirm units and CRS independently. Interval words are in µs.</p>'}
  ${overlayData?'<h2>AI layer screening</h2>'+table({'Array':overlayName,'Finite predictions':predicted,['At or above '+threshold]:above,'Outside [0, 1]':outside})+'<p>Range checks apply to probabilities. Confirm registration and compare against labeled references to assess accuracy.</p>':''}
  ${selectionGrid?.render()||''}
+ ${locationReport()}
  ${Object.keys(extraEvidence).length?'<h2>Additional checks</h2>'+table(extraEvidence):''}
  <h2>Reproduction details</h2><p>${esc(criteria)}</p>
  ${table({'Header checks':scopeNote(D),'Grid bytes':D.shape?'Array axes':D.su&&!D.mapping?'Unmapped':(D.mapping||[189,193]).join(', '),'Display processing (excluded)':pipeline||'None','Source IDs in order':compactIds(pool.map(sourceId))})}
@@ -1262,7 +1266,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 0.8.6 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 0.8.8 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -1310,8 +1314,9 @@ function reviewGate(){
  const area=$('extraStats')
  if($('planY'))return $('planY').focus()
  area.innerHTML='<label>First sample <input id=gateA type=number value=0></label> '+input('gateB','Last sample',D.n-1,1)+
-  '<p>Optional planned grid. Enter first, last and positive step, separated by commas. Measure checks the selection. Scan entire file uses the same grid across all original records. Array axes without annotations use index positions.</p><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label> <details id=boundaryTools><summary>Boundary and exclusions · optional CSV</summary><p>Enter inline and crossline vertices in perimeter order. Use boundary for the outer ring and exclude1, exclude2, … for holes. Without an outer ring the grid rectangle is used. Outer edges count, exclusion edges do not. Use annotation numbers, never world XY.</p><input id=boundaryFile type=file accept=".csv,.txt"><textarea id=boundaryText aria-label="Boundary vertices" style="width:100%;font:13px monospace" rows=6 placeholder="ring,inline,crossline&#10;boundary,100,900&#10;boundary,200,900&#10;boundary,150,1100"></textarea><button id=clearBoundary>Clear boundary</button></details><button id=checkGate>Measure selection</button>'+(D.source&&isWindow()||regionSources.has(D)?'<button class=primary id=scanPlan>Scan entire file</button>':'')+'<div id=gateResult></div>'
+  '<p>Optional planned grid. Enter first, last and positive step, separated by commas. Measure checks the selection. Scan entire file uses the same grid across all original records. Array axes without annotations use index positions.</p><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label> <details id=boundaryTools><summary>Boundary and exclusions · optional CSV</summary>' +boundaryControls()+'<input id=boundaryFile type=file accept=".csv,.txt"><textarea id=boundaryText aria-label="Boundary vertices" style="width:100%;font:13px monospace" rows=6 placeholder="ring,inline,crossline&#10;boundary,100,900&#10;boundary,200,900&#10;boundary,150,1100"></textarea><button id=clearBoundary>Clear boundary</button></details><button id=checkGate>Measure selection</button>'+(D.source&&isWindow()||regionSources.has(D)?'<button class=primary id=scanPlan>Scan entire file</button>':'')+'<div id=gateResult></div>'
  if($('scanPlan'))$('scanPlan').onclick=scanEntireFile
+ setupBoundaryControls()
  const file=$('boundaryFile'),text=$('boundaryText')
  file.onchange=async()=>{
   const f=file.files[0]
@@ -1323,16 +1328,17 @@ function reviewGate(){
    if(file.files[0]!==f)return
    text.value=body
    if(!body.trim())throw Error('Empty boundary file. Replace or clear it before scanning.')
-   parseBoundary(body)
+   parseBoundary(body,$('vertexMode').value)
    warn('')
   }catch(e){if(file.files[0]===f){text.dataset.invalid=e.message;warn(e.message)}}
   finally{if(file.files[0]===f){text.disabled=false;file.value=''}}
  }
+ $('vertexMode').addEventListener('change',()=>{if(text.value.trim())delete text.dataset.invalid})
  text.oninput=()=>{delete text.dataset.invalid}
  $('clearBoundary').onclick=()=>{
   file.value='';text.disabled=false;text.value='';text.dispatchEvent(new Event('input',{bubbles:true}));warn('')
  }
- area.oninput=()=>{selectionGrid=null;extraEvidence={};$('gateResult').innerHTML=''}
+ area.oninput=()=>{warn('');selectionGrid=null;extraEvidence={};$('gateResult').innerHTML=''}
  $('checkGate').onclick=()=>{
   let plan
   try{plan=readGridPlan('Selected traces')}catch(e){return warn(e.message)}
@@ -1509,7 +1515,7 @@ class PlannedGrid{
    'Missing planned bins':this.total-this.keys.size,'Missing inlines':this.expected[0]-this.lines[0].size,
    'Missing crosslines':this.expected[1]-this.lines[1].size,'Repeated bins':this.repeat.size,'Off-grid traces':this.outside.length,...(this.mask?{'Excluded positions':this.ny*this.nx-this.total,'Traces outside footprint':this.excluded.length}:{})}
  }
- summary(){return Object.entries(this.stats()).map(row=>row.join(' ')).join(' · ')}
+ summary(){return (this.mask?.registration?this.mask.registration+' · ':'')+Object.entries(this.stats()).map(row=>row.join(' ')).join(' · ')}
  render(){
   const canvas=document.createElement('canvas'),w=canvas.width=Math.min(this.nx,600),h=canvas.height=Math.min(this.ny,240)
   const ctx=canvas.getContext('2d'),hits=new Uint32Array(w*h),repeated=new Uint8Array(w*h)
@@ -1542,6 +1548,7 @@ class PlannedGrid{
    return ids.join(', ')||'None'
   }
   const footprint=this.mask?`<p><b style="color:#b4c0ce">■</b> Outside footprint · ${(this.nx*this.ny-n).toLocaleString('en-US')} positions excluded · ${this.excluded.length.toLocaleString('en-US')} delivered traces outside footprint</p>
+  ${this.mask.registration?'<p><b>Coordinate conversion</b><br>'+escapeText(this.mask.registration)+'</p>':''}
   <details><summary>Boundary vertices · inline, crossline</summary>${Array.from(this.mask.rings,([name,pts])=>'<p>'+escapeText(name)+' · '+pts.map(p=>p.join(', ')).join(' / ')+'</p>').join('')}</details>`:''
   return `<section style="break-inside:avoid"><h3>Planned grid · ${this.scope}</h3>
    <p><b>${this.keys.size.toLocaleString('en-US')} of ${n.toLocaleString('en-US')} bins occupied</b> · ${(n-this.keys.size).toLocaleString('en-US')} missing · ${this.repeat.size} repeated · ${this.outside.length} off-grid trace${this.outside.length===1?'':'s'}</p>
@@ -1553,15 +1560,19 @@ class PlannedGrid{
  }
  download(){
   const [[y0,,dy],[x0,,dx]]=this.axes
-  const parts=['Source,Scope,Planned inline start,Planned inline end,Inline step,Planned crossline start,Planned crossline end,Planned crossline step,Finding,Inline,First crossline,Last crossline,Crossline step,Source trace ID,Count\n']
+  const parts=['Source,Scope,Planned inline start,Planned inline end,Inline step,Planned crossline start,Planned crossline end,Planned crossline step,Finding,Inline,First crossline,Last crossline,Crossline step,Source trace ID,Count,Input X or longitude,Input Y or latitude\n']
   const prefix=[csvText(this.name),this.scope,...this.axes.flat()].join(',')+','
   let chunk=''
   function emit(values){
-   chunk+=prefix+values.join(',')+'\n'
+   chunk+=prefix+values.join(',')+(values.length===7?',,':'')+'\n'
    if(chunk.length>262144){parts.push(chunk);chunk=''}
   }
   emit(['Planned bins','',x0,this.axes[1][1],dx,'',this.total])
-  if(this.mask)for(const [name,points] of this.mask.rings)for(const [il,xl] of points)emit(['Vertex '+name,il,xl,'','','',''])
+  if(this.mask?.registration)emit([csvText('Registration '+this.mask.registration),'','','','','',''])
+  if(this.mask)for(const [name,points] of this.mask.rings)points.forEach(([il,xl],index)=>{
+   const original=this.mask.original?.get(name)[index]||['','']
+   emit(['Vertex '+name,il,xl,'','','','',...original])
+  })
   for(const [name,count] of Object.entries(this.stats()).slice(2))emit([name,'','','','','',count])
   for(let x=0;x<this.nx;x++)if(this.required(1,x)&&!this.lines[1].has(x))emit(['Missing crossline','',x0+x*dx,x0+x*dx,dx,'',1])
   const sorted=Array.from(this.keys).sort((a,b)=>a-b)
@@ -1604,11 +1615,14 @@ function readGridPlan(scope){
  return new PlannedGrid(axes,scope,boundary)
 }
 
-// Vertices are in annotation space, never projected world coordinates.
-function parseBoundary(text){
+function parseBoundary(text,mode='grid'){
  const rings=new Map()
  const rows=text.trim().split(/\r?\n/)
- if(rows[0].replace(/\s/g,'').toLowerCase()==='ring,inline,crossline')rows.shift()
+ const header={grid:'ring,inline,crossline',geo:'ring,longitude,latitude',xy:'ring,x,y',utm:'ring,x,y'}[mode]
+ if(/^ring,/i.test(rows[0].replace(/\s/g,''))){
+  if(rows[0].replace(/\s/g,'').toLowerCase()!==header)throw Error('Coordinate mode requires CSV header '+header)
+  rows.shift()
+ }
  for(const row of rows){
   if(!row.trim())continue
   const parts=row.split(',').map(s=>s.trim())
@@ -1666,7 +1680,7 @@ function polygonRow(points,y,nx){
  },[])
 }
 function planMask(plan,text){
- const rings=parseBoundary(text),{nx,ny,axes:[[y0,,dy],[x0,,dx]]}=plan
+ const {rings,original,registration}=registerBoundary(text),{nx,ny,axes:[[y0,,dy],[x0,,dx]]}=plan
  const polygons=Array.from(rings,([name,points])=>[name,points.map(([y,x])=>[(y-y0)/dy,(x-x0)/dx])])
  if(ny*polygons.reduce((n,p)=>n+p[1].length,0)>30000000)throw Error('Simplify the boundary or narrow the inline range for this browser scan.')
  const outer=polygons.find(p=>p[0]==='boundary')?.[1]
@@ -1693,5 +1707,5 @@ function planMask(plan,text){
  if(!total)throw Error('No planned bin centres remain. Check axis order and boundary coordinates.')
  let count=0
  for(let i=0;i<nx;i++){if(i)columns[i]+=columns[i-1];if(columns[i])count++}
- return {rows,columns,total,expected:[lines,count],rings}
+ return {rows,columns,total,expected:[lines,count],rings,original,registration}
 }

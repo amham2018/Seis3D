@@ -1,12 +1,26 @@
-# Seis3D 0.8.6 · Survey workstation
+# Seis3D 0.8.8 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
-## Survey boundaries and exclusions in 0.8.6
+## Earth map in 0.8.8
 
-In **Run QC → Sample gate & planned grid**, enter both axis ranges and expand **Boundary and exclusions**. Paste vertices or open a local CSV. Each line gives the ring name, inline and crossline. Use survey annotations in perimeter order. Projected world XY, latitude and longitude must be converted to annotation coordinates before use.
+Open **Earth map** from the workbench or Survey scan. Seis3D checks decoded SEG-Y text (EBCDIC or ASCII) for an EPSG identifier or WGS84 with a UTM zone and hemisphere. It plots the loaded traces, including traces outside the active selection. Review the coordinate pair, position and skipped count. Choose **World**, **Region** or **Local** for context. The north-up detail shows each usable position with approximate dimensions. Natural Earth outlines are generalised and unsuitable for navigation or legal boundaries.
+
+If the CRS is missing or ambiguous, click the approximate survey region on the world map. This suggests a six-degree WGS84 UTM zone. Verify the datum, zone and hemisphere with the supplier and correct the code before **Map survey**. A region alone cannot establish the CRS. Special zones, including Norway and Svalbard, may require manual correction. Never reinterpret a different datum as WGS84.
+
+- WGS84 UTM in metres uses EPSG 32601–32660 or 32701–32760. SEG-Y requires linear coordinate units and a metric measurement system. Verify metres independently for SU. ZGY needs consistent control points and declared horizontal metres.
+- EPSG 4326 uses X longitude and Y latitude in decimal degrees or arc seconds (trace unit 3 or 2). SEG-Y and SU use the coordinate scalar at byte 71. Select source, receiver or SEG-Y revision 1+ CDP coordinates as appropriate.
+- **Confirm location for client report** saves the displayed map with the current loaded dataset for the selection report. Reconfirm after changing the input or editing headers. Mapping runs in the browser without remote map tiles.
+
+## Survey boundaries and exclusions in 0.8.8
+
+In **Run QC → Sample gate & planned grid**, enter both axis ranges and expand **Boundary and exclusions**. Paste vertices or open a local CSV. Each line gives the ring name, inline and crossline. Use survey annotations in perimeter order. Alternatively, choose native survey XY or WGS84 UTM (CSV header `ring,x,y`) or WGS84 geographic coordinates (`ring,longitude,latitude`, decimal degrees). Confirm the survey CRS, units and axis order independently. For WGS84 conversion enter the survey UTM EPSG code (32601–32660 north or 32701–32760 south) and the source code for UTM input. Conversion uses bundled Proj4js locally. Other datums require matching native XY.
+
+SEG-Y revision 1+ needs linear CDP XY at bytes 181 and 185 scaled by byte 71. The affine fit checks every loaded trace with a maximum residual of 0.1 annotation units. Window fits extrapolate beyond the loaded area. ZGY requires consistent control points. WGS84 conversion requires declared metres. Edges are straight between converted vertices. Densify long geographic edges before import. Converted values within 1e-7 of integer annotations snap to those integers. Measure the selection and check the footprint before scanning. Export the findings CSV for paired input and converted vertices.
+
+Test with `python test_coordinates.py` against localhost port 8173 using NumPy, segyio, pyproj, Python Playwright and Chromium.
 
 ```csv
 ring,inline,crossline
