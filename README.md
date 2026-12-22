@@ -1,4 +1,4 @@
-# Seis3D 0.8.8 · Survey workstation
+# Seis3D 0.8.9 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
