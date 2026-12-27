@@ -88,6 +88,9 @@ function mapGeometry(){
   if(D.bin&&new DataView(D.bin).getInt16(28,D.little)===5&&!$('stacked').checked)throw Error('Verify stacked geometry before overriding shot sorting.')
   if(timingIssue||D.variable)throw Error('Uniform timing and length are required for a 3D grid.')
   if(D.region)throw Error('Choose the mapping when indexing the original file.')
+  // A different set of neighboring bins invalidates spatial attributes.
+  processor?.terminate()
+  if(backup&&spatialResult)clearProcess()
   D.mapping=m;D.gridConfirmed=$('stacked').checked;closeLab();loadData(D,true)
   if(!volume)say('Mapping set • check survey warnings or index the entire file')
  }catch(e){warn(e.message)}
@@ -584,7 +587,7 @@ function drawRuler(a,b,w,h,m,n,id){
 
 // Probe with the same worker that decodes the survey. No amplitude allocation.
 function segyDialog(f){
- const formats=[0,1,2,3,5,6,8,10,11,16]
+ const formats=[0,1,2,3,5,6,8,10,11,16,7,9,12,15]
  panel('Open SEG-Y',`<p>${escapeText(f.name)} · ${numberText(f.size/1e6)} MB</p>
  <div class=row><button class=primary id=readSegy>Load</button><button id=skipSegy>Skip · use defaults</button></div>
  <form id=segySettings>
@@ -595,7 +598,7 @@ function segyDialog(f){
  <label>Byte order ${choice('endian',['Auto','Big','Little'])}</label></div>
  <details><summary>Record layout overrides</summary>
  <p>Leave blank to read the file headers. A sample count forces fixed records.</p>
- <label>Samples ${choice('encoding',['Auto','1 IBM32','2 Int32','3 Int16','5 IEEE32','6 IEEE64','8 Int8','10 UInt32','11 UInt16','16 UInt8'])}</label>
+ <label>Samples ${choice('encoding',['Auto','1 IBM32','2 Int32','3 Int16','5 IEEE32','6 IEEE64','8 Int8','10 UInt32','11 UInt16','16 UInt8','7 Int24','9 Int64','12 UInt64','15 UInt24'])}</label>
  <div class=row>${input('sampleCount','Samples / trace','',1)}${input('sampleInterval','Interval (µs)')}</div>
  ${input('firstByte','First trace byte (1-based)','',1)}</details></form>
  <p id=layoutInfo aria-live=polite></p><div id=traceExamples></div>
@@ -627,7 +630,7 @@ function segyDialog(f){
    if(d.error)return error(d.error)
    $('layoutInfo').textContent='Rev '+d.rev+' · '+(d.little?'little':'big')+' endian · format '+d.fmt+' · sort '+d.sort+
     ' · '+d.n+' samples · '+numberText(d.dt*1000)+' µs · first byte '+(d.start+1)+' · '+
-    (Number.isInteger(d.count)?d.count.toLocaleString()+' traces if fixed':'variable or inconsistent length')
+    (Number.isInteger(d.count)?d.count.toLocaleString()+' traces if fixed':'variable or inconsistent length')+([2,6,9,10,12].includes(d.fmt)?' · Float32 working precision may round samples.':'')
    $('segyText').textContent=d.text
    const rows=d.samples.map(([i,h])=>[i,...mapping.map(p=>h.getInt32(p-1,d.little)),h.getInt32(8,d.little),h.getUint16(114,d.little),h.getUint16(116,d.little)])
    $('traceExamples').innerHTML='<small>Estimated positions assuming fixed records</small><table><tr><th>Trace</th><th>Inline</th><th>Crossline</th><th>Shot</th><th>Samples</th><th>µs</th></tr>'+

@@ -1,8 +1,27 @@
-# Seis3D 0.8.9 · Survey workstation
+# Seis3D 0.9.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## SEG-Y, QC and attributes in 0.9.0
+
+1. Open a survey and check **Open SEG-Y** against the delivery specification. Verify the first record, encoding, interval, byte order and grid bytes. Codes 7, 9, 12 and 15 now cover signed and unsigned 24-bit and 64-bit samples. The display and calculations use float32. Keep the original for exact integer work.
+2. Choose **Run QC → Sample gate & planned grid**. Enter inclusive, zero-based sample bounds and optional minimum and maximum trace RMS. **Measure selection** computes on original finite samples. **Inspect exceptions** selects traces outside the limits or without any finite samples in the gate. **Trace attributes CSV** records source IDs, bins, bounds, valid counts, mean, RMS, absolute peak, first peak sample, crest factor and status. Blank limits leave that side open. A zero RMS has no crest factor. Full-file scans use the complete trace without these optional gate limits.
+3. Choose **Workbench → Attributes**. Pick an output, enter the radius in samples for a windowed measurement, and select **Apply**. For example, radius 8 spans 17 samples in the interior. Use **B** to compare with the source. The job uses the entire loaded window, including traces outside the active selection. Each calculation starts from original samples.
+4. Choose **Export** with the desired result active. SEG-Y includes the output name and nominal window length on text card C05 for windowed attributes. Select NumPy for results containing blanks and save the trace map alongside the array. The portable cache contains original samples. Record the radius and input window when comparing exports.
+
+| Attribute | Calculation |
+| --- | --- |
+| Window RMS | Square root of the mean of squared amplitudes |
+| Mean absolute amplitude | Mean of absolute amplitudes |
+| Window energy | Sum of squared amplitudes without sample interval weighting |
+| Amplitude standard deviation | Population standard deviation about the local mean |
+| 3D semblance | Sum of squared trace sums divided by trace count times total squared amplitude, over a 3 × 3 neighborhood and the vertical gate |
+
+Windows shorten at trace ends. Single-trace statistics omit nonfinite samples. Missing central samples remain blank. Semblance uses a regular grid with unique occupied bins, skips absent bins and needs at least two traces. A vertical sample contributes only when all participating traces have finite amplitudes there. Zero energy yields a blank. The calculation has no dip correction. Dipping events, grid edges and cropped neighborhoods affect the result. Load a one-bin margin around a target area when possible.
+
+Read the [audit and validation notes](AUDIT.md) for scope, regression coverage and remaining limits.
 
 ## Earth map in 0.8.8
 
@@ -181,9 +200,9 @@ Choose Open file or drop SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ, BIN, RAW or a S
 
 ## Reader boundaries
 
-SEG-Y rev 0/1 and conventional 2.0/2.1 layouts with standard 240-byte headers, known text block count, no extra trace headers or trailers. Sample formats 1, 2, 3, 5, 6, 8, 10, 11 and 16 are decoded into float32. SU uses fixed trace length with inferred byte order and IEEE float32. Check inference against known traces.
+SEG-Y rev 0/1 and conventional 2.0/2.1 layouts with standard 240-byte headers, known text block count or a −1 count with a terminating `((SEG: EndText))` stanza within the 16 MiB header limit, no extra trace headers or trailers. Sample formats 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 15 and 16 are decoded into float32. SU uses fixed trace length with inferred byte order and IEEE float32. Check inference against known traces.
 
-Larger surveys open as bounded windows of up to 300,000 traces or approximately 192 MB decoded including a header allowance. Reading, caches, exports, rendering and processing can require additional memory. Eligible SEG-Y windows render in 3D. Coverage and uniqueness apply only to the current window. Next, Previous and Start retain the import settings. Use Index whole file for a specific region. Variable-length indexing scans header offsets for nonintegral record counts and unflagged rev 1+ files under 300 MB. Scans stop at two million traces. Some variable or corrupt layouts are rejected. Record delays are applied for uniform timing. Mixed timing uses sample indices in sections. Variable lengths are padded with blanks. Only the loaded window is checked.
+Larger surveys open as bounded windows of up to 300,000 traces or approximately 192 MB decoded including a header allowance. Reading, caches, exports, rendering and processing can require additional memory. Eligible SEG-Y windows render in 3D. Coverage and uniqueness apply only to the current window. Next, Previous and Start retain the import settings. Use Index whole file for a specific region. Variable-length indexing scans header offsets for missing binary sample counts on non-fixed records, nonintegral record counts and unflagged rev 1+ files under 300 MB. Scans stop at two million traces. Some variable or corrupt layouts are rejected. Record delays are applied for uniform timing. Mixed timing uses sample indices in sections. Variable lengths are padded with blanks. Only the loaded window is checked.
 
 NumPy must be C-contiguous real numeric f4/f8 or 1, 2 or 4 byte integer data shaped [trace, sample] or [inline, crossline, sample]. NPZ supports stored or deflated NPY members up to 192 MB uncompressed. Raw arrays require explicit shape and dtype. A portable cache always reopens as a snapshot.
 

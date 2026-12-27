@@ -71,12 +71,12 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <label title="Allow large lobes to cross into neighboring traces"><input type=checkbox id=overlap> Allow trace overlap</label>
 <div id=inkOptions><select id=fillInk aria-label="Lobe colors"><option value=auto>High contrast</option><option value=palette>Palette extremes</option><option value=redblue>Red / blue</option><option value=theme>Theme colors</option><option value=mono>Monochrome</option></select></div></div>
 <label><input id=bases type=checkbox> Zero lines</label><small id=wigNote></small></section><section hidden id=comparison><div class=row><em>A / B</em><small id=refName></small><button class=push style="width:auto" onclick="detachReference()">×</button></div><select id=compareMode onchange="setComparison(this.value)"><option value="a">A · working section</option><option value="b">B · reference</option><option value="diff">Difference · A − B</option><option value="wipe">Swipe · A | B</option><option value="blend">Blend · A + B</option></select><input type=range id=split aria-label="Comparison position" min=0 max=100 value=50 oninput="paint()"><small id=compareLabel></small></section><section id=bench><h3 class=row>Workbench <em class=push>04</em></h3>
-<div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div><small id=summary></small></section>
+<div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="processPanel(true)">Attributes</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div><small id=summary></small></section>
 <section><h3 class=row>Survey <span class="tag push" id=kind></span></h3><div id=name></div><small id=info></small><div style="margin-top:12px"><button id=save onclick="saveCache()">Cache locally</button></div></section>
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
 <section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.8.9<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.9.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -107,13 +107,24 @@ check(m,'Unsupported NPY dtype')
 little=m[1]!='>';fmt=m[2];bytes=+fmt[1];start=p+h.length;n=shape.at(-1);count=shape.slice(0,-1).reduce((a,b)=>a*b);text=h
 }else{
 check(f.size>=3840,'File too short for SEG-Y')
-const u=p=>first.getUint16(p,little),sizes={1:4,2:4,3:2,5:4,6:8,8:1,10:4,11:2,16:1}
-little=options.little??!sizes[u(3224)];fmt=options.fmt||u(3224);bytes=sizes[fmt];check(bytes,'Unsupported SEG-Y sample format')
+const u=p=>first.getUint16(p,little),sizes={1:4,2:4,3:2,5:4,6:8,7:3,8:1,9:8,10:4,11:2,12:8,15:3,16:1}
+const marker=first.getUint32(3296)
+little=options.little??(marker===0x04030201||marker!==0x01020304&&!sizes[u(3224)]);fmt=options.fmt||u(3224);bytes=sizes[fmt];check(bytes,'Unsupported SEG-Y sample format')
 n=u(3220);dt=u(3216)/1000;let major=first.getUint8(3500),minor=first.getUint8(3501)
 if(little&&(major===0&&minor>0||minor===2&&major===1))[major,minor]=[minor,major]
 rev=options.rev??(major+minor/10)
 let ext=options.start?0:rev?first.getInt16(3504,little):0
-check(ext>=0&&rev<=2.1&&(options.rev!=null||minor<=1),'Requires known extended header count and SEG-Y through 2.1')
+if(ext===-1){
+ const end=/\(\(SEG:\s*EndText\)\)/i
+ ext=0
+ while(true){
+  const pos=3600+3200*ext++
+  check(pos+3200<=Math.min(f.size,16777216),'Missing SEG EndText marker within extended header limit')
+  const block=new Uint8Array(await f.slice(pos,pos+3200).arrayBuffer())
+  if(end.test(String.fromCharCode(...block))||end.test(Array.from(block,x=>E[x]).join('')))break
+ }
+}
+check(ext>=0&&rev<=2.1&&(options.rev!=null||minor<=1),'Requires a valid extended header count and SEG-Y through 2.1')
 if(rev>=2){
  check(!first.getUint32(3506,little)&&!first.getInt32(3528,little),'Extra trace headers or trailers unsupported')
  let pos=Number(first.getBigUint64(3520,little))
@@ -125,10 +136,19 @@ n=options.n||n
 if(options.interval)dt=options.interval/1000
 start=options.start||(rev>=2&&Number(first.getBigUint64(3520,little)))||3600+3200*ext
 check(start+240<=f.size,'First trace lies outside the file')
+if(!n){
+ check(rev<1||first.getUint16(3502,little)!==1,'Missing binary sample count in fixed-length SEG-Y. Verify and override the layout.')
+ n=new DataView(await f.slice(start,start+240).arrayBuffer()).getUint16(114,little)
+ check(n,'Missing binary and first trace sample counts')
+}
 count=(f.size-start)/(240+n*bytes);bin=first.buffer.slice(3200,3600)
 check(start<=16777216,'Extended text too large')
-let raw=new Uint8Array(await f.slice(0,start).arrayBuffer()),eb=raw.slice(0,3200).filter(x=>x==64).length>raw.slice(0,3200).filter(x=>x==32).length
-for(let i=0;i<start;i+=80)if(i<3200||i>=3600)text+=Array.from(raw.slice(i,Math.min(i+80,start)),x=>eb?E[x]:String.fromCharCode(x)).join('')+'\n'
+const raw=new Uint8Array(await f.slice(0,start).arrayBuffer())
+for(let pos=0;pos<start;pos=pos?pos+3200:3600){
+ const block=raw.subarray(pos,pos+3200)
+ const eb=block.filter(x=>x===64).length>block.filter(x=>x===32).length
+ for(let i=0;i<block.length;i+=80)text+=Array.from(block.subarray(i,i+80),x=>eb?E[x]:String.fromCharCode(x)).join('')+'\n'
+}
 }
 let stride=n*bytes+(np?0:240)
 if(np)check(start+count*stride===f.size,'NumPy shape does not match payload')
@@ -143,13 +163,14 @@ if(probe){
  return postMessage({samples,rev,little,fmt,n,dt,start,text,count,sort:first.getInt16(3228,little)})
 }
 if(!np&&!su&&rev>=1&&first.getUint16(3502,little)===1)check(Number.isInteger(count),'Fixed-length file size conflicts with binary sample count')
-if(!options.n&&!np&&!su&&(!Number.isInteger(count)||(!first.getUint16(3502,little)&&rev>=1&&f.size<300000000))){
+if(!options.n&&!np&&!su&&(!binaryN||!Number.isInteger(count)||(!first.getUint16(3502,little)&&rev>=1&&f.size<300000000))){
  let pos=start,reader=new FileReaderSync(),buffer,base=-1,offsets=[],longest=0
  while(pos<f.size){
   check(pos+240<=f.size,'Incomplete trace header')
   if(!buffer||pos-base+240>buffer.byteLength){base=pos;buffer=new DataView(reader.readAsArrayBuffer(f.slice(base,base+8388608)))}
-  let len=buffer.getUint16(pos-base+114,little)||n
-  check(len&&pos+240+len*bytes<=f.size,'Truncated trace '+(offsets.length+1))
+  let len=buffer.getUint16(pos-base+114,little)||binaryN
+  check(len,'Missing sample count at trace '+(offsets.length+1))
+  check(pos+240+len*bytes<=f.size,'Truncated trace '+(offsets.length+1))
   offsets.push(pos);longest=Math.max(longest,len);pos+=240+len*bytes
   check(offsets.length<=2000000,'Variable trace scan limit reached')
  }
@@ -171,7 +192,7 @@ for(let j=base;j<end;j++){
 let p=posAt(j)-posAt(base),length=n
 if(!np){
 headers.set(new Uint8Array(d.buffer,p,240),j*240)
-let len=d.getUint16(p+114,little);if(variable)length=len||n;else if(fixed&&len&&len!==n)meta.lengthConflicts++;else if(len&&len!==n&&n<=65535){
+let len=d.getUint16(p+114,little);if(variable)length=len||binaryN;else if(fixed&&len&&len!==n)meta.lengthConflicts++;else if(len&&len!==n&&n<=65535){
  if(!su&&!rev&&!overlay)return postMessage({error:'Trace length mismatch',layoutConflict:{id:offset+j+1,n,len,total}})
  throw Error('Trace length mismatch at '+(offset+j+1))
 }
@@ -185,10 +206,18 @@ case 5:case 'f4':x=d.getFloat32(p,little);break
 case 6:case 'f8':x=d.getFloat64(p,little);break
 case 2:case 'i4':x=d.getInt32(p,little);break
 case 3:case 'i2':x=d.getInt16(p,little);break
+case 7:case 15:{
+ const word=d.getUint8(p+(little?2:0))*65536+d.getUint8(p+1)*256+d.getUint8(p+(little?0:2))
+ x=fmt===7&&word>=8388608?word-16777216:word
+ break
+}
+case 9:x=Number(d.getBigInt64(p,little));break
+case 12:x=Number(d.getBigUint64(p,little));break
 case 16:case 'u1':x=d.getUint8(p);break
 case 11:case 'u2':x=d.getUint16(p,little);break
 case 10:case 'u4':x=d.getUint32(p,little);break
-default:x=d.getInt8(p)
+case 8:case 'i1':x=d.getInt8(p);break
+default:throw Error('Unsupported sample encoding')
 }
 values[j*n+k]=Number.isFinite(Math.fround(x))?x:NaN
 }}
@@ -447,7 +476,7 @@ if(click&&k===2&&ruler&&ruler.points.length<2){velocityPoint(j,z);return ''}
 if(click&&!flat&&(click==='pick'||pencil)){pickHorizon(j,z);return ''}if(click){Z=flat?Z:z;linkTrace(j);switchTab(5)}
 return 'Trace '+metric(j,-1)+' · '+verticalTitle()+' '+verticalValue(flat?Z:z)+' · '+readValues(j,flat?Z:z)}}
 function plot(){
-let n=D.variable?Math.min(val(trace,16)||D.n,D.n):D.n,w=(W-150)*zoom,h=(L-180)*zoom*V,[a,b]=frame(w,h,t=>+((D.depthOrigin??traceStart(trace))+t*(n-1)*(D.depthStep||traceStep(trace))).toFixed(3),t=>((1-2*t)*limit).toPrecision(3))
+let n=D.variable?Math.min(val(trace,16)||D.binaryN||D.n,D.n):D.n,w=(W-150)*zoom,h=(L-180)*zoom*V,[a,b]=frame(w,h,t=>+((D.depthOrigin??traceStart(trace))+t*(n-1)*(D.depthStep||traceStep(trace))).toFixed(3),t=>((1-2*t)*limit).toPrecision(3))
 for(let i=0;i<=10;i++){line([a+w*i/10,b],[a+w*i/10,b+h],'#233141');line([a,b+h*i/10],[a+w,b+h*i/10],i==5?'#74879b':'#233141')}
 c.beginPath();let sum=0,peak=0,valid=0,connected=false
 for(let i=0;i<n;i++){let v=amp(trace,i);if(!Number.isFinite(v)){connected=false;continue}

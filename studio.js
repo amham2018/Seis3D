@@ -104,7 +104,7 @@ function measure(){
  if(stats)return
  stats=new Float64Array(D.count*4)
  for(let j=0;j<D.count;j++){
-  let sum=0,max=0,valid=0,length=D.variable?val(j,16)||D.n:D.n
+  let sum=0,max=0,valid=0,length=D.variable?val(j,16)||D.binaryN||D.n:D.n
   for(let i=0;i<length;i++){let x=D.values[j*D.n+i];if(!Number.isFinite(x))continue;sum+=x*x;max=Math.max(max,Math.abs(x));valid++}
   stats.set([valid?Math.sqrt(sum/valid):NaN,valid?max:NaN,+(valid===length&&!max),length-valid],4*j)
  }
@@ -302,7 +302,91 @@ function fft(r,i,inverse=false){
  }
  if(inverse)for(let j=0;j<n;j++){r[j]/=n;i[j]/=n}
 }
+const attributeNames=['Amplitude','Derivative','Integral','Hilbert','Envelope','Instantaneous phase °','Instantaneous frequency Hz',
+ 'Window RMS','Mean absolute amplitude','Window energy','Amplitude standard deviation','3D semblance']
+let processLabel='',spatialResult=false
+// Fixed spatial aperture per central trace. Skip empty bins, never cross a row boundary.
+function windowAttribute(values,n,{attr,radius,grid,width}){
+ const out=new Float32Array(values.length).fill(NaN)
+ const span=2*radius+1
+ const top=new Float64Array(span),bottom=new Float64Array(span),count=new Uint32Array(span)
+ for(let cell=0;cell<(grid?grid.length:values.length/n);cell++){
+  const j=grid?grid[cell]:cell
+  if(j<0)continue
+  const neighbors=[]
+  if(grid){
+   for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+    const col=cell%width+x,k=grid[cell+y*width+x]
+    if(col>=0&&col<width&&k>=0)neighbors.push(k*n)
+   }
+   if(neighbors.length<2)continue
+  }
+  // Each gate straddles one block boundary. Combine suffixes on the left
+  // with a growing prefix on the right, avoiding subtraction of a large
+  // earlier spike from a cumulative sum. For variance merge Welford moments.
+  let a,b,m
+  function add(z){
+   if(z<0||z>=n)return
+   const v=values[j*n+z]
+   if(!Number.isFinite(v))return
+   if(grid){
+    let sum=0,sq=0
+    for(const base of neighbors){
+     const x=values[base+z]
+     if(!Number.isFinite(x))return
+     sum+=x;sq+=x*x
+    }
+    a+=sum*sum;b+=neighbors.length*sq
+   }else if(attr===10){
+    const delta=v-a
+    a+=delta/(m+1);b+=delta*(v-a)
+   }else if(attr===8)a+=Math.abs(v)
+   else b+=v*v
+   m++
+  }
+  for(let start=-radius;start<n-radius;start+=span){
+   const end=start+span
+   a=b=m=0
+   for(let l=Math.min(end,n)-1;l>=start;l--){
+    add(l)
+    top[l-start]=a;bottom[l-start]=b;count[l-start]=m
+   }
+   a=b=m=0
+   for(let k=0;k<span;k++){
+    const z=start+k+radius
+    if(z>=n)break
+    if(k)add(end+k-1)
+    const total=count[k]+m
+    if(!total||!Number.isFinite(values[j*n+z]))continue
+    const sum=top[k]+a,energy=bottom[k]+b
+    let v
+    switch(attr){
+     case 7:v=Math.sqrt(energy/total);break
+     case 8:v=sum/total;break
+     case 9:v=energy;break
+     case 10:{
+      const correction=(top[k]-a)**2*count[k]*m/total
+      v=Math.sqrt(Math.max(0,(energy+correction)/total))
+      break
+     }
+     case 11:v=energy?Math.max(0,Math.min(1,sum/energy)):NaN;break
+    }
+    if(Number.isFinite(Math.fround(v)))out[j*n+z]=v
+   }
+  }
+ }
+ return out
+}
+function attributeControls(){
+ const kind=num('attr'),windowed=kind>=7
+ $('windowTools').hidden=!windowed
+ $('filterTools').hidden=windowed
+ $('attributeHelp').textContent=kind===11?
+  '3 × 3 loaded bins, no dip correction. Empty bins are skipped. Requires two traces and nonzero energy. Only complete time slices contribute.':
+  'Centered windows shorten at the ends. Missing samples are omitted and missing centers stay blank. Energy is the sum of squares.'
+}
 function transform(values,n,dt,opt){
+ if(opt.attr>=7)return windowAttribute(values,n,opt)
  const out=new Float32Array(values.length),size=2**Math.ceil(Math.log2(n)),r=new Float64Array(size),im=new Float64Array(size),power=new Float64Array(n+1)
  for(let base=0;base<values.length;base+=n){
   r.fill(0);im.fill(0);let avg=0
@@ -340,14 +424,19 @@ function transform(values,n,dt,opt){
  return out
 }
 let processor=null,originalClip=1,newClip=1
-function processPanel(){
- panel('Trace processing',`<p>Recompute the entire loaded window from original samples. Filters use FFT cutoffs. Zero means off. AGC takes precedence over full-trace RMS.</p>
+function processPanel(attributes=false){
+ panel(attributes?'Generate attributes':'Trace processing',`<p>Recompute the entire loaded window from original samples. Toggle original with B. Export the active result from Export.</p>
+ <div class=row><label>Output ${choice('attr',attributeNames,attributes?7:0)}</label></div>
+ <div id=windowTools>${input('windowRadius','Radius in samples',Math.min(8,D.n-1),1)}<p id=attributeHelp></p></div>
+ <div id=filterTools><small>FFT cutoffs in Hz. Zero means off. AGC takes precedence over full-trace RMS.</small>
  <div class=row>${input('dtp','Interval ms',D.dt||1)} ${input('agc','AGC ms',0)} ${input('tg','Gain (1+t)ⁿ',0)}</div>
  <div class=row><label><input type=checkbox id=dc> Remove DC</label><label><input type=checkbox id=rms> RMS normalize</label></div>
  <div class=row>${input('low','Low Hz',0)} ${input('high','High Hz',0)} ${input('notch','Notch Hz',0)} ${input('band','Width Hz',4)}</div>
- <div class=row>${input('phase','Phase °',0)} ${choice('attr',['Amplitude','Derivative','Integral','Hilbert','Envelope','Instantaneous phase °','Instantaneous frequency Hz'])}</div>
+ <div class=row>${input('phase','Phase °',0)}</div></div>
  <div class=row>${input('percent','Clip percentile',99)}<button onclick="clip=percentClip(processed||D.values,num('percent'));paint();closeLab()">Set clip only</button></div>
  <div class=row><button class=primary onclick="applyProcess()">Apply</button><button onclick="toggleProcess()">Compare A / B</button><button onclick="clearProcess()">Restore original</button></div>`)
+ $('attr').onchange=attributeControls
+ attributeControls()
 }
 function percentClip(arr,p){
  let s=[],step=Math.ceil(arr.length/150000)
@@ -359,24 +448,38 @@ function percentClip(arr,p){
 }
 function applyProcess(){
  let dt=num('dtp'),opt={agc:num('agc')?Math.max(1,Math.round(num('agc')/(2*dt))):0,dc:$('dc').checked,rms:$('rms').checked,timeGain:num('tg'),low:num('low'),high:num('high'),notch:num('notch'),band:num('band'),phase:num('phase'),attr:num('attr')}
- if(D.depthStep&&(opt.agc||opt.timeGain||opt.low||opt.high||opt.notch||opt.attr===6))return warn('Time processing is unavailable for depth data')
+ const p=num('percent')
+ if(!(p>0&&p<=100))return warn('Choose a clip percentile above 0 and up to 100')
+ if(opt.attr>=7){
+  const radius=num('windowRadius')
+  if(!$('windowRadius').value||!Number.isInteger(radius)||radius<0||radius>=D.n)return warn('Radius must be a whole number from 0 to '+(D.n-1))
+  if(radius>2000000)return warn('Window workspace exceeds 80 MB. Choose a smaller radius.')
+  opt={attr:opt.attr,radius}
+  dt=1
+  if(opt.attr===11){
+   const regular=axis=>axis.every((v,i)=>i<2||Math.abs(v-axis[i-1]-(axis[1]-axis[0]))<1e-6)
+   if(!volume||!regular(X)||!regular(Y))return warn('3D semblance requires a regular inline and crossline grid with unique bins')
+   opt.grid=G;opt.width=X.length
+  }
+ }
+ if(D.depthStep&&([1,2].includes(opt.attr)||opt.agc||opt.timeGain||opt.low||opt.high||opt.notch||opt.attr===6))return warn('Time processing is unavailable for depth data')
  if(timingIssue||D.variable)return warn('Requires uniform trace lengths and timing')
- if(dt<=0||num('agc')<0||opt.low<0||opt.high>500/dt||opt.low>500/dt||opt.high&&opt.low>=opt.high||opt.notch<0||opt.notch>500/dt||opt.band<=0||Math.abs(opt.timeGain)>6)return warn('Check interval, filter limits, Nyquist and gain exponent (±6)')
- let d=D,p=num('percent')
+ if(opt.attr<7&&(dt<=0||num('agc')<0||opt.low<0||opt.high>500/dt||opt.low>500/dt||opt.high&&opt.low>=opt.high||opt.notch<0||opt.notch>500/dt||opt.band<=0||Math.abs(opt.timeGain)>6))return warn('Check interval, filter limits, Nyquist and gain exponent (±6)')
+ const d=D,label=attributeNames[opt.attr]+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  processor?.terminate()
- let url=URL.createObjectURL(new Blob([fft.toString(),'\n',transform.toString(),'\nonmessage=e=>{let a=transform(...e.data);postMessage(a,[a.buffer])}']))
+ let url=URL.createObjectURL(new Blob([fft.toString(),'\n',windowAttribute.toString(),'\n',transform.toString(),'\nonmessage=e=>{let a=transform(...e.data);postMessage(a,[a.buffer])}']))
  processor=new Worker(url);URL.revokeObjectURL(url)
  processor.onmessage=e=>{
   if(D!==d)return
   if(!backup)originalClip=clip
-  processed=backup=e.data;newClip=clip=percentClip(processed,p);pipeline='Processed';summary();paint();say('Processing complete • B toggles original')
+  processed=backup=e.data;newClip=clip=percentClip(processed,p);pipeline=processLabel=label;spatialResult=!!opt.grid;summary();paint();say('Processing complete • B toggles original')
  }
  processor.onerror=e=>say(e.message)
  processor.postMessage([D.values,D.n,dt,opt]);closeLab();say('Processing traces…')
 }
 function toggleProcess(){
  if(!backup)return warn('Apply processing first')
- processed=processed?null:backup;clip=processed?newClip:originalClip;pipeline=processed?'Processed':'Original';summary();paint();closeLab()
+ processed=processed?null:backup;clip=processed?newClip:originalClip;pipeline=processed?processLabel:'Original';summary();paint();closeLab()
 }
 function clearProcess(){processor?.terminate();if(backup)clip=originalClip;backup=processed=null;pipeline='';summary();paint();closeLab()}
 function spectrum(){
@@ -557,7 +660,7 @@ function traceMap(){
  download(new Blob([rows.join('\n')],{type:'text/csv'}),'trace-map.csv')
 }
 function exportPanel(){
- panel('Export & cache',`<p>${pool.length} traces in selection order. Sample indices start at zero and include the final sample. Exports use ${processed?'processed':'original'} amplitudes. Rectangular ordered 3D selections retain cube shape in NumPy. Other selections use trace and sample axes. Download the trace map for source IDs.</p>
+ panel('Export & cache',`<p>${pool.length} traces in selection order. Sample indices start at zero and include the final sample. Exported samples · ${processed?escapeText(pipeline):'original amplitudes'}. Rectangular ordered 3D selections retain cube shape in NumPy. Other selections use trace and sample axes. Download the trace map for source IDs.</p>
  <div class=row>${input('begin','From',0,1)} ${input('end','Through',D.n-1,1)} ${input('exportDt','Interval µs',Number((D.dt*1000).toPrecision(12)),'any')}</div>
  <div class=row><button onclick="exportData('sgy')">SEG-Y IEEE</button><button onclick="exportData('ibm')">SEG-Y IBM</button><button onclick="exportData('npy')">NumPy</button><button onclick="csv()">Header CSV</button><button onclick="traceMap()">Trace map</button></div>
  <div class=row><button onclick="geo()">GeoJSON points</button><button onclick="portable()">Save .s3dc</button></div>
@@ -594,6 +697,7 @@ async function exportData(type){
   if(segy){
    let h=new DataView(new ArrayBuffer(3600))
    let cards=['SEIS3D SUBSET • REV 1'.replace('•','-'),'TRACE COUNT '+pool.length+'    INTERVAL US '+dt,'SOURCE SAMPLE RANGE '+start+' THROUGH '+end,'SAMPLE FORMAT '+format]
+   if(processed)cards.push('OUTPUT '+pipeline.replace(/°/g,'deg').replace(/[^ -~]/g,'-').slice(0,69))
    for(let i=1;i<=40;i++)new Uint8Array(h.buffer).set(new TextEncoder().encode(('C'+String(i).padStart(2,'0')+' '+(cards[i-1]||(i==40?'END TEXTUAL HEADER':''))).padEnd(80)),80*(i-1))
    for(let [p,v] of [[3216,dt],[3218,dt],[3220,n],[3222,n],[3224,format],[3228,volume?4:0],[3254,D.bin?new DataView(D.bin).getUint16(54,little):0],[3500,256],[3502,1]])h.setUint16(p,v,little)
    parts.push(h.buffer)
@@ -846,7 +950,8 @@ function gatherProcess(){
   }
  }
  if(!backup)originalClip=clip
- processed=backup=out;newClip=clip=percentClip(out,99);pipeline='Shot '+shots[S]+' processed';summary();closeLab();paint()
+ processor?.terminate();spatialResult=false
+ processed=backup=out;newClip=clip=percentClip(out,99);pipeline=processLabel='Shot '+shots[S]+' processed';summary();closeLab();paint()
 }
 function mapTools(){
  panel('Map analysis',`<p>Grid statistics use the current selection. XY measurements assume projected linear coordinates. No automatic CRS conversion.</p>
@@ -928,7 +1033,7 @@ function clientReport(){
   }
  }
  for(const j of pool){
-  const length=D.variable?val(j,16)||D.n:D.n
+  const length=D.variable?val(j,16)||D.binaryN||D.n:D.n
   const bad=stats[4*j+3],n=length-bad
   missing+=bad
   if(n){valid+=n;squares+=n*stats[4*j]**2;peak=Math.max(peak,stats[4*j+1])}
@@ -949,7 +1054,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.8.9 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.9.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1045,7 +1150,7 @@ function sourceId(j){
  const r=D.layout
  return D.sourceIds?.[j]??(r?(r.y+Math.floor(j/r.w))*r.dims[1]+r.x+j%r.w+1:metric(j,-1))
 }
-const criteria='Original samples. Near-dead below 1% of median live RMS. High peak above 8× median nonzero peak. Flat runs ≥4 nonzero samples, zero runs ≥25% (minimum 8), DC above half RMS, neighboring correlation below −0.8 or below 0.5 at zero lag and above 0.9 within ±4 samples. Adjacent comparisons require consecutive records within a shot or inline where available. Moveout can produce genuine shifts. Header comparisons use the first reviewed record. Offset tolerance is 5% or 2 length units. Repeated bins may be expected in gathers.'
+const criteria='Original samples. Near-dead below 1% of median live RMS. High peak above 8× median nonzero peak. Isolated peaks above 8× RMS and 4× every available immediate neighbor, or exact adjacent repeats on live traces (minimum 16 samples for repeats). Flat runs ≥4 nonzero samples, zero runs ≥25% (minimum 8), DC above half RMS, neighboring correlation below −0.8 or below 0.5 at zero lag and above 0.9 within ±4 samples. Adjacent comparisons require consecutive records within a shot or inline where available. Moveout can produce genuine shifts. Header comparisons use the first reviewed record. Offset tolerance is 5% or 2 length units. Repeated bins may be expected in gathers.'
 function csvText(x){
  return '"'+String(x).replace(/^([=+@-])/,"'$1").replaceAll('"','""')+'"'
 }
@@ -1103,7 +1208,7 @@ class SurveyReview{
   if(this.full&&d.bins)this.duplicate(this.bins,d.bins[j].join(','),id,'Repeated inline / crossline')
   if(!d.shape&&!d.demo){
    const ns=word(115,2)&65535,dt=word(117,2)&65535
-   if(d.variable)n=ns||n
+   if(d.variable)n=ns||d.binaryN||n
    const timing=[dt,word(109,2)*(d.su||!d.rev?1:scalar(word(215,2)))].join('/')
    this.firstTiming??=timing
    if(timing!==this.firstTiming)flag('Raw timing variation')
@@ -1151,13 +1256,14 @@ class SurveyReview{
   if(d.shape?.length===3)group=Math.floor(((d.offset||0)+j)/d.shape[1])
   else if(d.bins)group=d.bins[j][0]
   else if(!d.shape)group=this.stacked||d.demo?word(this.data.mapping?.[0]||189):word(9)
-  if(group!==this.group||id!==this.lastId+1)this.prev=null
-  this.group=group;this.lastId=id
+  const record=this.full?id:sourceId(j)
+  if(group!==this.group||record!==this.lastId+1)this.prev=null
+  this.group=group;this.lastId=record
   const a=d.values.subarray(j*d.n,j*d.n+n)
   let sum=0,sq=0,peak=0,valid=0,run=0,flat=false,mute=false
   for(let k=0;k<n;k++){
    const x=a[k]
-   if(!Number.isFinite(x))continue
+   if(!Number.isFinite(x)){run=0;continue}
    valid++;sum+=x;sq+=x*x;peak=Math.max(peak,Math.abs(x))
    run=x===a[k-1]?run+1:1
    if(x&&run>=4)flat=true
@@ -1180,6 +1286,16 @@ class SurveyReview{
   if(!valid)flag('No finite samples')
   if(peak&&mute)flag('Long zero run')
   if(peak&&n>=8&&valid===n){
+   if(peak>8*rms){
+    // A high crest factor alone is common on a strong, well-sampled arrival.
+    for(let k=0;k<n;k++){
+     const v=Math.abs(a[k])
+     if(v>8*rms&&v>4*Math.abs(a[k-1]??0)&&v>4*Math.abs(a[k+1]??0)){
+      flag('Isolated amplitude spike')
+      break
+     }
+    }
+   }
    if(flat)flag('Constant amplitude run / possible clipping')
    if(Math.abs(sum/valid)>.5*rms)flag('Large DC component')
    if(this.prev&&this.prev.length===n&&n>=16){
@@ -1191,6 +1307,7 @@ class SurveyReview{
      }
      return xy/Math.sqrt(xx*yy)
     }
+    if(a[0]===this.prev[0]&&a.every((x,k)=>x===this.prev[k]))flag('Identical samples to previous trace')
     const r=corr(0)
     if(r<-.8)flag('Possible polarity reversal vs previous')
     else if(r<.5)for(let k=1;k<=4;k++)if(Math.max(corr(k),corr(-k))>.9){flag('Possible shift vs previous');break}
@@ -1266,7 +1383,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 0.8.9 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 0.9.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -1314,6 +1431,7 @@ function reviewGate(){
  const area=$('extraStats')
  if($('planY'))return $('planY').focus()
  area.innerHTML='<label>First sample <input id=gateA type=number value=0></label> '+input('gateB','Last sample',D.n-1,1)+
+  '<div class=row>'+input('minGate','Minimum RMS')+input('maxGate','Maximum RMS')+'</div><small>Optional inclusive limits on each selected trace. Missing samples are omitted. Empty gates are flagged. Full-file scans use the full sample range without these limits.</small>'+
   '<p>Optional planned grid. Enter first, last and positive step, separated by commas. Measure checks the selection. Scan entire file uses the same grid across all original records. Array axes without annotations use index positions.</p><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label> <details id=boundaryTools><summary>Boundary and exclusions · optional CSV</summary>' +boundaryControls()+'<input id=boundaryFile type=file accept=".csv,.txt"><textarea id=boundaryText aria-label="Boundary vertices" style="width:100%;font:13px monospace" rows=6 placeholder="ring,inline,crossline&#10;boundary,100,900&#10;boundary,200,900&#10;boundary,150,1100"></textarea><button id=clearBoundary>Clear boundary</button></details><button id=checkGate>Measure selection</button>'+(D.source&&isWindow()||regionSources.has(D)?'<button class=primary id=scanPlan>Scan entire file</button>':'')+'<div id=gateResult></div>'
  if($('scanPlan'))$('scanPlan').onclick=scanEntireFile
  setupBoundaryControls()
@@ -1343,13 +1461,27 @@ function reviewGate(){
   let plan
   try{plan=readGridPlan('Selected traces')}catch(e){return warn(e.message)}
   const start=num('gateA'),end=num('gateB')
-  if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||start>end)return warn('Invalid inclusive sample range')
+  if(!$('gateA').value||!$('gateB').value||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||start>end)return warn('Invalid inclusive sample range')
+  const limit=id=>$(id).value===''?null:num(id)
+  const low=limit('minGate'),high=limit('maxGate')
+  if(['minGate','maxGate'].some(id=>!$(id).validity.valid||num(id)<0)||high!=null&&low>high)return warn('Choose nonnegative RMS limits in ascending order')
   let sum=0,count=0
-  for(const j of pool)for(let k=start;k<=end;k++){
-   const v=D.values[j*D.n+k]
-   if(Number.isFinite(v)){sum+=v*v;count++}
-  }
-  const result={'Sample gate (zero-based)':start+'–'+end,'Finite samples in gate':count,'Gate RMS':count?Math.sqrt(sum/count).toPrecision(6):'Unavailable'}
+  const flagged=[],metrics=new Float64Array(pool.length*5)
+  pool.forEach((j,i)=>{
+   let total=0,sq=0,valid=0,peak=0,peakAt=-1
+   for(let k=start;k<=end;k++){
+    const v=D.values[j*D.n+k]
+    if(!Number.isFinite(v))continue
+    total+=v;sq+=v*v;valid++
+    if(peakAt<0||Math.abs(v)>peak){peak=Math.abs(v);peakAt=k}
+   }
+   sum+=sq;count+=valid
+   const rms=valid?Math.sqrt(sq/valid):NaN
+   if(!valid||low!=null&&rms<low||high!=null&&rms>high)flagged.push(j)
+   metrics.set([valid,total/valid,rms,peak,peakAt],5*i)
+  })
+  const result={'Sample gate (zero-based)':start+'–'+end,'Finite samples in gate':count,'Gate RMS':count?Math.sqrt(sum/count).toPrecision(6):'Unavailable',
+   'Gate RMS limits (inclusive)':(low??'open')+' to '+(high??'open'),'Outside limits or no finite data':flagged.length}
   if(plan){
    for(const j of pool)plan.add(val(j,20),val(j,21),sourceId(j))
    Object.assign(result,plan.stats())
@@ -1357,7 +1489,20 @@ function reviewGate(){
   selectionGrid=plan
   extraEvidence=result
   warn('')
-  $('gateResult').textContent=Object.entries(result).slice(0,3).map(pair=>pair.join(' ')).join(' · ')
+  $('gateResult').textContent=Object.entries(result).slice(0,5).map(pair=>pair.join(' ')).join(' · ')
+  $('gateResult').insertAdjacentHTML('beforeend','<div class=row><button id=inspectGate '+(flagged.length?'':'disabled')+'>Inspect exceptions</button><button id=gateCsv>Trace attributes CSV</button></div>')
+  $('inspectGate').onclick=()=>usePool(flagged)
+  $('gateCsv').onclick=()=>{
+   const exceptions=new Set(flagged)
+   const rows=['Source trace,Inline,Crossline,First sample,Last sample,Finite,Mean,RMS,Absolute peak,Peak sample,Crest factor,Minimum RMS,Maximum RMS,Status,Source']
+   pool.forEach((j,i)=>{
+    const [valid,mean,rms,peak,at]=metrics.subarray(5*i,5*i+5)
+    const status=!valid?'No finite data':exceptions.has(j)?'Outside limits':'Within limits'
+    const axes=D.su&&!D.mapping?['','']:[val(j,20),val(j,21)]
+    rows.push([sourceId(j),...axes,start,end,valid,valid?mean:'',valid?rms:'',valid?peak:'',valid?at:'',rms?peak/rms:'',low,high,status,csvText(D.name)].join(','))
+   })
+   download(new Blob([rows.join('\n')],{type:'text/csv'}),'trace-attributes.csv')
+  }
   if(plan){
    $('gateResult').insertAdjacentHTML('beforeend',plan.render()+'<button id=gridCsv>Grid findings CSV</button>')
    $('gridCsv').onclick=()=>plan.download()
@@ -1381,7 +1526,7 @@ function shotSummary(){
    r.lo=Math.min(r.lo,channel);r.hi=Math.max(r.hi,channel)
   }
   r.near=Math.min(r.near,offset);r.far=Math.max(r.far,offset)
-  const valid=(D.variable?val(j,16)||D.n:D.n)-stats[j*4+3]
+  const valid=(D.variable?val(j,16)||D.binaryN||D.n:D.n)-stats[j*4+3]
   if(valid>0){r.energy+=stats[j*4]**2*valid;r.valid+=valid}
   r.dead+=stats[j*4+2]
  }
