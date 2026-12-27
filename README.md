@@ -1,8 +1,12 @@
-# Seis3D 0.9.0 · Survey workstation
+# Seis3D 0.9.1 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Linked QC map in 0.9.1
+
+Open **Run QC → Sample gate & planned grid → Measure selection**. Choose RMS, absolute peak, crest factor or finite sample count. Click a cell and select **Inspect original trace** to open its waveform. Grids use observed inline and crossline indices. Other data follows selection order. When several traces share a cell, it shows the highest finite value. Use the CSV for individual measurements.
 
 ## SEG-Y, QC and attributes in 0.9.0
 

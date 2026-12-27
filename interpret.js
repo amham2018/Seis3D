@@ -605,7 +605,14 @@ function segyDialog(f){
  <details><summary>Text header</summary><pre id=segyText style="overflow:auto;max-height:16em"></pre></details>`)
  const mode=$('importMode').selectedIndex
  let job
- lab.addEventListener('close',()=>job?.terminate(),{once:true})
+ const settings=$('segySettings')
+ function stopProbe(){
+  // A queued close from the previous dialog can arrive after this one opens.
+  if(lab.open&&settings.isConnected)return
+  job?.terminate()
+  lab.removeEventListener('close',stopProbe)
+ }
+ lab.addEventListener('close',stopProbe)
  $('skipSegy').onclick=()=>{closeLab();openFile(f,0,false,{mode})}
  function refresh(){
   job?.terminate()

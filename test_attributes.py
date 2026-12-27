@@ -88,6 +88,9 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     t.fill('#gateB', '3')
     t.fill('#maxGate', '4')
     t.click('#checkGate')
+    t.select_option('#gateMetric','1')
+    t.locator('#gateMap').click(position={'x':10,'y':10})
+    assert 'Source trace 1 · IL 100 · XL 200 · Absolute peak 4' in t.inner_text('#gateReadout')
     with t.expect_download() as dl:
         t.click('#gateCsv')
     with dl.value.path().open() as f:
@@ -96,6 +99,13 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     assert np.isclose(float(rows[0]['RMS']), np.sqrt(7.5))
     t.click('#inspectGate')
     assert ev('pool') == [3]
+    ev('qc();reviewGate()')
+    t.click('#checkGate')
+    box = t.locator('#gateMap').bounding_box()
+    t.locator('#gateMap').click(position={'x':box['width']*0.75,'y':box['height']*0.75})
+    assert 'Source trace 4' in t.inner_text('#gateReadout'), t.inner_text('#gateReadout')
+    t.click('#gateTrace')
+    assert ev('tab===5 && trace===3')
     ev('chooseAll()')
     for kind in [8, 9, 10, 11, 7]:
         t.click('button[onclick="processPanel(true)"]')
