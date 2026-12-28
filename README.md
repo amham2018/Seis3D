@@ -1,8 +1,20 @@
-# Seis3D 0.9.3 · Survey workstation
+# Seis3D 0.9.4 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Separate repeated gather IDs by line in 0.9.4
+
+If a shot or CDP identifier restarts on each line, open **Survey scan → Import assessment** and enter its **Header ID**. Check the delivery specification for a signed, four-byte line identifier in the trace header.
+
+1. Enter its first byte in **Line byte** (one-based, 1–237). The line word cannot overlap the selected shot or CDP ID. Only use byte 189 if the supplier confirms it holds the intended identifier. SU layouts may use that location for floating-point data.
+2. Enter **Line ID**. The reader compares the signed integer exactly in the file's byte order. Zero selects zero-filled words too. It cannot distinguish an unset field from a real line zero. Leave both fields empty to include all lines.
+3. Choose **Inspect gather** for loaded headers or **Search entire file** for the original fixed-record file when available. The evidence counts above the controls still describe all loaded lines. The selected section follows the filtered trace list. The independent Shot gather view continues to group by shot alone.
+
+The selection summary, selection QC reports, trace-map CSV and regenerated SEG-Y text header record the filter applied to the source. A new selection clears the filter label. Full-file QC retains its own unfiltered scope. Save the trace map with exports because output header words may be rewritten or omitted during conversion.
+
+The synthetic cross-window test uses byte 17 as a fixture convention only. It verifies interleaved IDs, negative and zero line values, rejected incomplete and overlapping definitions, stable ordering and export evidence on SEG-Y and SU.
 
 ## Whole-file gather search in 0.9.3
 

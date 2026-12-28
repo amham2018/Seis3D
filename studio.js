@@ -1,5 +1,6 @@
 // Seis3D 0.2 • Proprietary • All rights reserved
 'use strict'
+let gatherSelection=''
 let previousData,sourceFile,originTime=0,timingIssue=false,processed=null,overlayData=null,overlayName="",
     opacity=.6,threshold=.5,order=0,pathIds=[],pool=[],stats,fold,undo=[],picks=[],pipeline='',factor=1,dtype='Int32',showProcessed=true,backup=null
 const types=['Int8','Int16','Int32','Uint8','Uint16','Uint32','Float32','Float64']
@@ -13,6 +14,7 @@ function intervalConflict(j){
  return D.binaryDt>0&&us>0&&Math.abs(us-D.binaryDt*1000)>1e-6
 }
 function prepare(d){
+ gatherSelection=''
  processor?.terminate();clearInterval(shotTimer);shotTimer=null;if(gpu){gpu.source=null;gpu.mask=null}
  processed=overlayData=stats=fold=backup=null;pipeline='';undo=[];picks=horizons[0].values;pathIds=[];order=0;showProcessed=true
  pool=Array.from({length:d.count},(_,i)=>i)
@@ -28,7 +30,7 @@ function prepare(d){
  summary()
 }
 function summary(){
- $('summary').textContent=pool.length.toLocaleString()+' / '+D.count.toLocaleString()+' traces'+(pipeline?' · '+pipeline:'')+(overlayData?' · ML layer':'')
+ $('summary').textContent=pool.length.toLocaleString()+' / '+D.count.toLocaleString()+' traces'+(gatherSelection?' · '+gatherSelection:'')+(pipeline?' · '+pipeline:'')+(overlayData?' · ML layer':'')
 }
 function updateStatus(uncertain){
  let msg=[]
@@ -149,8 +151,9 @@ function distribution(){
  let g=$('bars').getContext('2d');g.fillStyle='#52e2cc';bins.forEach((v,i)=>g.fillRect(i*18,100,16,-98*v/Math.max(...bins)))
 }
 function chooseAll(){usePool(Array.from({length:D.count},(_,j)=>j))}
-function usePool(ids){
+function usePool(ids,label=''){
  if(!ids.length)return warn('No matching traces')
+ gatherSelection=label
  pool=ids;page=0;summary();closeLab()
  if(tab==4||tab==3)switchTab(tab);else{sectionType=3;switchTab(1)}
 }
@@ -168,13 +171,14 @@ function headerMode(d){
  const sort=d.bin?new DataView(d.bin).getInt16(28,d.little):0
  return qcModes.get(d)||(d.gridConfirmed||(!d.gatherOnly&&sort===4&&volume)?'Stacked':'Acquisition')
 }
-function scopeNote(d){
+function scopeNote(d,selection=true){
  const mode=headerMode(d)
  if(mode==='Demo')return 'Synthetic demonstration headers'
  if(mode==='Array')return 'Array axes · acquisition headers unavailable'
  return (mode==='Stacked'?'Stacked · checks CDP positions. Source, receiver, offset and channel checks excluded.':'Acquisition · checks source, receiver, offset and shot/channel headers.')+
   (d.options?.n?' Fixed record override '+d.options.n+' samples.':'')+
-  (d.bin?' Binary sample count '+d.binaryN+'.':'')
+  (d.bin?' Binary sample count '+d.binaryN+'.':'')+
+  (selection&&gatherSelection?' Selection filter: '+gatherSelection+'.':'')
 }
 function qc(){
  extraEvidence={}
@@ -655,8 +659,8 @@ function exportShape(n){
 }
 function traceMap(){
  const xy=worldTransform(D)
- const rows=['Output row,Source trace,Inline,Crossline,First sample,Last sample,Source'+(xy?',World X,World Y':'')]
- pool.forEach((j,i)=>rows.push([i+1,sourceId(j),val(j,20),val(j,21),num('begin'),num('end'),csvText(D.name),...(xy?xy(val(j,20),val(j,21)):[])].join(',')))
+ const rows=['Output row,Source trace,Inline,Crossline,First sample,Last sample,Source'+(xy?',World X,World Y':'')+(gatherSelection?',Selection filter':'')]
+ pool.forEach((j,i)=>rows.push([i+1,sourceId(j),val(j,20),val(j,21),num('begin'),num('end'),csvText(D.name),...(xy?xy(val(j,20),val(j,21)):[]),...(gatherSelection?[csvText(gatherSelection)]:[])].join(',')))
  download(new Blob([rows.join('\n')],{type:'text/csv'}),'trace-map.csv')
 }
 function exportPanel(){
@@ -698,6 +702,7 @@ async function exportData(type){
    let h=new DataView(new ArrayBuffer(3600))
    let cards=['SEIS3D SUBSET • REV 1'.replace('•','-'),'TRACE COUNT '+pool.length+'    INTERVAL US '+dt,'SOURCE SAMPLE RANGE '+start+' THROUGH '+end,'SAMPLE FORMAT '+format]
    if(processed)cards.push('OUTPUT '+pipeline.replace(/°/g,'deg').replace(/[^ -~]/g,'-').slice(0,69))
+   if(gatherSelection)cards.push('SOURCE FILTER '+gatherSelection)
    for(let i=1;i<=40;i++)new Uint8Array(h.buffer).set(new TextEncoder().encode(('C'+String(i).padStart(2,'0')+' '+(cards[i-1]||(i==40?'END TEXTUAL HEADER':''))).padEnd(80)),80*(i-1))
    for(let [p,v] of [[3216,dt],[3218,dt],[3220,n],[3222,n],[3224,format],[3228,volume?4:0],[3254,D.bin?new DataView(D.bin).getUint16(54,little):0],[3500,256],[3502,1]])h.setUint16(p,v,little)
    parts.push(h.buffer)
@@ -1054,7 +1059,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.9.3 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.9.4 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1352,7 +1357,7 @@ function scanEntireFile(){
   const flags=review.finish(),rows=Object.entries(flags)
   const elapsed=((performance.now()-started)/1000).toFixed(1)
   const format=data.format||(data.su?'Seismic Unix':data.shape?'NumPy':'SEG-Y rev '+data.rev)
-  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,format,plan?.summary(),review.coverage?.summary(),scopeNote(original),'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
+  const info=[data.name,data.source.size+' bytes',new Date(data.source.lastModified).toISOString(),counts,format,plan?.summary(),review.coverage?.summary(),scopeNote(original,false),'Source order · original file · excludes edits',JSON.stringify(data.options||{}),data.shape?'Array axes':data.su&&!data.mapping?'No SU grid mapping':'Grid bytes '+JSON.stringify(data.mapping||[189,193]),review.unmapped?'No grid identifiers':'',review.valid+' finite samples',review.bad+' invalid samples','RMS '+(review.valid?Math.sqrt(review.energy/review.valid).toPrecision(6):'Unavailable')]
   const flagged=new Set()
   for(const [,ids] of rows)for(const id of ids)flagged.add(id)
   const number=x=>x.toLocaleString('en-US')
@@ -1383,7 +1388,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 0.9.3 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 0.9.4 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

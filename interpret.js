@@ -56,7 +56,28 @@ function gatherOrigin(){
  const {source,total,offset,options,fixed,mapping,gridConfirmed,gatherOnly}=D
  return {source,total,offset,fixed,options:{...options,mapping,mode:gridConfirmed?2:gatherOnly?1:0}}
 }
-function openGather(origin,cdp,id){
+function gatherQuery(){
+ const cdp=num('gatherKey')===1,word=cdp?20:8,id=num('gatherId')
+ const signed=v=>Number.isInteger(v)&&v>=-2147483648&&v<=2147483647
+ if(!signed(id)||!id)throw Error('Enter a nonzero signed 32-bit header ID.')
+ const byte=$('lineWord'),value=$('lineValue')
+ let line=null
+ if(byte.value!==''||value.value!==''||!byte.validity.valid||!value.validity.valid){
+  const start=num('lineWord'),number=num('lineValue')
+  if(!byte.validity.valid||!Number.isInteger(start)||start<1||start>237||Math.abs(start-1-word)<4)
+   throw Error('Choose a line byte from 1 through 237 outside the gather ID word.')
+  if(!value.value||!value.validity.valid||!signed(number))
+   throw Error('Enter a signed 32-bit line ID. Clear both line fields to include every line.')
+  line={word:start-1,id:number}
+ }
+ return {word,id,line}
+}
+function gatherLabel({word,id,line}){
+ return (word===20?'CDP':'Shot')+' byte '+(word+1)+' = '+id+
+  (line?' / Line byte '+(line.word+1)+' = '+line.id:' / All lines')
+}
+function openGather(origin,query){
+ const label=gatherLabel(query)
  const previous=D,job=decodeJob()
  panel('Search original file','<p id=gatherProgress>Reading trace headers…</p><progress max=100 value=0 id=gatherBar></progress><button id=cancelGather>Cancel</button>')
  const status=$('gatherProgress'),bar=$('gatherBar')
@@ -83,14 +104,14 @@ function openGather(origin,cdp,id){
   stop()
   d.mapping=origin.options.mapping
   d.gatherOnly=true
-  d.region='Whole-file '+(cdp?'CDP ':'shot ')+id+' · '+d.count+' matches from '+d.sourceTotal+' records'
+  d.region='Whole-file '+label+' · '+d.count+' matches from '+d.sourceTotal+' records'
   gatherOrigins.set(d,origin)
   closeLab();loadData(d)
-  const field=cdp?5:2
-  usePool(pool.slice().sort((a,b)=>val(a,field)-val(b,field)||a-b))
+  const field=query.word===20?5:2
+  usePool(pool.slice().sort((a,b)=>val(a,field)-val(b,field)||a-b),label)
  }
  job.postMessage({f:origin.source,options:origin.options,overlay:true,
-  lookup:{word:cdp?20:8,id,total:origin.total,fixed:origin.fixed}})
+  lookup:{...query,total:origin.total,fixed:origin.fixed}})
 }
 function importReview(code){
  const view=$('importReview')
@@ -116,27 +137,29 @@ function importReview(code){
   (conflict?'<p class=notice>Verify the sort code, import mode and CDP assignments before using the grid.</p>':'')
  const origin=gatherOrigin()
  if(isWindow()||D.region)view.insertAdjacentHTML('beforeend','<p class=notice>Inspect gather uses only loaded records and may omit matches elsewhere in the original file.</p>')
- if(!origin&&!shot.count&&!cdp.count)return
  view.insertAdjacentHTML('beforeend','<div class=row><label>Gather '+choice('gatherKey',['Shot by channel','CDP by signed offset'],shot.count||!cdp.count?0:1)+'</label>'+
-  input('gatherId','Header ID',shot.example??cdp.example??'',1)+'<button id=inspectGather>Inspect gather</button></div><small>Replaces the selection with all loaded traces for this ID. Equal values keep file order.</small>')
+  input('gatherId','Header ID',shot.example??cdp.example??'',1)+'</div>'+
+  '<div class=row>'+input('lineWord','Line byte (optional)','',1)+input('lineValue','Line ID','',1)+'</div>'+
+  '<small>Verify the first byte of a signed 32-bit trace header word (1–237). Blank pair includes all lines. Zero also matches unset words. Counts above cover all lines.</small>'+
+  '<div class=row><button id=inspectGather>Inspect gather</button></div><small>Replaces the selection with matching loaded traces. Equal values keep file order.</small>')
  $('gatherKey').onchange=()=>{$('gatherId').value=(num('gatherKey')?cdp:shot).example??''}
+ function selectGather(full){
+  let query
+  try{query=gatherQuery()}catch(e){return warn(e.message)}
+  if(full)return openGather(origin,query)
+  const {word,id,line}=query,secondary=word===20?5:2,ids=[]
+  for(let j=0;j<D.count;j++){
+   if(raw(j,word+1)===id&&(!line||raw(j,line.word+1)===line.id))ids.push(j)
+  }
+  if(!ids.length)return warn('This ID or line combination is absent from the loaded records.')
+  ids.sort((a,b)=>val(a,secondary)-val(b,secondary)||a-b)
+  usePool(ids,gatherLabel(query))
+  if(tab!==1){sectionType=3;switchTab(1)}
+ }
+ $('inspectGather').onclick=()=>selectGather(false)
  if(origin){
   view.insertAdjacentHTML('beforeend','<button class=primary id=searchGather>Search entire file</button><p>Reads original records across all windows. Opening a match replaces this workspace, including unsaved edits and picks. Save your work first.</p>')
-  $('searchGather').onclick=()=>{
-   const id=num('gatherId')
-   if(!Number.isInteger(id)||!id||id<-2147483648||id>2147483647)return warn('Enter a nonzero signed 32-bit header ID.')
-   openGather(origin,num('gatherKey')===1,id)
-  }
- }
- $('inspectGather').onclick=()=>{
-  const [key,secondary]=num('gatherKey')?[3,5]:[1,2],id=num('gatherId')
-  if(!Number.isInteger(id)||!id)return warn('Enter a nonzero integer header ID.')
-  const ids=[]
-  for(let j=0;j<D.count;j++)if(val(j,key)===id)ids.push(j)
-  if(!ids.length)return warn('This ID is absent from the loaded records.')
-  ids.sort((a,b)=>val(a,secondary)-val(b,secondary)||a-b)
-  usePool(ids)
-  if(tab!==1){sectionType=3;switchTab(1)}
+  $('searchGather').onclick=()=>selectGather(true)
  }
 }
 function surveyPanel(){
