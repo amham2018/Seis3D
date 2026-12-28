@@ -1,0 +1,43 @@
+# Seis3D 1.0 import acceptance
+
+The first milestone checks whether a reviewer can load the supported surveys, inspect trace identity, geometry, sampling and units, and compare evidence across datasets before processing. The checks use synthetic surveys and named public reference files. They cannot certify a separate field delivery, an arbitrary vendor implementation or an interpretation.
+
+## Tested inputs
+
+| Input | Demonstrated workflow | Boundaries and reference checks |
+| --- | --- | --- |
+| SEG-Y 2D and 3D | Both byte orders, revision 0, 1, 2.0 and 2.1 examples, ASCII and EBCDIC, fixed and variable records, grid or line mapping, windows, regional reads | Standard 240-byte trace headers. Independent Python byte layouts and NumPy samples. Tests cover examples of codes 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 15 and 16. Coverage varies by revision and encoding. |
+| SEG-Y and SU prestack | Shot and CDP gathers, line-qualified identifiers, channel and signed-offset sorting, repeated positions, matching across windows | Check the header dictionary. Stack inference is provisional. The gather tests compare original record IDs even when the same shot ID recurs on multiple lines. |
+| SU sections and grids | Big- and little-endian fixed-length IEEE float32, signed line and position words, explicit 3D mapping and SEG-Y subset export | Ambiguous byte order requires a choice. SU words at bytes 189 and 193 can contain floating-point sampling fields. Verify them before mapping. |
+| ZGY volumes | Full-resolution time and depth grids, signed integer and float samples, ZFP, SI conversion, control points and partial coverage | OpenZGY supplies independent arrays. No shot headers or stack status are inferred from a cube. Older VCS and revision 1 layouts are unsupported. |
+| Python NPY | C-order line and cube, signed survey increments, time or depth sidecar, cropped grid, paired ZIP export and reimport | NumPy compares every output sample of the paired fixtures. A bare array provides indices. A matching filename and shape cannot confirm registration. |
+| NPZ and raw binary | Stored and deflated archive member selection, prediction overlay, big-endian signed int16 raw section with dimensions | NPZ members have a 192 MB uncompressed limit. Supply raw dtype and shape. A wrong shape with the correct total byte count may pass. |
+| Madagascar RSF and Parquet | Inline and detached float32 RSF, Parquet trace rows with optional bin columns, uniform timing and regional reads | Compare conversion against NumPy and PyArrow. Parquet requires equal sample list lengths. RSF horizontal axes are indices. |
+
+For any format, compare source, loaded and selected counts under **Survey info**. Pin the evidence under **Project**. Check vertical domain, step, start, line words, units, CRS hints and warnings. Regional linked waveforms use local trace numbers. Use **Export → Trace map** for the corresponding original source IDs. Confirm the actual bin pairs and sample positions before combining surveys. A rectangular shape or equal metadata ranges alone cannot establish correspondence.
+
+## Run the acceptance checks
+
+Use a clean checkout, Python 3.11 or newer and a Chromium executable called `chromium` on PATH. The reference environment used Linux x86-64, Python 3.12.14 and Chromium 156.0.8078.79. Install the test packages in an isolated environment. These are the versions used in the reference run.
+
+```sh
+python -m pip install numpy==2.3.5 playwright==1.62.0 segyio==1.9.16 pyarrow==27.0.0 pyproj==3.8.0 pyzgy==0.1.1 zfpy==1.0.1.post0 psutil==7.2.2
+```
+
+Obtain the [three public field fixtures](README.md#reproduce-the-public-data-check) in a directory outside this checkout. Use their original names. The runner checks SHA-256 before launching each field case. Supply a **new** output directory outside the checkout. Its parent must exist.
+
+```sh
+python acceptance.py --fields ../field-fixtures --output ../seis3d-results
+```
+
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 20 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+
+Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
+
+## Scientific checks and limits
+
+- For both public SEG-Y extracts, segyio provides decoded traces, timing and raw header words. The comparison applies coordinate scalars independently, treating zero as unity. For the F3 Python cube, NumPy provides the reference. Each case requires exact agreement with the float32 samples and checks every trace RMS against a float64 calculation with relative tolerance `1e-10`.
+- F3 declares 462 samples in trace headers for a 75-sample extract. Viking declares 1500 for a 600-sample extract. The Viking case explicitly accepts the fixture's fixed layout and checks that all 480 length conflicts and angular coordinate warnings remain visible. Never generalize this override to another file.
+- The attribute test checks window RMS, mean absolute amplitude, energy, population standard deviation and local semblance against NumPy. It verifies linked gate inspection and reopens a SEG-Y output in segyio. Planned-grid and boundary tests independently reconstruct coverage and compare missing and excluded bins.
+- Working samples use float32. The viewer caps decoded windows at 300,000 traces or approximately 192 MB including a header allowance. Browser memory also includes graphics, indices, exports and processing buffers. A full-file scan reads the original records separately. Variable record indexing stops at two million records and rectangular indexing at three million. Extra SEG-Y trace headers, trailers and pair-swapped words remain unsupported.
+- Optional checks are separate from the core runner. With `python desktop.py --serve` running, use `python validate_zgy.py FOLDER` for the [five Equinor ZGY volumes](https://github.com/equinor/pyzgy/tree/ca7b54fbde97b6c52514bb113eb7832f432dc361/test_data) plus Viking, `python benchmark_zgy.py` for storage gaps and `python benchmark_scan.py` for a 131,072-trace SEG-Y scan with 4096 samples per trace. Allow at least 2.18 GB of temporary storage for the SEG-Y benchmark.

@@ -1,4 +1,4 @@
-"""Usage: python validate_field.py folder_with_three_public_files [viewer_url]"""
+"""Usage: python validate_field.py folder_with_three_public_files [viewer_url [fixture_name]]"""
 
 import shutil
 import segyio, numpy as np, sys, base64
@@ -13,7 +13,12 @@ with sync_playwright() as p:
     t.goto(sys.argv[2] if len(sys.argv) > 2 else "http://127.0.0.1:8173/")
     t.wait_for_function("D.demo")
     ev = t.evaluate
-    for name in ["f3.sgy", "viking_small.segy", "F3_seismic.npy"]:
+    names = ["f3.sgy", "viking_small.segy", "F3_seismic.npy"]
+    if len(sys.argv)>3:
+        if sys.argv[3] not in names:
+            raise ValueError("Unknown field fixture")
+        names = [sys.argv[3]]
+    for name in names:
         path = Path(sys.argv[1]) / name
         t.set_input_files("#file", path)
         if not name.endswith("npy"):
@@ -59,9 +64,11 @@ with sync_playwright() as p:
                     (19, 185),
                 ]:
                     s = f.attributes(71)[:].astype(float)
+                    factors = np.where(s == 0, 1, s)
+                    factors[s < 0] = -1 / s[s < 0]
                     np.testing.assert_allclose(
                         ev("i=>pool.map(j=>val(j,i))", i),
-                        f.attributes(key)[:] * np.where(s < 0, -1 / s, s),
+                        f.attributes(key)[:] * factors,
                     )
         buf = ev(
             """()=>{let x=new Uint8Array(D.values.buffer),s='';for(let i=0;i<x.length;i+=16384)s+=String.fromCharCode(...x.subarray(i,i+16384));return btoa(s)}"""
@@ -80,6 +87,7 @@ with sync_playwright() as p:
             np.sqrt(np.mean(a.reshape(-1, a.shape[-1]).astype(float) ** 2, axis=1)),
             rtol=1e-10,
         )
+        print(f"Verified {a.size} amplitudes and {len(a.reshape(-1, a.shape[-1]))} trace RMS values")
         if name == "f3.sgy":
             assert ev(
                 "issues['Fixed trace length conflict'].length===414&&!issues['Zero receiver XY']"

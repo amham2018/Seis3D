@@ -1,8 +1,14 @@
-# Seis3D 0.9.11 · Survey workstation
+# Seis3D 1.0.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 1.0.0 · Import and survey review
+
+Start with **Open file → Survey scan**. Check the geometry and stack assessment, then open **Survey info** for the source and loaded counts, sampling evidence and unit warnings. Use **Project** to compare snapshots across surveys. Run **QC → Sample gate & planned grid** to inspect amplitudes and follow a map cell back to its original trace.
+
+The [import capability matrix and acceptance guide](ACCEPTANCE.md) describes the tested layouts, independent reference checks, memory limits and reproducible local test command. The 1.0 milestone covers import and metadata review. Treat stack classification as a screening aid and verify the supplier’s header mapping and coordinates before use.
 
 ## Offline project review in 0.9.11
 

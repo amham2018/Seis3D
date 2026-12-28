@@ -20,8 +20,11 @@ def fixture(file, lengths, order='>', fmt=5, sort=4, mixed=False):
         for p,value in [(108,100),(114,n),(116,4000 if mixed and i%2 else 2000)]:
             struct.pack_into(order+'H',header,p,value)
         data.extend(header)
-        code={1:'I',2:'i',3:'h',5:'f',6:'d',8:'b'}[fmt]
+        code={1:'I',2:'i',3:'h',5:'f',6:'d',8:'b',10:'I',11:'H',16:'B'}[fmt]
         values = ([0x41100000,0xc1200000,0,0x41400000] if fmt==1 else [1,-2,0,4])*2
+        if fmt in (10,11,16):
+            maximum = (1 << (8*struct.calcsize(code))) - 1
+            values = [0,1,maximum//2+1,maximum]*2
         data.extend(struct.pack(order+str(n)+code,*values[:n]))
     file.write_bytes(data)
 
@@ -51,6 +54,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
             load(f)
             assert ev('Array.from(D.values.slice(0,4))')==[1,-2,0,4]
             assert ev('D.text.startsWith("C01 CHECK")&&volume&&originTime===100')
+        for fmt,dtype in [(10,'u4'),(11,'u2'),(16,'u1')]:
+            f=root/f'unsigned-{fmt}-{order==">"}.sgy'
+            fixture(f,[8]*6,order,fmt)
+            load(f)
+            limit = np.iinfo(dtype).max
+            reference = np.tile(np.array([0,1,limit//2+1,limit],dtype=dtype).astype('f4'),12)
+            np.testing.assert_array_equal(ev('Array.from(D.values)'),reference)
+    print('Unsigned 32-, 16- and 8-bit samples passed in both byte orders')
     f=root/'variable.sgy'
     fixture(f,[8,4,8,6])
     load(f)
@@ -100,6 +111,29 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     assert ev('val(0,22)===0')
     assert ev('peakCell((x,y)=>x===2200&&y===1800?10:0,2199,1799,2201,1801,2200,1800)===10')
     a=np.arange(4*5*32,dtype='f').reshape(4,5,32)
+    # Primary NPZ loads must decode the selected member, including byte order.
+    for name,save in [('stored',np.savez),('deflated',np.savez_compressed)]:
+        archive = root/(name+'.npz')
+        save(archive,other=np.zeros_like(a),**{name:a.astype('>f4')})
+        t.set_input_files('#file',archive)
+        t.select_option('#entry',label=name+'.npy')
+        t.click('button[onclick="unpack()"]')
+        t.wait_for_function('name=>D.name===name&&!D.preview',arg=name+'.npy')
+        assert ev('volume && !D.dt')
+        np.testing.assert_array_equal(ev('Array.from(D.values)'),a.ravel())
+    raw = root/'section.raw'
+    a.astype('>i2').tofile(raw)
+    t.set_input_files('#file',raw)
+    t.select_option('#rawtype',label='>i2')
+    t.fill('#dims','19,32')
+    t.click('button[onclick="rawArray()"]')
+    assert 'file size' in t.inner_text('#warning')
+    t.fill('#dims','20,32')
+    t.click('button[onclick="rawArray()"]')
+    t.wait_for_function("D.name==='section.raw.npy'&&!D.preview")
+    assert ev('!volume && !D.dt && D.count===20')
+    np.testing.assert_array_equal(ev('Array.from(D.values)'),a.ravel())
+    print('Stored and deflated NPZ members and big-endian raw line passed')
     np.save(root/'cube.npy',a)
     load(root/'cube.npy')
     ev('qc();closeLab();queryPanel()')
