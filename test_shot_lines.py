@@ -79,6 +79,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         page.fill('#shotLine','17')
         page.click('#groupByLine')
         assert ev('sectionType===2 && shotLineByte()===17 && pool.length===D.count')
+        assert ev('surveyFacts(0,[]).geometry.shotLineByte')==17
         if large:
             ev('qc();scanEntireFile()')
             page.wait_for_selector('#fullCsv',timeout=90000)

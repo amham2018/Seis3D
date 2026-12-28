@@ -1,8 +1,18 @@
-# Seis3D 0.9.5 · Survey workstation
+# Seis3D 0.9.6 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Survey information in 0.9.6
+
+Open **Survey info** in the workbench or **Survey scan → Survey information & JSON** after import. Check source, loaded and selected trace counts before interpreting the ranges. The panel scans the loaded records, including records outside the selection. A preview, window or extract cannot establish consistency across the entire source.
+
+Compare the effective vertical axis with binary and trace intervals, delays and layout overrides. For example, a user interval can enable a common time axis while the panel still shows conflicting header values. ZGY depth is displayed in metres when the conversion is available. NumPy storage indices alone establish neither physical sampling nor stack status. Verify inferred gather type and CRS hints independently. Empty bins count gaps in the product of observed inline and crossline values. Entirely absent lines cannot be detected this way.
+
+**Download survey JSON** saves a local snapshot using schema `seis3d.survey.v1`. The `sourceRange` field uses inclusive one-based record numbers and is null for regional or gather extracts. Unavailable quantities use null. Review filenames, ranges and CRS hints before sharing. The export excludes trace samples and raw headers.
+
+The browser tests in `test_import_matrix.py` and `test_interpret.py` compare downloaded snapshots with known SEG-Y, SU, NumPy and ZGY fixtures, including mixed units, conflicting timing, a depth conversion and partial reads.
 
 ## Multi-line shot navigation and acquisition QC in 0.9.5
 

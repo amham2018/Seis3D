@@ -1,4 +1,5 @@
 """Exercise scan, large-file extraction, comparison and horizon round trips."""
+import json
 import sys
 import shutil
 import tempfile
@@ -86,6 +87,17 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
     make_file(root/'big.sgy',600,501,reverse=True)
     load('big.sgy')
     assert ev('isWindow()&&volume')
+    def snapshot():
+        t.click('#surveyInfo')
+        with t.expect_download() as dl:
+            t.click('#saveFacts')
+        facts=json.loads(dl.value.path().read_text())
+        ev('closeLab()')
+        return facts
+    facts=snapshot()
+    assert facts['scope']=='Window' and facts['sourceRange']==[1,300000]
+    assert facts['counts']['source']==300600 and facts['flags']
+    assert facts['coordinates']['crsHints']==['EPSG:32631']
     ev('surveyPanel()')
     t.check('#stacked')
     t.click('#indexBtn')
@@ -95,6 +107,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
     t.click('#loadRegion')
     t.wait_for_function('D.region&&volume')
     assert ev('D.count===28&&amp(at(0,0),0)===0&&amp(at(6,3),1)===1510')
+    facts=snapshot()
+    assert facts['scope']=='Extract' and facts['sourceRange'] is None
+    assert facts['counts']==dict(source=300600,loaded=28,selected=28)
     ev('surveyPanel()')
     assert t.is_visible('#loadRegion')
     ev('closeLab()')

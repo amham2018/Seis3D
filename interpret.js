@@ -114,6 +114,16 @@ function openGather(origin,query){
  job.postMessage({f:origin.source,options:origin.options,overlay:true,
   lookup:{...query,total:origin.total,fixed:origin.fixed}})
 }
+function assessHeaders(code){
+ const shot=gatherEvidence(1,2),cdp=gatherEvidence(3,5)
+ const stacked=code===4,gather=[5,6,7].includes(code)
+ const sort=['Unspecified','As recorded','CDP ensemble','Single-fold continuous','Horizontally stacked','Common source','Common receiver','Common offset','Common midpoint','Common conversion point'][code]||'Other'
+ const conflict=(stacked||D.gridConfirmed)&&!!cdp.count||D.gridConfirmed&&gather||D.gatherOnly&&stacked
+ const inference=conflict?'Conflicting evidence':stacked?'Stacked by sort code':
+  cdp.count||shot.count||gather?'Likely prestack':volume?'Unique grid · stack status unknown':'Insufficient evidence'
+ const mode=gatherOrigins.has(D)?'Whole-file gather':D.gridConfirmed?'User selected stacked grid':D.gatherOnly?'User selected shot gathers':'Automatic'
+ return {shot,cdp,sort,conflict,inference,mode}
+}
 function importReview(code){
  const view=$('importReview')
  const geometry=volume?'3D grid':'Trace section'
@@ -124,13 +134,7 @@ function importReview(code){
   view.innerHTML=heading+'<p>'+(D.preview?'Wait for loading to finish.':D.demo?'Synthetic demonstration.':'Array geometry only. Acquisition and stack status unknown.')+'</p>'
   return
  }
- const shot=gatherEvidence(1,2),cdp=gatherEvidence(3,5)
- const stacked=code===4,gather=[5,6,7].includes(code)
- const sort=['Unspecified','As recorded','CDP ensemble','Single-fold continuous','Horizontally stacked','Common source','Common receiver','Common offset','Common midpoint','Common conversion point'][code]||'Other'
- const conflict=(stacked||D.gridConfirmed)&&!!cdp.count||D.gridConfirmed&&gather||D.gatherOnly&&stacked
- const inference=conflict?'Conflicting evidence':stacked?'Stacked by sort code':
-  cdp.count||shot.count||gather?'Likely prestack':volume?'Unique grid · stack status unknown':'Insufficient evidence'
- const mode=gatherOrigins.has(D)?'Whole-file gather':D.gridConfirmed?'User selected stacked grid':D.gatherOnly?'User selected shot gathers':'Automatic'
+ const {shot,cdp,sort,conflict,inference,mode}=assessHeaders(code)
  view.innerHTML=heading+'<p><strong id=assessment>'+inference+'</strong> · '+mode+'<br>'+
   (D.su?'No binary sort code':'Sort '+code+' · '+sort)+' · QC mode '+headerMode(D)+'</p>'+
   cards([['Shots with multiple channels',shot.count],['CDPs with varying offsets',cdp.count]])+
@@ -171,15 +175,118 @@ function importReview(code){
   $('searchGather').onclick=()=>selectGather(true)
  }
 }
-function surveyPanel(){
+// Snapshot the loaded records, independently of the active trace selection.
+function surveyFacts(code,hints){
+ const d=D,opt=d.options||{},headers=!d.shape&&!d.demo,flags=[]
+ const bin=d.bin&&new DataView(d.bin),layout=d.layout
+ const total=layout?layout.dims[0]*layout.dims[1]:d.sourceTotal??d.total??d.count
+ const scope=d.preview?'Preview':d.region?'Extract':isWindow()?'Window':d.demo?'Synthetic':'Complete input'
+ const format=d.demo?'Demo':d.format||(d.shape?'NumPy':d.su?'SU':'SEG-Y')
+ let zgy=null
+ if(d.format==='ZGY')try{zgy=JSON.parse(d.text)}catch{flags.push('ZGY metadata unavailable.')}
+ const gather=headers&&!d.preview?assessHeaders(code):null
+ const units=new Set()
+ let minUs=Infinity,maxUs=0,missing=0,minDelay=Infinity,maxDelay=-Infinity
+ if(headers)for(let j=0;j<d.count;j++){
+  units.add(raw(j,89,2))
+  const us=val(j,17),delay=traceStart(j)
+  if(us){minUs=Math.min(minUs,us);maxUs=Math.max(maxUs,us)}else missing++
+  minDelay=Math.min(minDelay,delay);maxDelay=Math.max(maxDelay,delay)
+ }
+ const unitNames=[...units].sort((a,b)=>a-b).map(u=>['Unset','Linear','Arc seconds','Decimal degrees','DMS'][u]||'Unknown ('+u+')')
+ const measurement=bin?['Unset','Metres','Feet'][bin.getUint16(54,d.little)]||'Unknown':null
+ const coordinates={traceUnits:unitNames,measurement,crsHints:hints,
+  zgyDimension:zgy?.horizontalDimension??null,horizontalToSI:zgy?.horizontalToSI??null}
+ const length=d.n,step=d.depthStep||d.dt||null
+ const start=d.depthStep?d.depthOrigin:d.dt?originTime:null
+ const vertical={domain:d.depthStep?'Depth':d.dt?'Time':'Sample index',unit:d.depthStep?'m':d.dt?'ms':null,
+  start,step,end:step&&!d.variable?start+(length-1)*step:null,samples:length,variable:!!d.variable,
+  basis:timingIssue?'Conflicting timing':opt.interval?'User interval':d.depthStep||d.dt?
+   headers?maxUs?'Trace headers'+(missing?' with fallback':''):'Binary header':d.demo?'Synthetic':'Array metadata':'Index only',
+  zgyDomain:zgy?.vertical??null,verticalToSI:zgy?.verticalToSI??null,
+  traceIntervalUs:maxUs?[minUs,maxUs]:null,traceDelayMs:headers?[minDelay,maxDelay]:null,missingIntervals:headers?missing:null,
+  binaryIntervalUs:d.binaryDt?d.binaryDt*1000:null,binarySamples:d.binaryN??null,
+  intervalConflicts:d.intervalConflicts||0,lengthConflicts:d.lengthConflicts||0}
+ const unmapped=d.su&&!d.mapping
+ const axis=a=>({min:a[0],max:a.at(-1),distinct:a.length})
+ const mapping=headers&&!unmapped?(validMap(d.mapping)?d.mapping:[189,193]):null
+ const geometry={view:volume?'3D grid':'Trace section',
+  basis:d.demo?'Synthetic':unmapped?'Unmapped SU':headers?'Trace header words':d.bins?'Parquet columns':
+   zgy&&!d.indexAxes?'ZGY annotations':d.indexAxes?'ZGY with index fallback':'Array indices',
+  mapping,mappingBasis:mapping?d.su||mapping[0]!==189||mapping[1]!==193?'Custom':'Standard':null,
+  inline:unmapped?null:axis(Y),crossline:unmapped?null:axis(X),
+  emptyObservedBins:volume?Y.length*X.length-d.count:null,
+  assessment:gather?.inference??'Unknown',importMode:gather?.mode??null,
+  sortCode:bin?code:null,shotLineByte:shotLineByte()||null,qcMode:headerMode(d)}
+ if(d.preview||d.region||isWindow())flags.push('Only loaded records were checked.')
+ if(timingIssue)flags.push('Timing conflicts prevent a shared time axis.')
+ if(vertical.intervalConflicts)flags.push(vertical.intervalConflicts+' trace intervals disagree with the binary header.')
+ if(vertical.lengthConflicts)flags.push(vertical.lengthConflicts+' trace lengths disagree with the active fixed layout.')
+ if(missing)flags.push(missing+' trace intervals are unset.')
+ if(d.variable)flags.push('Variable records. Sample count is the padded maximum.')
+ if(gather?.conflict)flags.push('Gather evidence conflicts with the stacked layout or import mode.')
+ if(unmapped)flags.push('SU grid words have not been mapped.')
+ if(d.indexAxes)flags.push('Missing ZGY annotation step. Check the index axes.')
+ if(units.size>1)flags.push('Coordinate unit codes vary across the loaded records.')
+ if(d.missingBricks)flags.push(d.missingBricks+' missing ZGY bricks.')
+ return {schema:'seis3d.survey.v1',name:d.name,format,scope,region:d.region||null,
+  counts:{source:total,loaded:d.count,selected:pool.length},
+  sourceRange:d.region?null:[(d.offset||0)+1,(d.offset||0)+d.count],
+  encoding:{revision:bin?d.rev:zgy?.revision??null,byteOrder:headers||format==='NumPy'?d.little?'Little':'Big':null,
+   sampleFormat:zgy?.storage??(headers||format==='NumPy'?d.fmt:null)},
+  overrides:{intervalUs:opt.interval||null,samples:opt.n||null,firstTraceByte:opt.start?opt.start+1:null,
+   format:opt.fmt||null,revision:opt.rev??null,byteOrder:bin&&opt.little!=null?opt.little?'Little':'Big':null},
+  vertical,geometry,coordinates,flags}
+}
+function surveyInformation(f){
+ const {geometry:g,vertical:v,coordinates:c,encoding:e,counts:n}=f
+ const fmt=x=>x==null?'—':Number.isInteger(x)?String(x):numberText(x)
+ const span=a=>a?fmt(a.min)+' … '+fmt(a.max)+' ('+a.distinct.toLocaleString()+' distinct)':'Unmapped'
+ const range=a=>a?a.map(fmt).join(' … '):'—'
+ const rows=items=>'<dl>'+items.map(([label,x])=>'<dt>'+escapeText(label)+'</dt><dd>'+escapeText(x??'—')+'</dd>').join('')+'</dl>'
+ const labels={intervalUs:'Interval (µs)',samples:'Samples',firstTraceByte:'First trace byte',format:'Format',revision:'Revision',byteOrder:'Byte order'}
+ const overrides=Object.entries(f.overrides).filter(([,v])=>v!=null).map(([k,v])=>labels[k]+' = '+v)
+ const grid=g.basis.includes('indices')
+ const horizontal=c.zgyDimension===1?'Length':c.zgyDimension===2?'Angular':'Unknown'
+ panel('Survey information',`<div id=surveyFacts>
+ <strong>${escapeText(f.name)}</strong> · ${escapeText(f.format)} · ${f.scope}
+ ${cards([['Source traces',n.source.toLocaleString()],['Loaded',n.loaded.toLocaleString()],['Selected',n.selected.toLocaleString()]])}
+ <small>Ranges and checks cover loaded records, including those outside the selection. CRS hints are unverified.</small>
+ ${f.flags.length?'<ul class=notice>'+f.flags.map(x=>'<li>'+escapeText(x)+'</li>').join('')+'</ul>':''}
+ <div class=factGrid>
+ <section><h3>Source and layout</h3>${rows([
+ ['Source records',f.region||f.sourceRange.join(' … ')],['Revision',e.revision],['Byte order',e.byteOrder],
+ ['Sample format',e.sampleFormat],['Layout overrides',overrides.join(', ')||'None recorded']])}</section>
+ <section><h3>Vertical axis</h3>${rows([
+ ['Domain',v.domain+(v.unit?' ('+v.unit+')':'')],['Basis',v.basis],['Samples',v.samples],
+ ['Start / step / end',[v.start,v.step,v.end].map(fmt).join(' / ')],...(f.format==='ZGY'?[['ZGY domain',v.zgyDomain],['Vertical to SI',fmt(v.verticalToSI)]]:[]),
+ ['Binary samples',v.binarySamples],
+ ['Binary interval (µs)',fmt(v.binaryIntervalUs)],['Trace interval (µs)',range(v.traceIntervalUs)],['Delay (ms)',range(v.traceDelayMs)]])}</section>
+ <section><h3>Loaded geometry</h3>${rows([
+ ['View',g.view],['Axis basis',g.basis],['Grid bytes',g.mapping?g.mappingBasis+' · '+g.mapping.join(' / '):null],
+ [grid?'Row index':'Inline',span(g.inline)],[grid?'Column index':'Crossline',span(g.crossline)],
+ ['Empty observed bins',g.emptyObservedBins],['Line grouping byte',g.shotLineByte]])}</section>
+ <section><h3>Interpretation and units</h3>${rows([
+ ['Import mode',g.importMode],['Sort code',g.sortCode],['Assessment',g.assessment],['QC mode',g.qcMode],
+ ['Trace XY',c.traceUnits.join(', ')||null],['Measurement',c.measurement],
+ ...(f.format==='ZGY'?[['Horizontal',horizontal],['To SI',fmt(c.horizontalToSI)]]:[]),
+ ['CRS hints',c.crsHints.join(', ')||null]])}</section></div>
+ <div class=row><button class=primary id=saveFacts>Download survey JSON</button><button onclick="surveyPanel()">Survey scan</button><button onclick="qc()">Run QC</button></div></div>`)
+ $('saveFacts').onclick=()=>download(new Blob([JSON.stringify(f,null,2)],{type:'application/json'}),'survey-information.json')
+}
+function surveyPanel(information=false){
  let code=D.bin?new DataView(D.bin).getInt16(28,D.little):0
  let hints=Array.from(new Set(D.text.match(/\b(?:EPSG\s*[:=]?\s*\d{4,6}|UTM\s*(?:ZONE\s*)?\d{1,2}\s*[NS]?\b|WGS[ _-]?84|NAD[ _-]?83)/gi)||[])).slice(0,6)
- let units=D.shape?[]:unique(pool.map(j=>raw(j,89,2))).map(i=>['Unset','Linear','Arc seconds','Degrees','DMS'][i]||'Unknown')
- let details=D.shape?D.indexAxes?'Missing ZGY annotation step · check index axes.':D.format==='ZGY'?'ZGY annotation axes · see Headers for control points and units.':D.bins?'Parquet inline and crossline columns.':'Array axes follow storage order.':(D.little?'Little':'Big')+' endian · sort code '+code+' · coordinate units '+units.join(', ')+'.'
- let name=D.region?'Subvolume':isWindow()?'Loaded window':volume?'3D grid':'2D survey'
+ if(information===true)return surveyInformation(surveyFacts(code,hints))
+ const codes=new Set()
+ if(!D.shape&&!D.demo)for(let j=0;j<D.count;j++)codes.add(raw(j,89,2))
+ let units=unique([...codes]).map(i=>['Unset','Linear','Arc seconds','Degrees','DMS'][i]||'Unknown')
+ let details=D.demo?'Synthetic survey':D.shape?D.indexAxes?'Missing ZGY annotation step · check index axes.':D.format==='ZGY'?'ZGY annotation axes · see Headers for control points and units.':D.bins?'Parquet inline and crossline columns.':'Array axes follow storage order.':(D.little?'Little':'Big')+' endian · sort code '+code+' · coordinate units '+units.join(', ')+'.'
+ let name=D.region?'Extract':isWindow()?'Loaded window':volume?'3D grid':'Trace section'
  let mapping=D.mapping||[189,193]
  panel('Survey scan',`<p>${escapeText(D.name)} · ${name}<br>${escapeText(details)}</p>
  ${cards([['Traces in view',D.count.toLocaleString()],['Interval',D.depthStep?D.depthStep+' m':D.dt?D.dt+' ms':timingIssue?'Mixed':'Samples'],['Start',D.depthStep?D.depthOrigin+' m':D.dt?originTime+' ms':'Index 0']])}
+ <button onclick="surveyPanel(true)">Survey information &amp; JSON</button>
  <section id=importReview></section>
  <p>Text header CRS hints · ${escapeText(hints.join(' · ')||'None identified')}. Confirm the datum and zone before mapping.</p><button onclick="surveyLocation()">Earth map</button>
  ${D.shape?'':'<div class=row>'+input('ilbyte','Inline byte',mapping[0],1)+input('xlbyte','Crossline byte',mapping[1],1)+'<button onclick="inspectGrid()">Scan</button></div><small>1-based, signed 32-bit words. Common pairs are 189 / 193 and 9 / 21. Check the header documentation.</small>'}

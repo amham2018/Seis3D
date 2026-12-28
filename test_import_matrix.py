@@ -1,12 +1,13 @@
 """Check loaded geometry and source identity on deterministic synthetic surveys."""
 from pathlib import Path
+import json
 import shutil
 import struct
 import sys
 import tempfile
 
 import numpy as np
-from openzgy.api import ZgyWriter
+from openzgy.api import ZgyWriter, UnitDimension
 from playwright.sync_api import sync_playwright
 
 
@@ -42,6 +43,17 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     page.wait_for_function('D.demo')
     ev = page.evaluate
 
+    def snapshot():
+        page.click('#surveyInfo')
+        assert ev("$('surveyFacts').scrollWidth<=$('surveyFacts').clientWidth+1")
+        with page.expect_download() as dl:
+            page.click('#saveFacts')
+        facts = json.loads(dl.value.path().read_text())
+        assert facts['schema']=='seis3d.survey.v1'
+        assert 'values' not in facts and 'headers' not in facts
+        ev('closeLab()')
+        return facts
+
     def review(name, grid=False, mode='0'):
         page.set_input_files('#file',str(root/name))
         if name.endswith('.sgy'):
@@ -50,6 +62,27 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         page.wait_for_function('name=>D.name===name&&!D.preview',arg=name)
         assert ev('volume') == grid, name
         np.testing.assert_array_equal(ev('Array.from(D.values)'),np.arange(48))
+        facts = snapshot()
+        assert facts['name']==name
+        assert facts['counts']==dict(source=6,loaded=6,selected=6)
+        assert facts['scope']=='Complete input'
+        g,v = facts['geometry'],facts['vertical']
+        assert g['view']==('3D grid' if grid else 'Trace section')
+        assert v['samples']==8
+        if name.endswith(('.sgy','.su')):
+            assert v['step']==2 and v['end']==14 and v['traceIntervalUs']==[2000,2000]
+        if name.endswith('.su'):
+            assert g['mapping'] is None and g['inline'] is None
+        if name=='conflict.sgy':
+            assert g['assessment']=='Conflicting evidence' and facts['flags']
+        if name.endswith('.npy'):
+            assert v['domain']=='Sample index' and v['step'] is None
+        if name=='cube.zgy':
+            assert g['inline']['min']==100 and g['crossline']['max']==202
+        if name=='depth.zgy':
+            assert v['zgyDomain']=='Depth' and np.isclose(v['verticalToSI'],.3048)
+            assert v['domain']=='Depth' and v['unit']=='m'
+            np.testing.assert_allclose([v['start'],v['step'],v['end']],[30.48,3.048,51.816])
         page.click('button[onclick="surveyPanel()"]')
         return page.inner_text('#importReview')
 
@@ -91,6 +124,37 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     for name in ('line.npy','cube.npy','cube.zgy'):
         assert 'stack status unknown' in review(name,name.startswith('cube'))
         ev('closeLab()')
+    with ZgyWriter(str(root/'depth.zgy'),size=cube.shape,zunitdim=UnitDimension.length,
+                   zunitfactor=.3048,zstart=100,zinc=10,annotstart=(1,2),annotinc=(1,1)) as z:
+        z.write((0,0,0),cube)
+    review('depth.zgy',True)
+    ev('closeLab()')
+    mixed = root/'mixed.sgy'
+    records(mixed,4,True)
+    data = bytearray(mixed.read_bytes())
+    struct.pack_into('>H',data,3254,1)
+    for i in range(6):
+        struct.pack_into('>H',data,3600+272*i+88,1 if i<5 else 3)
+    struct.pack_into('>H',data,3600+272*5+116,4000)
+    mixed.write_bytes(data)
+    for override in [False,True]:
+        page.set_input_files('#file',str(mixed))
+        if override:
+            page.click('#segySettings summary')
+            page.fill('#sampleInterval','2000')
+        page.click('#readSegy')
+        page.wait_for_function("override=>D.name==='mixed.sgy'&&!!D.options.interval===override",arg=override)
+        ev('usePool([0])')
+        page.set_viewport_size({'width':390,'height':844})
+        f = snapshot()
+        assert f['counts']['selected']==1 and f['counts']['loaded']==6
+        assert f['coordinates']['measurement']=='Metres'
+        assert f['coordinates']['traceUnits']==['Linear','Decimal degrees']
+        assert f['vertical']['intervalConflicts']==1
+        assert f['vertical']['traceIntervalUs']==[2000,4000]
+        assert f['vertical']['step']==(2 if override else None)
+        assert f['overrides']['intervalUs']==(2000 if override else None)
+        assert f['vertical']['basis']==('User interval' if override else 'Conflicting timing')
     assert not errors, errors
     browser.close()
     print('Import matrix and gather identity passed.')
