@@ -124,6 +124,29 @@ function assessHeaders(code){
  const mode=gatherOrigins.has(D)?'Whole-file gather':D.gridConfirmed?'User selected stacked grid':D.gatherOnly?'User selected shot gathers':'Automatic'
  return {shot,cdp,sort,conflict,inference,mode}
 }
+// Binary header offsets are zero-based here. Keep unsigned 64-bit words exact in JSON.
+function segyLayout(d){
+ if(!d.bin||d.rev<2)return null
+ const h=new DataView(d.bin),le=d.little
+ const declared=h.getBigUint64(312,le),position=h.getBigUint64(320,le)
+ const observed=d.sourceTotal??d.total??null,ext=h.getInt16(304,le)
+ const countStatus=!declared?'Unknown':observed==null?'Pending':String(declared)===String(observed)?'Match':'Mismatch'
+ const marker=h.getUint32(96).toString(16).padStart(8,'0')
+ const notices=[]
+ if(countStatus==='Mismatch')notices.push('Trace count mismatch. Header declares '+declared+', file layout gives '+observed+'. Check for truncation or extra records.')
+ if(position&&ext>=0&&position!==BigInt(3600+3200*ext))notices.push('First trace offset disagrees with the extended text count.')
+ if(position&&String(position)!==String(d.start))notices.push('Using a user offset instead of the declared first trace offset.')
+ if(le&&!h.getUint32(96))notices.push('Little endian selected with no byte-order marker.')
+ return {declaredTraces:declared?String(declared):null,countStatus,marker,
+  declaredOffset:position?String(position):null,effectiveOffset:d.start,extendedTextCount:ext,
+  surveyType:d.rev===2.1?h.getUint16(308,le):null,notices}
+}
+function layoutSummary(info){
+ if(!info)return ''
+ return 'Declared traces '+(info.declaredTraces??'unknown')+' · '+info.countStatus+
+  ' · Marker '+info.marker+' · First trace offset '+info.effectiveOffset+
+  (info.notices.length?' · '+info.notices.join(' '):'')
+}
 function importReview(code){
  const view=$('importReview')
  const geometry=volume?'3D grid':'Trace section'
@@ -140,6 +163,8 @@ function importReview(code){
   cards([['Shots with multiple channels',shot.count],['CDPs with varying offsets',cdp.count]])+
   '<small>All loaded records. Counts exclude zero IDs and ignore nonpositive channel numbers. Offsets are signed. Reused IDs can mix lines. Check headers before interpreting or stacking.</small>'+
   (conflict?'<p class=notice>Verify the sort code, import mode and CDP assignments before using the grid.</p>':'')
+ const layout=segyLayout(D)
+ if(layout)view.insertAdjacentHTML('beforeend','<p class=notice>'+escapeText(layoutSummary(layout))+'</p>')
  const activeLine=shotLineByte()
  view.insertAdjacentHTML('beforeend','<h3>Shot navigation and acquisition QC</h3>'+
   '<p id=shotGrouping>'+(activeLine?'Grouped by line byte '+activeLine+' and shot ID':'Grouped by shot ID only')+'</p>'+
@@ -180,7 +205,9 @@ function surveyFacts(code,hints){
  const d=D,opt=d.options||{},headers=!d.shape&&!d.demo,flags=[]
  const bin=d.bin&&new DataView(d.bin),layout=d.layout
  const total=layout?layout.dims[0]*layout.dims[1]:d.sourceTotal??d.total??d.count
- const scope=d.preview?'Preview':d.region?'Extract':isWindow()?'Window':d.demo?'Synthetic':'Complete input'
+ const segy=segyLayout(d)
+ if(segy)flags.push(...segy.notices)
+ const scope=d.preview?'Preview':d.region?'Extract':isWindow()?'Window':d.demo?'Synthetic':segy?.countStatus==='Mismatch'?'Count mismatch':'Complete input'
  const format=d.demo?'Demo':d.format||(d.shape?'NumPy':d.su?'SU':'SEG-Y')
  let zgy=null
  if(d.format==='ZGY')try{zgy=JSON.parse(d.text)}catch{flags.push('ZGY metadata unavailable.')}
@@ -229,7 +256,7 @@ function surveyFacts(code,hints){
  if(d.indexAxes)flags.push('Missing ZGY annotation step. Check the index axes.')
  if(units.size>1)flags.push('Coordinate unit codes vary across the loaded records.')
  if(d.missingBricks)flags.push(d.missingBricks+' missing ZGY bricks.')
- return {schema:'seis3d.survey.v1',name:d.name,format,scope,arrayAxes:opt.axes??null,region:d.region||null,
+ return {schema:'seis3d.survey.v1',name:d.name,format,scope,segy,arrayAxes:opt.axes??null,region:d.region||null,
   counts:{source:total,loaded:d.count,selected:pool.length},
   sourceRange:d.region?null:[(d.offset||0)+1,(d.offset||0)+d.count],
   encoding:{revision:bin?d.rev:zgy?.revision??null,byteOrder:headers||format==='NumPy'?d.little?'Little':'Big':null,
@@ -256,6 +283,9 @@ function surveyInformation(f){
  <div class=factGrid>
  <section><h3>Source and layout</h3>${rows([
  ['Source records',f.region||f.sourceRange.join(' … ')],['Revision',e.revision],['Byte order',e.byteOrder],
+ ...(f.segy?[['Declared traces',f.segy.declaredTraces??'Unknown'],['Count check',f.segy.countStatus],
+ ['Byte marker',f.segy.marker],['Declared offset',f.segy.declaredOffset],['Effective offset',f.segy.effectiveOffset],
+ ['Extended text count',f.segy.extendedTextCount],['Survey type code',f.segy.surveyType]]:[]),
  ...(f.arrayAxes?[['Axis file',f.arrayAxes.file],['IL origin / step',f.arrayAxes.inline.join(' / ')],['XL origin / step',f.arrayAxes.crossline.join(' / ')]]:[]),
  ['Sample format',e.sampleFormat],['Layout overrides',overrides.join(', ')||'None recorded']])}</section>
  <section><h3>Vertical axis</h3>${rows([
@@ -392,7 +422,7 @@ function indexSource(){
    if(shape[0]<2||shape[1]<2||Math.max(...shape.slice(0,2))>300000)throw Error('Choose a 3D grid with at most 300,000 positions per axis')
    const axes=D.options?.axes
    const labels=(size,[origin,step]=[0,1])=>Array.from({length:size},(_,i)=>origin+i*step)
-   fileIndex={...descriptor,axes,X:labels(shape[1],axes?.crossline),Y:labels(shape[0],axes?.inline)}
+   fileIndex={...descriptor,X:labels(shape[1],axes?.crossline),Y:labels(shape[0],axes?.inline)}
    return regionControls()
   }
   let url=URL.createObjectURL(new Blob(['onmessage='+scanSource.toString()]))
@@ -414,7 +444,11 @@ function regionControls(){
  let nx=Math.min(X.length,Math.floor(Math.sqrt(capacity))),ny=Math.min(Y.length,Math.floor(capacity/nx))
  $('indexProgress').innerHTML=`<p>Grid ${Y.length} × ${X.length} · limit ${capacity.toLocaleString()} traces per region</p><div class=row>${input('iy0','IL from',Y[0])} ${input('iy1','to',Y[ny-1])}</div><div class=row>${input('ix0','XL from',X[0])} ${input('ix1','to',X[nx-1])}</div><button class=primary id=loadRegion onclick="readRegion()">Open full-resolution region</button> <button onclick="returnSource()">First window</button>`
 }
-function returnSource(){let f=fileIndex.source;closeLab();openFile(f,0,false,fileIndex.axes?{axes:fileIndex.axes}:null)}
+function returnSource(){
+ const {source,shape,mapping}=fileIndex
+ const options=shape?D.options:{...D.options,mapping,mode:2}
+ closeLab();openFile(source,0,false,options)
+}
 function readRegion(){
  try{
   const {source,start,stride,n,shape,X,Y,grid,capacity,mapping,su}=fileIndex
@@ -900,6 +934,12 @@ function segyDialog(f){
    $('layoutInfo').textContent='Rev '+d.rev+' · '+(d.little?'little':'big')+' endian · format '+d.fmt+' · sort '+d.sort+
     ' · '+d.n+' samples · '+numberText(d.dt*1000)+' µs · first byte '+(d.start+1)+' · '+
     (Number.isInteger(d.count)?d.count.toLocaleString()+' traces if fixed':'variable or inconsistent length')+([2,6,9,10,12].includes(d.fmt)?' · Float32 working precision may round samples.':'')
+   const layout=segyLayout(d)
+   if(layout){
+    $('layoutInfo').textContent+=' · '+layoutSummary(layout)
+    if(layout.declaredTraces&&Number.isInteger(d.count)&&String(d.count)!==layout.declaredTraces)
+     $('layoutInfo').textContent+=' · Declared count differs from fixed estimate.'
+   }
    $('segyText').textContent=d.text
    const rows=d.samples.map(([i,h])=>[i,...mapping.map(p=>h.getInt32(p-1,d.little)),h.getInt32(8,d.little),h.getUint16(114,d.little),h.getUint16(116,d.little)])
    $('traceExamples').innerHTML='<small>Estimated positions assuming fixed records</small><table><tr><th>Trace</th><th>Inline</th><th>Crossline</th><th>Shot</th><th>Samples</th><th>µs</th></tr>'+

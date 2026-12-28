@@ -1,8 +1,18 @@
-# Seis3D 0.9.8 · Survey workstation
+# Seis3D 0.9.9 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## SEG-Y revision 2 layout checks in 0.9.9
+
+Open a revision 2.0 or 2.1 survey and compare the declared trace count in the header preview with the fixed-length estimate. After import, **Survey scan** and **Survey info** compare the declaration with the source record count. A zero declaration means unknown. Windows, regional extracts and shot or CDP searches keep the original source count. A mismatch leaves readable records available for investigation and raises a warning in the viewer and QC evidence. A partial fixed-length record stops import. Verify the delivery before using a mismatched file.
+
+The survey JSON field `segy` includes `countStatus`, the hexadecimal byte-order marker, extended text count, effective offset, revision 2.1 survey type code and notices. Nonzero `declaredTraces` and `declaredOffset` are decimal strings to retain unsigned 64-bit precision. Zero maps to null. Offsets count bytes from zero. The import dialog's first trace byte is one-based.
+
+A nonzero first-trace offset takes precedence over the extended text count. This reader expects a 3600-byte header followed by whole 3200-byte text blocks within the 16 MiB header limit. The explicit first-byte setting overrides the header. Without an offset, a text count of −1 requires an EndText stanza. Pair-swapped data, unrecognized revision 2 byte markers, extra trace headers and trailers are unsupported. With a zero marker, conventional revision 2 files default to big endian. Revision 2 files marked variable are scanned for trace lengths regardless of file size, subject to the two-million-record scan limit. Only force a fixed sample count after checking the source specification.
+
+See the Binary File Header tables in [SEG-Y 2.0](https://seg.org/wp-content/uploads/2025/11/seg_y_rev2_0_mar2017.pdf) and [SEG-Y 2.1](https://seg.org/wp-content/uploads/2025/11/seg_y_rev2_1-oct2023.pdf). In 2.1, bytes 3509–3510 describe the survey type. In 2.0 they belong to the additional trace header count. Run `python test_rev2_layout.py` with the viewer on port 8173 for synthetic checks of both orders, count conflicts, offsets and source identity.
 
 ## NumPy export with survey axes in 0.9.8
 
