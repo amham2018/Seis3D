@@ -1,8 +1,26 @@
-# Seis3D 0.9.1 · Survey workstation
+# Seis3D 0.9.2 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Import assessment and gather inspection in 0.9.2
+
+Open **Survey scan → Import assessment**. Check the active view, loaded scope, import choice, SEG-Y sort code and header QC mode separately. A grid alone cannot establish stack status. A stacked sort code or a manually selected stacked grid with varying offsets at the same CDP warrants review. The assessment leaves your settings unchanged.
+
+For SEG-Y and SU the assessment counts nonzero field records (byte 9) with distinct positive channels (byte 13) and nonzero CDPs (byte 21) with differing signed offsets (byte 37). Numbers are one-based byte positions. These patterns or common-source, common-receiver or common-offset sorting suggest prestack data. Verify the supplier's definitions. Zero may be a legitimate ID on some surveys and is excluded here. Repeated identifiers across lines can mix unrelated traces.
+
+When either pattern exists, choose **Shot by channel** or **CDP by signed offset**, enter a nonzero ID and click **Inspect gather**. This replaces the selection with matching loaded records in ascending order, preserving file order for ties. It includes every matching trace even when a channel is missing. Use **Run QC → All traces** to restore the loaded selection. Windows and regions may contain partial gathers.
+
+| Browser fixture | Expected behavior |
+| --- | --- |
+| SEG-Y line with zero IDs | Trace section, insufficient evidence |
+| SEG-Y stacked cube | Grid with declared sorting |
+| SEG-Y stacked choice and CDPs with varying offsets | Conflict warning, import choice retained |
+| SEG-Y and little-endian SU with interleaved shots | Likely prestack, trace IDs preserved when sorting |
+| NumPy line, NumPy cube and ZGY cube | Array geometry, stack status unknown |
+
+Run `python test_import_matrix.py` with the viewer on port 8173, NumPy, OpenZGY, Playwright and Chromium. These synthetic cases cover eight inputs. The matrix does not certify field geometry or support for arbitrary multidimensional prestack arrays.
 
 ## Linked QC map in 0.9.1
 

@@ -30,6 +30,61 @@ function initInterpret(d,remap){
  reference=null;comparison='a';depthVelocity=0;active=0;historyOps=[];pencil=false
  horizons=[{name:'Horizon 1',color:colorSet[0],visible:true,values:[]}]
 }
+// Count a group only when its secondary word varies. Zero IDs are ambiguous.
+// Retain one example ID per group type, not a second copy of the trace index.
+function gatherEvidence(key,secondary){
+ const first=new Map()
+ let count=0,example=null
+ for(let j=0;j<D.count;j++){
+  const id=val(j,key),v=val(j,secondary)
+  if(!id||secondary===2&&v<=0)continue
+  if(!first.has(id)){first.set(id,v);continue}
+  const previous=first.get(id)
+  if(previous!==null&&previous!==v){
+   first.set(id,null)
+   count++
+   example??=id
+  }
+ }
+ return {count,example}
+}
+function importReview(code){
+ const view=$('importReview')
+ const geometry=volume?'3D grid':'Trace section'
+ const scope=D.region?'Extracted region':isWindow()?'Loaded window':'Loaded data'
+ const format=D.demo?'Demo':D.shape?escapeText(D.format||'NumPy'):D.su?'SU':'SEG-Y'
+ const heading='<h3>Import assessment</h3><small>'+format+' · '+scope+' · '+D.count.toLocaleString()+' traces · '+geometry+'</small>'
+ if(D.demo||D.shape||D.preview){
+  view.innerHTML=heading+'<p>'+(D.preview?'Wait for loading to finish.':D.demo?'Synthetic demonstration.':'Array geometry only. Acquisition and stack status unknown.')+'</p>'
+  return
+ }
+ const shot=gatherEvidence(1,2),cdp=gatherEvidence(3,5)
+ const stacked=code===4,gather=[5,6,7].includes(code)
+ const sort=['Unspecified','As recorded','CDP ensemble','Single-fold continuous','Horizontally stacked','Common source','Common receiver','Common offset','Common midpoint','Common conversion point'][code]||'Other'
+ const conflict=(stacked||D.gridConfirmed)&&!!cdp.count||D.gridConfirmed&&gather||D.gatherOnly&&stacked
+ const inference=conflict?'Conflicting evidence':stacked?'Stacked by sort code':
+  cdp.count||shot.count||gather?'Likely prestack':volume?'Unique grid · stack status unknown':'Insufficient evidence'
+ const mode=D.gridConfirmed?'User selected stacked grid':D.gatherOnly?'User selected shot gathers':'Automatic'
+ view.innerHTML=heading+'<p><strong id=assessment>'+inference+'</strong> · '+mode+'<br>'+
+  (D.su?'No binary sort code':'Sort '+code+' · '+sort)+' · QC mode '+headerMode(D)+'</p>'+
+  cards([['Shots with multiple channels',shot.count],['CDPs with varying offsets',cdp.count]])+
+  '<small>All loaded records. Counts exclude zero IDs and ignore nonpositive channel numbers. Offsets are signed. Reused IDs can mix lines. Check headers before interpreting or stacking.</small>'+
+  (conflict?'<p class=notice>Verify the sort code, import mode and CDP assignments before using the grid.</p>':'')
+ if(!shot.count&&!cdp.count)return
+ view.insertAdjacentHTML('beforeend','<div class=row><label>Gather '+choice('gatherKey',['Shot by channel','CDP by signed offset'],shot.count?0:1)+'</label>'+
+  input('gatherId','Header ID',shot.example??cdp.example,1)+'<button id=inspectGather>Inspect gather</button></div><small>Replaces the selection with all loaded traces for this ID. Equal values keep file order.</small>')
+ $('gatherKey').onchange=()=>{$('gatherId').value=(num('gatherKey')?cdp:shot).example??''}
+ $('inspectGather').onclick=()=>{
+  const [key,secondary]=num('gatherKey')?[3,5]:[1,2],id=num('gatherId')
+  if(!Number.isInteger(id)||!id)return warn('Enter a nonzero integer header ID.')
+  const ids=[]
+  for(let j=0;j<D.count;j++)if(val(j,key)===id)ids.push(j)
+  if(!ids.length)return warn('This ID is absent from the loaded records.')
+  ids.sort((a,b)=>val(a,secondary)-val(b,secondary)||a-b)
+  usePool(ids)
+  if(tab!==1){sectionType=3;switchTab(1)}
+ }
+}
 function surveyPanel(){
  let code=D.bin?new DataView(D.bin).getInt16(28,D.little):0
  let hints=Array.from(new Set(D.text.match(/\b(?:EPSG\s*[:=]?\s*\d{4,6}|UTM\s*(?:ZONE\s*)?\d{1,2}\s*[NS]?\b|WGS[ _-]?84|NAD[ _-]?83)/gi)||[])).slice(0,6)
@@ -39,12 +94,14 @@ function surveyPanel(){
  let mapping=D.mapping||[189,193]
  panel('Survey scan',`<p>${escapeText(D.name)} · ${name}<br>${escapeText(details)}</p>
  ${cards([['Traces in view',D.count.toLocaleString()],['Interval',D.depthStep?D.depthStep+' m':D.dt?D.dt+' ms':timingIssue?'Mixed':'Samples'],['Start',D.depthStep?D.depthOrigin+' m':D.dt?originTime+' ms':'Index 0']])}
+ <section id=importReview></section>
  <p>Text header CRS hints · ${escapeText(hints.join(' · ')||'None identified')}. Confirm the datum and zone before mapping.</p><button onclick="surveyLocation()">Earth map</button>
  ${D.shape?'':'<div class=row>'+input('ilbyte','Inline byte',mapping[0],1)+input('xlbyte','Crossline byte',mapping[1],1)+'<button onclick="inspectGrid()">Scan</button></div><small>1-based, signed 32-bit words. Common pairs are 189 / 193 and 9 / 21. Check the header documentation.</small>'}
  ${gridFootprint()}
  <div id=geometryResult></div>
  ${!D.shape?'<div class=row><label><input id=stacked type=checkbox '+(D.gridConfirmed?'checked':'')+'> I verified this is a stacked grid</label><button onclick="mapGeometry()">Apply mapping</button></div>':''}
  <div id=indexTools></div><div class=row><button onclick="closeLab();switchTab(2)">Read headers</button><button onclick="headerReport()">Download text</button></div>`)
+ importReview(code)
  if(D.su&&!D.mapping)$('geometryResult').textContent='SU bytes 189 and 193 may contain floating-point d2 and f2. Verify both words before scanning.'
  else inspectGrid()
  if((D.source&&isWindow()||D.region&&fileIndex)&&!D.variable&&!D.gatherOnly&&(code!=5||D.gridConfirmed)&&(!D.shape||D.shape.length==3)){
