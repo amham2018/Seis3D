@@ -73,7 +73,91 @@ function gatherQuery(){
  }
  return {word,id,line}
 }
-function gatherLabel({word,id,line}){
+// 2D header labels are independent of the volume grid and shot grouping.
+function lineMapping(d=D){
+ const m=d.options?.line2D
+ if(!m||d.demo||d.shape)return null
+ if(!validMap([m.line,m.position])&&!(m.line===null&&Number.isInteger(m.position)&&m.position>=1&&m.position<=237))return null
+ if(!Number.isInteger(m.step)||m.step<1||m.step>4294967295)return null
+ return {line:m.line,position:m.position,step:m.step}
+}
+function lineStats(m){
+ const lines=new Map()
+ for(let j=0;j<D.count;j++){
+  const id=m.line?raw(j,m.line):null,p=raw(j,m.position)
+  let row=lines.get(id)
+  if(!row){
+   row={id,traces:0,zero:0,repeats:0,gaps:0,irregular:0,first:p,last:p,positions:new Set()}
+   lines.set(id,row)
+  }
+  row.traces++
+  row.last=p
+  if(!p)row.zero++
+  else if(row.positions.has(p))row.repeats++
+  else row.positions.add(p)
+ }
+ const sample=[]
+ const summary={...m,lines:lines.size,traces:D.count,zero:0,repeats:0,gaps:0,irregular:0}
+ for(const row of lines.values()){
+  const values=[...row.positions].sort((a,b)=>a-b)
+  delete row.positions
+  for(let i=1;i<values.length;i++){
+   const delta=values[i]-values[i-1]
+   if(delta%m.step)row.irregular++
+   else row.gaps+=delta/m.step-1
+  }
+  if(sample.length<50)sample.push(row)
+  for(const k of ['zero','repeats','gaps','irregular'])summary[k]+=row[k]
+ }
+ return {lines,summary,sample}
+}
+function lineGeometryPanel(){
+ const current=lineMapping(),origin=gatherOrigin()
+ panel('2D line geometry',`<p>Choose two separate signed 32-bit header words by their first byte (1–237). Leave Line byte blank for one line. CDP is usually byte 21. Check the supplier’s layout.</p>
+ <div class=row>${input('lineByte2D','Line byte',current?.line??'',1)}${input('posByte2D','CDP / trace byte',current?.position??21,1)}${input('step2D','Expected increment',current?.step??1,1)}</div>
+ <div class=row><button class=primary id=apply2D>Apply and check</button><button id=clear2D>Clear mapping</button><button onclick="surveyPanel()">Survey scan</button></div>
+ <div id=lineReview></div>`)
+ function save(m){
+  D.options={...D.options,line2D:m}
+  if(origin)origin.options.line2D=m
+  if(tab===1)paint()
+ }
+ $('clear2D').onclick=()=>{save(null);surveyPanel()}
+ $('apply2D').onclick=()=>{
+  const m=lineMapping({options:{line2D:{line:$('lineByte2D').value===''?null:num('lineByte2D'),position:num('posByte2D'),step:num('step2D')}}})
+  if(!m||$('lineByte2D').validity.badInput)return warn('Choose non-overlapping four-byte words starting at 1–237 and a positive integer increment.')
+  save(m);review(m)
+ }
+ function review(m){
+  warn('')
+  const {lines,summary:s,sample}=lineStats(m)
+  $('lineReview').innerHTML=`<h3>Loaded records · ${s.lines.toLocaleString()} ${s.lines===1?'line':'lines'}</h3>
+   ${cards([['Zero positions',s.zero],['Repeated records',s.repeats],['Possible missing positions',s.gaps]])}
+   <p>Intervals outside the expected increment · ${s.irregular}. Gaps use sorted distinct nonzero positions within each line. Zero may be unset. Repeats can be normal prestack fold. ${isWindow()||D.region?'Partial survey. Gaps may be outside this extract.':''}</p>
+   <div class=row>${m.line?input('lineId2D','Line ID',sample[0].id,1):''}<button id=view2D>View loaded traces</button>${origin&&m.line?'<button id=full2D>Find line in original file</button>':''}</div>
+   <small>Sections keep source order and all offsets. ${origin&&m.line?'Opening an original-file match replaces the workspace and unsaved edits.':''} ${lines.size>50?'First 50 lines shown. Enter any line ID above.':''}</small>
+   <div style="overflow:auto"><table><tr><th>Line</th><th>Traces</th><th>First</th><th>Last</th><th>Zero</th><th>Repeats</th><th>Gaps</th><th>Off step</th></tr>
+   ${sample.map(r=>'<tr>'+[r.id??'Single',r.traces,r.first,r.last,r.zero,r.repeats,r.gaps,r.irregular].map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}</table></div>`
+  function select(full){
+   const id=m.line?num('lineId2D'):null
+   if(m.line&&(!$('lineId2D').value||!Number.isInteger(id)||id< -2147483648||id>2147483647))return warn('Enter a signed 32-bit line ID.')
+   const query={lineOnly:true,word:m.line-1,id}
+   if(full)return openGather(origin,query)
+   if(!lines.has(id))return warn('Line is absent from the loaded records.')
+   const ids=[]
+   for(let j=0;j<D.count;j++)if(!m.line||raw(j,m.line)===id)ids.push(j)
+   ids.sort((a,b)=>sourceId(a)-sourceId(b))
+   usePool(ids,m.line?gatherLabel(query):'Single 2D line')
+   if(tab!==1){sectionType=3;switchTab(1)}
+  }
+  $('view2D').onclick=()=>select(false)
+  if($('full2D'))$('full2D').onclick=()=>select(true)
+ }
+ for(const id of ['lineByte2D','posByte2D','step2D'])$(id).oninput=()=>{$('lineReview').replaceChildren();warn('')}
+ if(current)review(current)
+}
+function gatherLabel({word,id,line,lineOnly}){
+ if(lineOnly)return '2D line byte '+(word+1)+' = '+id
  return (word===20?'CDP':'Shot')+' byte '+(word+1)+' = '+id+
   (line?' / Line byte '+(line.word+1)+' = '+line.id:' / All lines')
 }
@@ -105,9 +189,15 @@ function openGather(origin,query){
   stop()
   d.mapping=origin.options.mapping
   d.gatherOnly=true
+  d.lineExtract=!!query.lineOnly
   d.region='Whole-file '+label+' · '+d.count+' matches from '+d.sourceTotal+' records'
   gatherOrigins.set(d,origin)
   closeLab();loadData(d)
+  if(query.lineOnly){
+   usePool(pool,label)
+   if(tab!==1){sectionType=3;switchTab(1)}
+   return
+  }
   const field=query.word===20?5:2
   usePool(pool.slice().sort((a,b)=>val(a,field)-val(b,field)||a-b),label)
  }
@@ -118,10 +208,10 @@ function assessHeaders(code){
  const shot=gatherEvidence(1,2),cdp=gatherEvidence(3,5)
  const stacked=code===4,gather=[5,6,7].includes(code)
  const sort=['Unspecified','As recorded','CDP ensemble','Single-fold continuous','Horizontally stacked','Common source','Common receiver','Common offset','Common midpoint','Common conversion point'][code]||'Other'
- const conflict=(stacked||D.gridConfirmed)&&!!cdp.count||D.gridConfirmed&&gather||D.gatherOnly&&stacked
+ const conflict=(stacked||D.gridConfirmed)&&!!cdp.count||D.gridConfirmed&&gather||D.gatherOnly&&!D.lineExtract&&stacked
  const inference=conflict?'Conflicting evidence':stacked?'Stacked by sort code':
   cdp.count||shot.count||gather?'Likely prestack':volume?'Unique grid · stack status unknown':'Insufficient evidence'
- const mode=gatherOrigins.has(D)?'Whole-file gather':D.gridConfirmed?'User selected stacked grid':D.gatherOnly?'User selected shot gathers':'Automatic'
+ const mode=D.lineExtract?'Whole-file line':gatherOrigins.has(D)?'Whole-file gather':D.gridConfirmed?'User selected stacked grid':D.gatherOnly?'User selected shot gathers':'Automatic'
  return {shot,cdp,sort,conflict,inference,mode}
 }
 // Binary header offsets are zero-based here. Keep unsigned 64-bit words exact in JSON.
@@ -237,7 +327,12 @@ function surveyFacts(code,hints){
  const unmapped=d.su&&!d.mapping
  const axis=a=>({min:a[0],max:a.at(-1),distinct:a.length})
  const mapping=headers&&!unmapped?(validMap(d.mapping)?d.mapping:[189,193]):null
- const geometry={view:volume?'3D grid':'Trace section',
+ const m=lineMapping(d),stats2D=m?lineStats(m):null
+ const line2D=stats2D?{...stats2D.summary,firstLines:stats2D.sample}:null
+ if(line2D?.zero)flags.push('Zero 2D positions (possibly unset) · '+line2D.zero)
+ if(line2D?.gaps)flags.push('Possible missing positions within loaded lines · '+line2D.gaps)
+ if(line2D?.irregular)flags.push('Intervals outside the expected 2D increment · '+line2D.irregular)
+ const geometry={line2D,view:volume?'3D grid':'Trace section',
   basis:opt.axes?'NumPy sidecar':d.demo?'Synthetic':unmapped?'Unmapped SU':headers?'Trace header words':d.bins?'Parquet columns':
    zgy&&!d.indexAxes?'ZGY annotations':d.indexAxes?'ZGY with index fallback':'Array indices',
   mapping,mappingBasis:mapping?d.su||mapping[0]!==189||mapping[1]!==193?'Custom':'Standard':null,
@@ -296,6 +391,8 @@ function surveyInformation(f){
  <section><h3>Loaded geometry</h3>${rows([
  ['View',g.view],['Axis basis',g.basis],['Grid bytes',g.mapping?g.mappingBasis+' · '+g.mapping.join(' / '):null],
  [grid?'Row index':'Inline',span(g.inline)],[grid?'Column index':'Crossline',span(g.crossline)],
+ ...(g.line2D?[['Line / position bytes',(g.line2D.line??'Single')+' / '+g.line2D.position],
+ ['Lines / increment',g.line2D.lines+' / '+g.line2D.step],['Repeats / gaps',g.line2D.repeats+' / '+g.line2D.gaps]]:[]),
  ['Empty observed bins',g.emptyObservedBins],['Line grouping byte',g.shotLineByte]])}</section>
  <section><h3>Interpretation and units</h3>${rows([
  ['Import mode',g.importMode],['Sort code',g.sortCode],['Assessment',g.assessment],['QC mode',g.qcMode],
@@ -318,6 +415,7 @@ function surveyPanel(information=false){
  panel('Survey scan',`<p>${escapeText(D.name)} · ${name}<br>${escapeText(details)}</p>
  ${cards([['Traces in view',D.count.toLocaleString()],['Interval',D.depthStep?D.depthStep+' m':D.dt?D.dt+' ms':timingIssue?'Mixed':'Samples'],['Start',D.depthStep?D.depthOrigin+' m':D.dt?originTime+' ms':'Index 0']])}
  <button onclick="surveyPanel(true)">Survey information &amp; JSON</button>
+ ${!D.demo&&!D.shape&&!D.preview?'<button id=lines2D onclick="lineGeometryPanel()">2D line geometry</button>':''}
  <section id=importReview></section>
  <p>Text header CRS hints · ${escapeText(hints.join(' · ')||'None identified')}. Confirm the datum and zone before mapping.</p><button onclick="surveyLocation()">Earth map</button>
  ${D.shape?'':'<div class=row>'+input('ilbyte','Inline byte',mapping[0],1)+input('xlbyte','Crossline byte',mapping[1],1)+'<button onclick="inspectGrid()">Scan</button></div><small>1-based, signed 32-bit words. Common pairs are 189 / 193 and 9 / 21. Check the header documentation.</small>'}

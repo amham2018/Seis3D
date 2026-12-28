@@ -84,7 +84,7 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
 <section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.9.9<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.9.10<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -199,7 +199,9 @@ check(capacity>0&&offset<total,'Trace exceeds memory budget')
 let sourceIds,sourceTotal
 if(lookup){
  check(!np&&!variable&&!offset&&total===lookup.total&&f.size===start+total*stride,'Source layout changed. Reopen the original file.')
- check([8,20].includes(lookup.word)&&Number.isInteger(lookup.id)&&lookup.id!==0,'Invalid gather key')
+ check(Number.isInteger(lookup.id)&&lookup.id>=-2147483648&&lookup.id<=2147483647&&
+  (lookup.lineOnly?Number.isInteger(lookup.word)&&lookup.word>=0&&lookup.word<=236:
+   [8,20].includes(lookup.word)&&lookup.id!==0),'Invalid gather or line key')
  const line=lookup.line
  if(line)check(Number.isInteger(line.word)&&line.word>=0&&line.word<=236&&Math.abs(line.word-lookup.word)>=4&&
   Number.isInteger(line.id)&&line.id>=-2147483648&&line.id<=2147483647,'Invalid line key')
@@ -218,7 +220,8 @@ if(lookup){
    if(!lookup.fixed&&len&&len!==n&&n<=65535)throw Error('Trace length mismatch at '+(j+1))
    if(block.getInt32(p+lookup.word,little)!==lookup.id)continue
    if(line&&block.getInt32(p+line.word,little)!==line.id)continue
-   check(sourceIds.length<limit,'Gather exceeds the '+limit.toLocaleString()+' trace limit. No partial gather opened.')
+   check(sourceIds.length<limit,lookup.lineOnly?'Line exceeds the '+limit.toLocaleString()+' trace limit. No partial line opened.':
+    'Gather exceeds the '+limit.toLocaleString()+' trace limit. No partial gather opened.')
    sourceIds.push(j+1)
    raw.copyWithin(used,p,p+stride)
    used+=stride
@@ -532,23 +535,24 @@ for(let k=0;k<=5;k++){let t=k/5;label(xname(t),a+w*t,b-11,'#b2c6de','center');la
 return [a,b]}
 function section(){
 mixFactor=num("split")/100
+const line2D=sectionType===3?lineMapping():null
 let k=sectionType,flat=k==4,ids=k==2?gather():k==3?pool:k==5?pathIds:null,m=k==0||flat?X.length:k==1?Y.length:ids?ids.length:D.count,n=flat?Y.length:D.n
 let id=(x,z)=>flat?at(x,z):k==0?at(x,A):k==1?at(B,x):ids?ids[x]:x
 let get=(x,z)=>viewValue(id(x,z),flat?Z:z,x,m)
 let w=(W-144)*zoom,h=(L-135)*zoom*V
-let [a,b]=frame(w,h,t=>{let i=Math.round(t*(m-1));return k==0||flat?X[i]:k==1?Y[i]:k==2?val(ids[i],2):ids?ids[i]+1+(D.offset||0):i+1},t=>flat?Y[Math.round(t*(n-1))]:verticalValue(Math.round(t*(n-1))))
+let [a,b]=frame(w,h,t=>{let i=Math.round(t*(m-1));return k==0||flat?X[i]:k==1?Y[i]:k==2?val(ids[i],2):line2D?raw(ids[i],line2D.position):ids?sourceId(ids[i]):i+1},t=>flat?Y[Math.round(t*(n-1))]:verticalValue(Math.round(t*(n-1))))
 if(!m)return
 if(flat||[0,2,6].includes(style))drawSection(a,b,w,h,m,n,get,id,flat)
 if(style&&!flat)drawWiggles(a,b,w,h,m,n,get)
 if(!flat)drawHorizons(a,b,w,h,m,n,id)
 drawDivider(a,b,w,h);drawRuler(a,b,w,h,m,n,id)
-label((['Crossline','Inline','Channel','Trace','Crossline','Line'][k])+'  /  '+(flat?'Inline':verticalTitle()),20,23,'#52e2cc')
+label((line2D?'CDP / trace':['Crossline','Inline','Channel','Trace','Crossline','Line'][k])+'  /  '+(flat?'Inline':verticalTitle()),20,23,'#52e2cc')
 probe=(u,v,click)=>{let x=Math.floor((u-a)/w*m),z=Math.floor((v-b)/h*n)
 if(x<0||x>=m||z<0||z>=n)return ''
 let j=id(x,z);if(j<0)return 'Missing bin'
 if(click&&k===2&&ruler&&ruler.points.length<2){velocityPoint(j,z);return ''}
 if(click&&!flat&&(click==='pick'||pencil)){pickHorizon(j,z);return ''}if(click){Z=flat?Z:z;linkTrace(j);switchTab(5)}
-return 'Trace '+metric(j,-1)+' · '+verticalTitle()+' '+verticalValue(flat?Z:z)+' · '+readValues(j,flat?Z:z)}}
+return 'Trace '+sourceId(j)+(line2D?(line2D.line?' · Line '+raw(j,line2D.line):'')+' · Position '+raw(j,line2D.position):'')+' · '+verticalTitle()+' '+verticalValue(flat?Z:z)+' · '+readValues(j,flat?Z:z)}}
 function plot(){
 let n=D.variable?Math.min(val(trace,16)||D.binaryN||D.n,D.n):D.n,w=(W-150)*zoom,h=(L-180)*zoom*V,[a,b]=frame(w,h,t=>+((D.depthOrigin??traceStart(trace))+t*(n-1)*(D.depthStep||traceStep(trace))).toFixed(3),t=>((1-2*t)*limit).toPrecision(3))
 for(let i=0;i<=10;i++){line([a+w*i/10,b],[a+w*i/10,b+h],'#233141');line([a,b+h*i/10],[a+w,b+h*i/10],i==5?'#74879b':'#233141')}

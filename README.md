@@ -1,8 +1,24 @@
-# Seis3D 0.9.9 · Survey workstation
+# Seis3D 0.9.10 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 2D seismic lines in 0.9.10
+
+Open a SEG-Y or SU file and choose **Survey scan → 2D line geometry**. Enter the one-based start of the signed four-byte line identifier and the CDP or trace identifier. Leave the line field blank to treat the loaded records as one line. Byte 21 is the conventional CDP start. Check the line word against the supplier’s specification. The two words must be separate. These settings are independent of the inline and crossline grid and the shot grouping.
+
+Enter the expected positive increment between positions, even for descending lines. **Apply and check** reviews all loaded records. The table shows the first 50 lines in encounter order. Enter a signed line ID and choose **View loaded traces**. The section retains every offset and orders traces by original source record. Its horizontal labels use the chosen position word. Horizontal spacing is by trace, so gaps and variable fold do not represent physical distance.
+
+- Position zero is counted separately and excluded from spacing and repeat calculations. Line ID zero groups all such traces, including unset line IDs.
+- Each nonzero position after its first occurrence on the same line counts as a repeat. Repeats may reflect normal prestack fold. Different lines can share position numbers.
+- Possible gaps use consecutive sorted distinct nonzero positions. A difference of six at increment two implies two possible missing positions. A difference of five counts as one off-step interval. No positions are inferred beyond the observed ends. A partial window can overstate gaps.
+
+For fixed-length files opened in windows, **Find line in original file** searches across windows. It requires a mapped line word and an available original file. Save edits and picks before replacing the workspace. Matches must fit the decoded trace budget. **Return to source window** restores the original window with the mapping.
+
+**Survey info** reports loaded totals. Its JSON includes `geometry.line2D` and up to 50 per-line summaries in `firstLines`. While mapping is active, **Export → Trace map** adds the mapped words and IDs, coordinate scalar and unit code, and scaled source and receiver XY. These values retain the trace coordinate units. Verify units and CRS before comparing coordinates. Clearing the mapping keeps the existing trace selection.
+
+Run `python test_line_geometry.py` with the viewer on port 8173 to check reversed numbering, repeated positions, mixed units, scaled coordinates and cross-window selection.
 
 ## SEG-Y revision 2 layout checks in 0.9.9
 
