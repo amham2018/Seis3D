@@ -62,6 +62,46 @@ function failLoad(message){
 function setType(index){
  dtype=types[index];width=parseInt(dtype.match(/\d+/)[0])/8;custom=Math.min(241-width,custom);switchTab(tab)
 }
+// A line definition groups all shots. It is independent of the current trace filter.
+function validShotLine(p){
+ return Number.isInteger(p)&&p>=1&&p<=237&&(p+3<9||p>16)
+}
+function shotLineByte(d=D){
+ const p=d.options?.shotLineByte
+ return !d.shape&&!d.demo&&validShotLine(p)?p:0
+}
+function shotKey(shot,line){
+ return line==null?shot:line+' / '+shot
+}
+function traceShotKey(j){
+ const byte=shotLineByte()
+ return shotKey(val(j,1),byte?raw(j,byte):null)
+}
+function buildShots(){
+ groups=new Map()
+ if(!D.shape&&!D.preview)for(let j=0;j<D.count;j++){
+  const k=traceShotKey(j)
+  if(!groups.has(k))groups.set(k,[])
+  groups.get(k).push(j)
+ }
+ shots=[...groups.keys()]
+}
+function applyShotGrouping(reset=false){
+ const p=reset?0:num('shotLine')
+ if(!reset&&!validShotLine(p))return warn('Choose a four-byte line word starting at byte 1–5 or 17–237, outside shot and channel bytes 9–16.')
+ D.options={...D.options,shotLineByte:p}
+ const origin=gatherOrigins.get(D)
+ if(origin)origin.options.shotLineByte=p
+ clearInterval(shotTimer);shotTimer=null;ruler=null
+ buildShots()
+ linkTrace(trace)
+ closeLab()
+ sectionType=2
+ switchTab(1)
+}
+function shotCaption(){
+ return shotLineByte()?'Line / shot · '+shots[S]:'Shot '+shots[S]
+}
 function gather(){
  let ids=groups.get(shots[S])||[]
  return order?ids.slice().sort((a,b)=>val(a,[0,5,2,13][order])-val(b,[0,5,2,13][order])):ids
@@ -69,7 +109,7 @@ function gather(){
 function linkTrace(j){
  trace=j
  if(volume){A=Y.indexOf(val(j,20));B=X.indexOf(val(j,21))}
- if(shots.length)S=Math.max(0,shots.indexOf(val(j,1)))
+ if(shots.length)S=Math.max(0,shots.indexOf(traceShotKey(j)))
 }
 function peakCell(get,x,y,w,h,u,v){
  let x0=Math.floor(x*w/u),y0=Math.floor(y*h/v),x1=Math.floor((x+1)*w/u),y1=Math.floor((y+1)*h/v)
@@ -176,6 +216,7 @@ function scopeNote(d,selection=true){
  if(mode==='Demo')return 'Synthetic demonstration headers'
  if(mode==='Array')return 'Array axes · acquisition headers unavailable'
  return (mode==='Stacked'?'Stacked · checks CDP positions. Source, receiver, offset and channel checks excluded.':'Acquisition · checks source, receiver, offset and shot/channel headers.')+
+  (shotLineByte(d)&&mode==='Acquisition'?' Shots grouped by signed line byte '+shotLineByte(d)+' and shot byte 9.':'')+
   (d.options?.n?' Fixed record override '+d.options.n+' samples.':'')+
   (d.bin?' Binary sample count '+d.binaryN+'.':'')+
   (selection&&gatherSelection?' Selection filter: '+gatherSelection+'.':'')
@@ -272,6 +313,8 @@ function editValues(){
  try{
   let [p,t,w]=definition(),v=num('replacement'),test=new DataView(new ArrayBuffer(8))
   if(!$('replacement').value)throw Error('Enter a value')
+  const line=shotLineByte()
+  if(line&&p<=line+3&&p+w>line)throw Error('Reset shot grouping before editing the line word.')
   if([[fields[20][1],fields[20][1]+3],[fields[21][1],fields[21][1]+3],[9,16],[109,118],[189,196],[215,216]].some(([a,b])=>p<=b&&p+w>a))throw Error('Protected trace identification, geometry or timing field')
   test['set'+t](0,v);if(!Number.isFinite(test['get'+t](0))||(!t.startsWith('Float')&&test['get'+t](0)!=v))throw Error('Value outside field range')
   let data=new Uint8Array(pool.length*w)
@@ -284,7 +327,9 @@ function editValues(){
 function undoEdit(){
  let op=undo.pop();if(!op)return warn('No edits to undo')
  surveyLocations.delete(D)
- op.ids.forEach((j,k)=>D.headers.set(op.data.subarray(k*op.w,(k+1)*op.w),j*240+op.p-1));closeLab();switchTab(3)
+ op.ids.forEach((j,k)=>D.headers.set(op.data.subarray(k*op.w,(k+1)*op.w),j*240+op.p-1))
+ if(shotLineByte()){buildShots();linkTrace(trace)}
+ closeLab();switchTab(3)
 }
 // Radix-2 transform shared by trace processing and spectrum views
 function fft(r,i,inverse=false){
@@ -956,7 +1001,7 @@ function gatherProcess(){
  }
  if(!backup)originalClip=clip
  processor?.terminate();spatialResult=false
- processed=backup=out;newClip=clip=percentClip(out,99);pipeline=processLabel='Shot '+shots[S]+' processed';summary();closeLab();paint()
+ processed=backup=out;newClip=clip=percentClip(out,99);pipeline=processLabel=shotCaption()+' processed';summary();closeLab();paint()
 }
 function mapTools(){
  panel('Map analysis',`<p>Grid statistics use the current selection. XY measurements assume projected linear coordinates. No automatic CRS conversion.</p>
@@ -1059,7 +1104,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.9.4 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.9.5 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1069,7 +1114,7 @@ function clientReport(){
  ${amplitudePlot(pool.length,i=>stats[4*pool[i]],'Selection order')}
  ${selectionCoverage?.render()||''}
  ${gridFootprint()}
- ${headerMode(D)==='Acquisition'&&shots.length<D.count?'<h2>Shot gathers · first 20 selected shot IDs</h2><p>'+shotNote+'</p>'+shotTable(shotSummary()):''}
+ ${headerMode(D)==='Acquisition'&&shots.length<D.count?'<h2>Shot gathers · first 20 selected groups</h2><p>'+shotNote+'</p>'+shotTable(shotSummary()):''}
  <h2>Trace findings</h2><table><thead><tr><th>Check</th><th>Traces</th><th>Share</th><th>First IDs</th></tr></thead><tbody>${findings}</tbody></table>
  <p>Counts overlap. Repeated bins use the loaded grid and may be expected in prestack data. Entirely missing lines require a planned survey grid. Timing comparisons use the first loaded trace. Export QC CSV for the complete flagged IDs.</p>
  ${D.format?'<h2>Source information</h2><p>'+esc(D.region||'Full input')+' · '+esc(D.indexAxes?'Missing ZGY step · index positions used':D.format==='ZGY'?'Survey annotation axes':D.bins?'Trace bin columns':'Index axes')+'</p><p>'+esc(D.text.slice(0,1500))+(D.text.length>1500?'…':'')+'</p>':D.shape?'<p>Array inputs have no native trace headers. Verify axes, units and timing against source metadata.</p>':'<h2>Selected trace header ranges</h2>'+table(ranges)+'<p>Byte positions start at 1. Coordinates include the trace scalar. Confirm units and CRS independently. Interval words are in µs.</p>'}
@@ -1173,6 +1218,7 @@ class SurveyReview{
   this.data=data
   this.full=full
   if(data.format==='ZGY')this.coverage=new ZgyCoverage(data,full)
+  this.lineByte=shotLineByte(data)
   this.stacked=headerMode(data)==='Stacked'
   this.flags={}
   this.peaks=new Float32Array(size)
@@ -1200,6 +1246,7 @@ class SurveyReview{
   }
   const word=(pos,size=4)=>this.view[size===4?'getInt32':'getInt16'](p+pos-1,d.little)
   const flag=name=>this.flag(name,id)
+  const shotGroup=this.lineByte?shotKey(word(9),word(this.lineByte)):null
   let n=d.n
   if(this.plan){
    let pair
@@ -1243,12 +1290,12 @@ class SurveyReview{
     if(!gx&&!gy)flag('Zero receiver XY')
     const distance=Math.hypot(gx-sx,gy-sy)
     if(units===1&&(gx||gy)&&(sx||sy)&&Math.abs(distance-Math.abs(word(37)))>Math.max(2,.05*distance))flag('Offset differs from XY distance')
-    const shot=word(9),channel=word(13)
+    const shot=word(9),channel=word(13),key=shotGroup??shot
     if(shot||channel||this.data.gatherOnly){
      if(!channel||!shot)flag('Missing shot or channel')
-     else this.duplicate(this.channels,shot+','+channel,id,'Repeated shot / channel')
-     if(shot===this.shot&&Math.abs(channel-this.channel)>1)flag('Channel gap in review order')
-     this.shot=shot;this.channel=channel
+     else this.duplicate(this.channels,key+','+channel,id,'Repeated shot / channel')
+     if(key===this.shot&&Math.abs(channel-this.channel)>1)flag('Channel gap in review order')
+     this.shot=key;this.channel=channel
     }
    }
    if(this.full&&(!d.su||this.data.mapping)){
@@ -1260,7 +1307,7 @@ class SurveyReview{
   let group
   if(d.shape?.length===3)group=Math.floor(((d.offset||0)+j)/d.shape[1])
   else if(d.bins)group=d.bins[j][0]
-  else if(!d.shape)group=this.stacked||d.demo?word(this.data.mapping?.[0]||189):word(9)
+  else if(!d.shape)group=this.stacked||d.demo?word(this.data.mapping?.[0]||189):(shotGroup??word(9))
   const record=this.full?id:sourceId(j)
   if(group!==this.group||record!==this.lastId+1)this.prev=null
   this.group=group;this.lastId=record
@@ -1388,7 +1435,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 0.9.4 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 0.9.5 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -1588,7 +1635,7 @@ function shotSummary(){
  measure()
  const records=new Map()
  for(const j of pool){
-  const shot=val(j,1),channel=val(j,2),offset=val(j,5)
+  const shot=traceShotKey(j),channel=val(j,2),offset=val(j,5)
   if(!records.has(shot))records.set(shot,{shot,ids:[],channels:new Set(),missing:0,duplicates:0,lo:Infinity,hi:-Infinity,near:Infinity,far:-Infinity,energy:0,valid:0,dead:0})
   const r=records.get(shot)
   r.ids.push(j)
@@ -1606,15 +1653,15 @@ function shotSummary(){
  return Array.from(records.values(),r=>({ids:r.ids,values:[r.shot,r.ids.length,r.channels.size?r.lo:'',r.channels.size?r.hi:'',
   r.channels.size?r.hi-r.lo+1-r.channels.size:'',r.missing,r.duplicates,r.near,r.far,r.dead,r.valid?Number(Math.sqrt(r.energy/r.valid).toPrecision(6)):'']}))
 }
-const shotLabels=['Shot','Traces','First channel','Last channel','Gaps','Unset / invalid','Repeats','Min offset','Max offset','Dead','RMS']
+function shotLabels(){return [shotLineByte()?'Line / shot':'Shot','Traces','First channel','Last channel','Gaps','Unset / invalid','Repeats','Min offset','Max offset','Dead','RMS']}
 function shotTable(rows,interactive=false,first=0){
  const visible=rows.slice(first,first+(interactive?50:20))
- return '<table style="font-size:11px;width:100%"><tr>'+shotLabels.map(k=>'<th>'+k+'</th>').join('')+'</tr>'+visible.map((r,i)=>'<tr>'+r.values.map((v,k)=>'<td>'+(interactive&&!k?'<button data-shot="'+(first+i)+'">'+v+'</button>':v)+'</td>').join('')+'</tr>').join('')+'</table>'
+ return '<table style="font-size:11px;width:100%"><tr>'+shotLabels().map(k=>'<th>'+k+'</th>').join('')+'</tr>'+visible.map((r,i)=>'<tr>'+r.values.map((v,k)=>'<td>'+(interactive&&!k?'<button data-shot="'+(first+i)+'">'+v+'</button>':v)+'</td>').join('')+'</tr>').join('')+'</table>'
 }
 const shotNote='Selected traces only. Gaps count missing integers between the first and last positive channel numbers. Repeats count extra records. Offsets are signed header values. RMS uses original finite samples.'
 function shotReview(){
  const rows=shotSummary()
- panel('Shot gather QC',`<p>${escapeText(D.name)} · ${rows.length} shot IDs · ${pool.length} selected traces</p><p>${shotNote}</p>
+ panel('Shot gather QC',`<p>${escapeText(D.name)} · ${rows.length} shot groups · ${pool.length} selected traces</p><p>${shotNote}</p>
  <div class=row><button id=prevShots>Previous</button><span id=shotPage></span><button id=nextShots>Next</button><button class=primary id=saveShots>Shot CSV</button></div>
  <div id=shotRows style="overflow:auto"></div><p>Select a shot ID to view its selected traces in section order.</p>`)
  let first=0
@@ -1627,15 +1674,18 @@ function shotReview(){
  $('prevShots').onclick=()=>{first-=50;show()}
  $('nextShots').onclick=()=>{first+=50;show()}
  $('saveShots').onclick=()=>{
-  const lines=[shotLabels.join(',')+',Source,Source trace IDs']
-  for(const r of rows)lines.push([...r.values,csvText(D.name),csvText(compactIds(r.ids.map(sourceId)))].join(','))
+  const byte=shotLineByte()
+  const lines=[(byte?'Line byte,Line,':'')+shotLabels().map((label,i)=>i?label:'Shot').join(',')+',Source,Source trace IDs']
+  for(const r of rows)lines.push([...(byte?[byte,raw(r.ids[0],byte),val(r.ids[0],1),...r.values.slice(1)]:r.values),csvText(D.name),csvText(compactIds(r.ids.map(sourceId)))].join(','))
   download(new Blob([lines.join('\n')],{type:'text/csv'}),'Shot-QC.csv')
  }
  $('shotRows').onclick=e=>{
   const button=e.target.closest('button[data-shot]')
   if(!button)return
   const ids=rows[Number(button.dataset.shot)].ids
-  linkTrace(ids[0]);usePool(ids)
+  const j=ids[0],byte=shotLineByte()
+  linkTrace(j)
+  usePool(ids,gatherLabel({word:8,id:val(j,1),line:byte?{word:byte-1,id:raw(j,byte)}:null}))
   if(tab!==1){sectionType=3;switchTab(1)}
  }
  show()

@@ -38,10 +38,11 @@ function gatherEvidence(key,secondary){
  for(let j=0;j<D.count;j++){
   const id=val(j,key),v=val(j,secondary)
   if(!id||secondary===2&&v<=0)continue
-  if(!first.has(id)){first.set(id,v);continue}
-  const previous=first.get(id)
+  const group=key===1&&shotLineByte()?traceShotKey(j):id
+  if(!first.has(group)){first.set(group,v);continue}
+  const previous=first.get(group)
   if(previous!==null&&previous!==v){
-   first.set(id,null)
+   first.set(group,null)
    count++
    example??=id
   }
@@ -135,6 +136,14 @@ function importReview(code){
   cards([['Shots with multiple channels',shot.count],['CDPs with varying offsets',cdp.count]])+
   '<small>All loaded records. Counts exclude zero IDs and ignore nonpositive channel numbers. Offsets are signed. Reused IDs can mix lines. Check headers before interpreting or stacking.</small>'+
   (conflict?'<p class=notice>Verify the sort code, import mode and CDP assignments before using the grid.</p>':'')
+ const activeLine=shotLineByte()
+ view.insertAdjacentHTML('beforeend','<h3>Shot navigation and acquisition QC</h3>'+
+  '<p id=shotGrouping>'+(activeLine?'Grouped by line byte '+activeLine+' and shot ID':'Grouped by shot ID only')+'</p>'+
+  '<div class=row>'+input('shotLine','Line start byte',activeLine||'',1)+
+  '<button id=groupByLine>Group shots by line</button><button id=groupByShot>Shot ID only</button></div>'+
+  '<small>Signed 32-bit word, one-based. Zero includes unset values. Applies to all lines, independently of the selection below. Check your supplier’s header layout.</small><h3>Select traces</h3>')
+ $('groupByLine').onclick=()=>applyShotGrouping()
+ $('groupByShot').onclick=()=>applyShotGrouping(true)
  const origin=gatherOrigin()
  if(isWindow()||D.region)view.insertAdjacentHTML('beforeend','<p class=notice>Inspect gather uses only loaded records and may omit matches elsewhere in the original file.</p>')
  view.insertAdjacentHTML('beforeend','<div class=row><label>Gather '+choice('gatherKey',['Shot by channel','CDP by signed offset'],shot.count||!cdp.count?0:1)+'</label>'+

@@ -1,8 +1,19 @@
-# Seis3D 0.9.4 · Survey workstation
+# Seis3D 0.9.5 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Multi-line shot navigation and acquisition QC in 0.9.5
+
+When field record IDs restart on different acquisition lines, open **Survey scan → Shot navigation and acquisition QC**. Verify the trace header definition with the supplier. Enter the first byte of the signed four-byte line word and select **Group shots by line**. Allowed starts are 1–5 or 17–237. Bytes 9–16 are reserved for the field record and channel. Zero-filled line words group together. An unset line cannot be distinguished from a genuine line zero.
+
+- **Navigation** opens the Shot gather section. The caption shows line and shot. The slider and gather number follow first occurrence within the loaded records, starting at one. Playback and single-shot processing use these groups. An individual window may contain only part of a group.
+- **Acquisition QC** checks repeated channels within each line and shot, including across windows in a full-file scan. Acquisition neighbor comparisons stop at group boundaries. The Shot CSV adds separate line byte and line ID columns. The shot table counts extra occurrences while the repeated-channel finding identifies all records involved.
+- **Scope** remains independent of trace filters. Navigation groups all loaded records. Shot gather QC summarizes the selected traces. To restrict selection or whole-file search to a specific line, also supply the line byte and ID under **Select traces**. Stacked QC and CDP grouping remain unchanged. Original-file scans exclude local header edits.
+- **Shot ID only** restores the default grouping. Reset grouping before editing the active line word. Recheck the byte assignment when opening a different file.
+
+Run `python test_shot_lines.py` with the local viewer on port 8173. The test compares interleaved SEG-Y and SU records against Python counts, isolates a processing preview to one group, and checks a genuine duplicate split across a 300,000-trace window boundary.
 
 ## Separate repeated gather IDs by line in 0.9.4
 
@@ -10,7 +21,7 @@ If a shot or CDP identifier restarts on each line, open **Survey scan → Import
 
 1. Enter its first byte in **Line byte** (one-based, 1–237). The line word cannot overlap the selected shot or CDP ID. Only use byte 189 if the supplier confirms it holds the intended identifier. SU layouts may use that location for floating-point data.
 2. Enter **Line ID**. The reader compares the signed integer exactly in the file's byte order. Zero selects zero-filled words too. It cannot distinguish an unset field from a real line zero. Leave both fields empty to include all lines.
-3. Choose **Inspect gather** for loaded headers or **Search entire file** for the original fixed-record file when available. The evidence counts above the controls still describe all loaded lines. The selected section follows the filtered trace list. The independent Shot gather view continues to group by shot alone.
+3. Choose **Inspect gather** for loaded headers or **Search entire file** for the original fixed-record file when available. The evidence counts above the controls still describe all loaded lines. The selected section follows the filtered trace list. The Shot gather view groups by shot alone unless you enable line grouping above.
 
 The selection summary, selection QC reports, trace-map CSV and regenerated SEG-Y text header record the filter applied to the source. A new selection clears the filter label. Full-file QC retains its own unfiltered scope. Save the trace map with exports because output header words may be rewritten or omitted during conversion.
 
@@ -133,7 +144,7 @@ New portable caches preserve storage counts. Reopen the original ZGY for caches 
 
 **Survey scan** displays a ZGY footprint when four finite control points define a consistent affine transform. The first three points determine the transform and the fourth must agree within one millionth of the grid span or 0.000001 native units, whichever is greater. The diagram shows the loaded grid centres, including cropped areas. XY appears in the trace table, header CSV and trace map. Coordinates stay in native units. Validate the CRS independently. The selection report includes the footprint of the loaded grid, even when filtered.
 
-**Run QC → Acquisition → Shot gather QC** groups selected traces by field record (byte 9). Choose a shot ID to isolate the selected records. The shot CSV lists source IDs, channel coverage, signed offset range, dead traces and finite-sample RMS. Channel gaps assume consecutive positive integers between observed limits. Boundary omissions require an acquisition plan. Repeats count extra records per channel. Confirm whether repeated channels are expected for multiple components. The selection report includes up to 20 shot IDs for gathers. Export the shot CSV for all selected IDs.
+**Run QC → Acquisition → Shot gather QC** groups selected traces by field record (byte 9) and optionally by line. Choose a shot ID to isolate the selected records. The shot CSV lists source IDs, channel coverage, signed offset range, dead traces and finite-sample RMS. Channel gaps assume consecutive positive integers between observed limits. Boundary omissions require an acquisition plan. Repeats count extra records per channel. Confirm whether repeated channels are expected for multiple components. The selection report includes up to 20 shot IDs for gathers. Export the shot CSV for all selected IDs.
 
 Run `python validate_zgy.py FOLDER` with OpenZGY, segyio, NumPy, Playwright and Chromium. Put the five [Equinor PyZGY test volumes](https://github.com/equinor/pyzgy/tree/ca7b54fbde97b6c52514bb113eb7832f432dc361/test_data) and the Viking file linked below in FOLDER. The test compares all samples and positions, checks the rotated trace map, rejects contradictory control points, checks the four gathers, and injects a channel repeat and gap into browser memory. These small ZGY fixtures do not establish compatibility with every vendor codec or survey layout.
 

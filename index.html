@@ -76,7 +76,7 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
 <section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.9.4<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.9.5<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -343,15 +343,13 @@ if(volume){
 G=new Int32Array(X.length*Y.length).fill(-1)
 let ix=new Map(X.map((v,i)=>[v,i])),iy=new Map(Y.map((v,i)=>[v,i]))
 for(let j of ids){let k=iy.get(val(j,20))*X.length+ix.get(val(j,21));if(G[k]!=-1){volume=false;break}G[k]=j}}
-groups=new Map()
-if(!d.shape&&!d.preview)for(let j of ids){let k=val(j,1);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(j)}
-shots=[...groups.keys()]
+buildShots()
 let sortCode=d.bin?new DataView(d.bin).getInt16(28,d.little):0
 let uncertain=volume&&!d.shape&&!d.demo&&!d.gridConfirmed&&sortCode!=4&&
  (ids.some(j=>val(j,5)!=0)||shots.some(k=>groups.get(k).length>1&&groups.get(k).some(j=>val(j,2)>0)))
 if(uncertain)volume=false
 S=0;A=Math.floor(Y.length*.48);B=Math.floor(X.length*.54);Z=Math.floor(d.n*.52);page=trace=0
-sectionType=volume?0:(!d.preview&&shots.length&&(d.gatherOnly||!d.gridConfirmed&&shots.some(k=>k!==0&&groups.get(k).length>1))?2:3)
+sectionType=volume?0:(!d.preview&&shots.length&&(d.gatherOnly||!d.gridConfirmed&&shots.some(k=>groups.get(k).length>1&&val(groups.get(k)[0],1)!==0))?2:3)
 clip=percentClip(d.values,99)
 $('name').textContent=d.name;$('kind').textContent=d.preview?'PREVIEW':d.demo?'DEMO':d.su?'SU':d.shape?d.format||'NPY':'SEG-Y'
 $('info').innerHTML=(volume?Y.length+' × '+X.length+' bins · ':'')+d.count.toLocaleString()+' traces<br>'+d.n+' samples · '+(d.depthStep?d.depthStep+' m':d.dt?d.dt+' ms':'sample index')+' · '+(d.shape?d.fmt:({1:'IBM32',2:'Int32',3:'Int16',5:'IEEE32',6:'IEEE64',7:'Int24',8:'Int8',9:'Int64',10:'UInt32',11:'UInt16',12:'UInt64',15:'UInt24',16:'UInt8'})[d.fmt])
@@ -361,13 +359,15 @@ $('tabs').innerHTML=['3D volume','Section','Headers','Trace table','Map','Trace 
 updateStatus(uncertain);if(d.region)showRegion();if(d.region&&d.indexAxes)$('status').append(' Missing ZGY annotation step · index positions used.');if(d.missingBricks)$('status').append(' Missing bricks shown as non-finite samples: '+d.missingBricks);switchTab(volume?0:1);say(d.preview?'Reading traces…':volume?'3D grid • Drag to orbit · Shift-drag to pan · Scroll to zoom':'2D traces • No unique 3D grid detected')}
 function select(a,i,fn){return '<select onchange="'+fn+'">'+a.map((t,k)=>'<option value="'+k+'" '+(i==k?'selected':'')+'>'+t+'</option>').join('')+'</select>'}
 function axis(label,key,i,len,arr,step=1){
-let value=k=>arr?arr[k]:+(k*step+(key=="Z"?(D.depthOrigin??originTime):0)).toFixed(6)
+let value=k=>key==='S'&&!arr?k+1:arr?arr[k]:+(k*step+(key=="Z"?(D.depthOrigin??originTime):0)).toFixed(6)
 return '<div class=row>'+label+'<input aria-label="'+label+'" class=push id="n'+key+'" type=number step="any" value="'+value(i)+'" onchange="moveAxis(\''+key+'\',+this.value,true)"></div><input aria-label="'+label+' slider" id="r'+key+'" type=range min=0 max="'+(len-1)+'" value="'+i+'" oninput="moveAxis(\''+key+'\',+this.value)">'}
 function moveAxis(key,v,typed=false){
 let arr={A:Y,B:X,S:shots}[key],step=key=='Z'?D.depthStep||D.dt||1:1
+const paired=key==='S'&&shotLineByte()
+if(paired){arr=null;if(typed){v=Math.round(v)-1;typed=false}}
 if(typed)v=arr?arr.reduce((b,x,i)=>Math.abs(x-v)<Math.abs(arr[b]-v)?i:b,0):Math.round((v-(key=="Z"?(D.depthOrigin??originTime):0))/step)
 let r=$('r'+key);r.value=v;v=+r.value;$('n'+key).value=arr?arr[v]:+(v*step+(key=="Z"?(D.depthOrigin??originTime):0)).toFixed(6)
-if(key=='A')A=v;if(key=='B')B=v;if(key=='Z')Z=v;if(key=='S'){ruler=null;S=v;trace=groups.get(shots[S])[0]}else if(volume&&at(B,A)>=0)trace=at(B,A)
+if(key=='A')A=v;if(key=='B')B=v;if(key=='Z')Z=v;if(key=='S'){ruler=null;S=v;trace=groups.get(shots[S])[0];if(paired){$('nS').value=S+1;$('shotCaption').textContent=shotCaption()}}else if(volume&&at(B,A)>=0)trace=at(B,A)
 paint()}
 const zlabel=()=>D.depthStep?'Depth (m)':timingIssue?tab==5&&val(trace,17)?'Time (ms)':'Sample • mixed timing':D.dt?'Time (ms)':'Sample'
 function switchTab(i){
@@ -378,7 +378,7 @@ let axes='',tools=''
 if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==0)axes+=axis('Inline','A',A,Y.length,Y)
 if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==1)axes+=axis('Crossline','B',B,X.length,X)
 if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==4)axes+=axis(zlabel(),'Z',Z,D.n,null,D.depthStep||D.dt||1)
-if(i==1&&sectionType==2)axes+=axis('Shot ID','S',S,shots.length,shots)
+if(i==1&&sectionType==2)axes+=shotLineByte()?'<strong id=shotCaption>'+shotCaption()+'</strong>'+axis('Gather number','S',S,shots.length,null):axis('Shot ID','S',S,shots.length,shots)
 $('position').parentElement.hidden=!axes&&i!=0;$('axes').innerHTML=axes
 if(!i)tools='<em>◈</em> <small>Inline × Crossline × '+zlabel()+'</small>'
 if(i==1)tools='<select onchange="sectionType=+this.value;switchTab(1)">'+['Inline','Crossline','Shot gather','All traces','Time / sample slice',...(pathIds.length?['Random line']:[])].map((s,k)=>([0,1,4].includes(k)&&!volume||k==2&&!shots.length)?'':'<option value="'+k+'" '+(sectionType==k?'selected':'')+'>'+s+'</option>').join('')+'</select>'+(sectionType==4?'':select(styles,style,'setStyle(+this.value)').replace('<select ','<select id=renderStyle aria-label="Section style" '))
