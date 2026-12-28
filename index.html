@@ -66,7 +66,7 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
  .grid{gap:6px}
 }
 </style>
-<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push id=themeToggle onclick="themePanel()"><i></i>Theme</button><button onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet"></header>
+<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push id=themeToggle onclick="themePanel()"><i></i>Theme</button><button onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet"></header>
 <main><aside><div id=status></div>
 <section id=wigControls hidden><h3 class=row>Wiggle traces <button class=push onclick="wigDefaults()">Reset</button></h3>
 <div class=row>Swing <em class=push id=swingOut></em></div><input id=swing aria-label="Wiggle swing" type=range min=.05 max=4 step=.05>
@@ -83,8 +83,8 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <section><h3 class=row>Survey <span class="tag push" id=kind></span></h3><div id=name></div><small id=info></small><div style="margin-top:12px"><button id=save onclick="saveCache()">Cache locally</button></div></section>
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
-<section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.9.6<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v0.9.7<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -228,6 +228,28 @@ const values=new Float32Array(count*n),headers=new Uint8Array(np?0:count*240),st
 if(variable)values.fill(NaN)
 let fixed=!!options.n||!np&&!su&&!variable&&rev>=1&&first.getUint16(3502,little)===1
 let meta={sourceIds,sourceTotal,binaryDt,binaryN,options,fixed,lengthConflicts:0,start,stride,offset,total,capacity,su,variable:!!variable,name:f.name,n,dt,count,fmt,shape,little,text,bin,rev}
+if(np&&options.sidecar){
+ const file=options.sidecar
+ check(file.name===f.name+'.json'&&file.size<=16384,'Expected '+f.name+'.json up to 16 KiB')
+ let a
+ try{a=JSON.parse(await file.text())}catch{throw Error('Invalid NumPy axis JSON')}
+ check(a?.schema==='seis3d.axes.v1'&&JSON.stringify(a.shape)===JSON.stringify(shape),'Check axis schema and NPY shape')
+ const {inline,crossline,vertical}=a
+ for(const [axis,size] of [[inline,shape.length===3?shape[0]:1],[crossline,shape.at(-2)]]){
+  check(Array.isArray(axis)&&axis.length===2&&axis.every(Number.isSafeInteger)&&axis[1]!==0&&
+   Number.isSafeInteger(axis[1]*(size-1))&&Number.isSafeInteger(axis[0]+axis[1]*(size-1)),'Invalid inline or crossline origin / increment')
+ }
+ const [start,step,unit]=Array.isArray(vertical)?vertical:[]
+ check(vertical?.length===3&&['ms','m'].includes(unit)&&Number.isFinite(start)&&Number.isFinite(step)&&step>0&&
+  Number.isFinite(start+step*(n-1))&&start+step>start,'Expected vertical [origin, positive increment, "ms" or "m"]')
+ options.axes={schema:a.schema,file:file.name,shape,inline,crossline,vertical}
+ delete options.sidecar
+}
+if(np&&options.axes){
+ const [origin,step,unit]=options.axes.vertical
+ if(unit==='ms'){meta.dt=step;meta.startMs=origin}
+ else{meta.depthStep=step;meta.depthOrigin=origin}
+}
 for(let base=0;base<count;){
 let end=Math.min(count,base+(base?step:Math.min(step,256))),d=new DataView(await f.slice(posAt(base),posAt(end)).arrayBuffer())
 for(let j=base;j<end;j++){
@@ -285,6 +307,7 @@ if(D.format==='ZGY'&&(i===18||i===19)){
 if(D.bins&&(i===20||i===21))return D.bins[j][i-20]
 if(D.shape&&D.cropAxis&&(i==20||i==21))return i==20?D.cropAxis.y[Math.floor(j/D.shape[1])]:D.cropAxis.x[j%D.shape[1]]
 if(D.columnOrigin!=null&&i===21)return j+D.columnOrigin
+if(D.shape&&D.options?.axes&&(i===20||i===21))return arrayBin(D,j,i)
 if(D.shape)return i==20?Math.floor((j+(D.offset||0))/D.shape.at(-2)):i==21?(j+(D.offset||0))%D.shape.at(-2):i==16?D.n:j+1
 if(D.su&&(i===18||i===19||(!D.mapping&&(i===20||i===21))))return NaN
 if(i==22)return H['get'+dtype](j*240+custom-1,D.little)*factor

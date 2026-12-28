@@ -201,7 +201,7 @@ function surveyFacts(code,hints){
  const start=d.depthStep?d.depthOrigin:d.dt?originTime:null
  const vertical={domain:d.depthStep?'Depth':d.dt?'Time':'Sample index',unit:d.depthStep?'m':d.dt?'ms':null,
   start,step,end:step&&!d.variable?start+(length-1)*step:null,samples:length,variable:!!d.variable,
-  basis:timingIssue?'Conflicting timing':opt.interval?'User interval':d.depthStep||d.dt?
+  basis:opt.axes?'NumPy sidecar':timingIssue?'Conflicting timing':opt.interval?'User interval':d.depthStep||d.dt?
    headers?maxUs?'Trace headers'+(missing?' with fallback':''):'Binary header':d.demo?'Synthetic':'Array metadata':'Index only',
   zgyDomain:zgy?.vertical??null,verticalToSI:zgy?.verticalToSI??null,
   traceIntervalUs:maxUs?[minUs,maxUs]:null,traceDelayMs:headers?[minDelay,maxDelay]:null,missingIntervals:headers?missing:null,
@@ -211,7 +211,7 @@ function surveyFacts(code,hints){
  const axis=a=>({min:a[0],max:a.at(-1),distinct:a.length})
  const mapping=headers&&!unmapped?(validMap(d.mapping)?d.mapping:[189,193]):null
  const geometry={view:volume?'3D grid':'Trace section',
-  basis:d.demo?'Synthetic':unmapped?'Unmapped SU':headers?'Trace header words':d.bins?'Parquet columns':
+  basis:opt.axes?'NumPy sidecar':d.demo?'Synthetic':unmapped?'Unmapped SU':headers?'Trace header words':d.bins?'Parquet columns':
    zgy&&!d.indexAxes?'ZGY annotations':d.indexAxes?'ZGY with index fallback':'Array indices',
   mapping,mappingBasis:mapping?d.su||mapping[0]!==189||mapping[1]!==193?'Custom':'Standard':null,
   inline:unmapped?null:axis(Y),crossline:unmapped?null:axis(X),
@@ -229,7 +229,7 @@ function surveyFacts(code,hints){
  if(d.indexAxes)flags.push('Missing ZGY annotation step. Check the index axes.')
  if(units.size>1)flags.push('Coordinate unit codes vary across the loaded records.')
  if(d.missingBricks)flags.push(d.missingBricks+' missing ZGY bricks.')
- return {schema:'seis3d.survey.v1',name:d.name,format,scope,region:d.region||null,
+ return {schema:'seis3d.survey.v1',name:d.name,format,scope,arrayAxes:opt.axes??null,region:d.region||null,
   counts:{source:total,loaded:d.count,selected:pool.length},
   sourceRange:d.region?null:[(d.offset||0)+1,(d.offset||0)+d.count],
   encoding:{revision:bin?d.rev:zgy?.revision??null,byteOrder:headers||format==='NumPy'?d.little?'Little':'Big':null,
@@ -256,6 +256,7 @@ function surveyInformation(f){
  <div class=factGrid>
  <section><h3>Source and layout</h3>${rows([
  ['Source records',f.region||f.sourceRange.join(' … ')],['Revision',e.revision],['Byte order',e.byteOrder],
+ ...(f.arrayAxes?[['Axis file',f.arrayAxes.file],['IL origin / step',f.arrayAxes.inline.join(' / ')],['XL origin / step',f.arrayAxes.crossline.join(' / ')]]:[]),
  ['Sample format',e.sampleFormat],['Layout overrides',overrides.join(', ')||'None recorded']])}</section>
  <section><h3>Vertical axis</h3>${rows([
  ['Domain',v.domain+(v.unit?' ('+v.unit+')':'')],['Basis',v.basis],['Samples',v.samples],
@@ -281,7 +282,7 @@ function surveyPanel(information=false){
  const codes=new Set()
  if(!D.shape&&!D.demo)for(let j=0;j<D.count;j++)codes.add(raw(j,89,2))
  let units=unique([...codes]).map(i=>['Unset','Linear','Arc seconds','Degrees','DMS'][i]||'Unknown')
- let details=D.demo?'Synthetic survey':D.shape?D.indexAxes?'Missing ZGY annotation step · check index axes.':D.format==='ZGY'?'ZGY annotation axes · see Headers for control points and units.':D.bins?'Parquet inline and crossline columns.':'Array axes follow storage order.':(D.little?'Little':'Big')+' endian · sort code '+code+' · coordinate units '+units.join(', ')+'.'
+ let details=D.demo?'Synthetic survey':D.shape?D.indexAxes?'Missing ZGY annotation step · check index axes.':D.format==='ZGY'?'ZGY annotation axes · see Headers for control points and units.':D.bins?'Parquet inline and crossline columns.':D.options?.axes?'NumPy axes from '+D.options.axes.file:'Array axes follow storage order.':(D.little?'Little':'Big')+' endian · sort code '+code+' · coordinate units '+units.join(', ')+'.'
  let name=D.region?'Extract':isWindow()?'Loaded window':volume?'3D grid':'Trace section'
  let mapping=D.mapping||[189,193]
  panel('Survey scan',`<p>${escapeText(D.name)} · ${name}<br>${escapeText(details)}</p>
@@ -389,7 +390,9 @@ function indexSource(){
   let descriptor={fixed:D.fixed,source,start,stride,n,total,little,shape,mapping,capacity,su}
   if(shape){
    if(shape[0]<2||shape[1]<2||Math.max(...shape.slice(0,2))>300000)throw Error('Choose a 3D grid with at most 300,000 positions per axis')
-   fileIndex={...descriptor,X:Array.from({length:shape[1]},(_,i)=>i),Y:Array.from({length:shape[0]},(_,i)=>i)}
+   const axes=D.options?.axes
+   const labels=(size,[origin,step]=[0,1])=>Array.from({length:size},(_,i)=>origin+i*step)
+   fileIndex={...descriptor,axes,X:labels(shape[1],axes?.crossline),Y:labels(shape[0],axes?.inline)}
    return regionControls()
   }
   let url=URL.createObjectURL(new Blob(['onmessage='+scanSource.toString()]))
@@ -411,13 +414,13 @@ function regionControls(){
  let nx=Math.min(X.length,Math.floor(Math.sqrt(capacity))),ny=Math.min(Y.length,Math.floor(capacity/nx))
  $('indexProgress').innerHTML=`<p>Grid ${Y.length} × ${X.length} · limit ${capacity.toLocaleString()} traces per region</p><div class=row>${input('iy0','IL from',Y[0])} ${input('iy1','to',Y[ny-1])}</div><div class=row>${input('ix0','XL from',X[0])} ${input('ix1','to',X[nx-1])}</div><button class=primary id=loadRegion onclick="readRegion()">Open full-resolution region</button> <button onclick="returnSource()">First window</button>`
 }
-function returnSource(){let f=fileIndex.source;closeLab();openFile(f)}
+function returnSource(){let f=fileIndex.source;closeLab();openFile(f,0,false,fileIndex.axes?{axes:fileIndex.axes}:null)}
 function readRegion(){
  try{
   const {source,start,stride,n,shape,X,Y,grid,capacity,mapping,su}=fileIndex
   if(!D.shape&&(mappingInput().some((v,i)=>v!==mapping[i])||!$('stacked').checked))throw Error('Confirm the indexed mapping or rescan the original')
   const x0=X.indexOf(num('ix0')),x1=X.indexOf(num('ix1')),y0=Y.indexOf(num('iy0')),y1=Y.indexOf(num('iy1'))
-  if(x0<0||y0<0||x1<=x0||y1<=y0)throw Error('Choose two or more existing positions per axis in ascending order')
+  if(x0<0||y0<0||x1<=x0||y1<=y0)throw Error('Choose two or more existing positions per axis in the displayed storage order')
   let cols=x1-x0+1,rows=y1-y0+1
   if(cols*rows>capacity)throw Error('Select fewer than '+(capacity+1)+' bins')
   let parts=shape?[npHeader([rows,cols,n],(D.little?'<':'>')+D.fmt)]:[source.slice(0,start)]

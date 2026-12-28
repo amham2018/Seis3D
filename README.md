@@ -1,8 +1,30 @@
-# Seis3D 0.9.6 · Survey workstation
+# Seis3D 0.9.7 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Python survey axes in 0.9.7
+
+Select a C-contiguous NPY array and its matching **.npy.json** file together in **Open file**, or drop both files on the viewer. The following Python example creates a small synthetic survey with decreasing inline numbers, three-unit crossline spacing and a time axis starting at −4 ms.
+
+```python
+import json
+from pathlib import Path
+import numpy as np
+
+a = np.arange(6*11*8, dtype=np.float32).reshape(6, 11, 8)
+np.save("cube.npy", a)
+axes = dict(schema="seis3d.axes.v1", shape=a.shape,
+            inline=[2000, -2], crossline=[100, 3], vertical=[-4, 2, "ms"])
+Path("cube.npy.json").write_text(json.dumps(axes, allow_nan=False), encoding="utf-8")
+```
+
+Each horizontal pair gives the first label and signed nonzero integer increment in storage order. A 2D array uses shape `[traces, samples]`. Set `inline=[42, 1]` for a constant line ID of 42 and use `crossline` for the trace labels. A 3D array uses `[inlines, crosslines, samples]`. The vertical triple specifies origin, positive increment and unit. Use `"ms"` for time or `"m"` for depth. For example, `[150, 2.5, "m"]` places sample 7 at 167.5 m.
+
+Check **Survey info** and the downloaded JSON field `arrayAxes` for the original axes. In **Survey scan**, enter regional bounds in storage order, even when the first label is larger. In planned-grid QC use ascending limits and positive steps. Portable caches retain the axes. SEG-Y time export requires representable headers. NPY export saves samples only, so regenerate the sidecar for the exported shape and order.
+
+The UTF-8 JSON file must match the full filename and shape and fit within 16 KiB. Check that it belongs to the correct survey. Name and dimensions alone cannot prove registration. These labels provide no XY transform, CRS or acquisition headers. Sidecars apply to the primary NPY import. Open NPY alone for index coordinates. Extract NPZ members to NPY first to provide physical axes.
 
 ## Survey information in 0.9.6
 
