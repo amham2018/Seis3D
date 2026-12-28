@@ -1,8 +1,21 @@
-# Seis3D 0.9.2 · Survey workstation
+# Seis3D 0.9.3 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Whole-file gather search in 0.9.3
+
+For a windowed, fixed-length SEG-Y or SU file, open **Survey scan → Import assessment**. Choose **Shot by channel** or **CDP by signed offset** and enter the nonzero header ID. You can search for an ID absent from the current window.
+
+- **Inspect gather** selects matching records already loaded. The selection can be incomplete.
+- **Search entire file** reads the original file locally. It includes all records matching the signed 32-bit word at byte 9 (shot) or 21 (CDP). Channels sort in ascending order, as do signed offsets. Ties keep source order. IDs reused on multiple lines can combine unrelated records.
+- Save edits and interpretations first. A successful search opens a new workspace using original headers and samples. Cancel, no matches and oversized results leave the previous workspace intact. **Return to source window** reopens the original file at the previous offset. Saved caches retain source IDs without the file handle.
+- Use **Export → Trace map** with your exported samples to retain the original one-based trace numbers. Plot controls use local trace numbers. Mixed timing disables uniform-time operations.
+
+Each search reads the file sequentially in approximately 8 MiB blocks or one record if larger. There is no persistent index. Matches must fit the existing decoded window budget (at most 300,000 traces and approximately 192 MB including header allowance) and a separate 192 MB limit on matched encoded records. The current view, temporary buffers and browser overhead require additional memory. The reader rejects oversized results without truncating them. Variable-length records, arrays and detached caches do not offer this search.
+
+Run `python test_gather_search.py` against the local server on port 8173. The test compares SEG-Y and SU results with NumPy using 300,009 records each, including ties, mixed timing, cancellation, absent IDs, oversized matches, navigation and CSV trace identity.
 
 ## Import assessment and gather inspection in 0.9.2
 

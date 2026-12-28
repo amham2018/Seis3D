@@ -48,6 +48,50 @@ function gatherEvidence(key,secondary){
  }
  return {count,example}
 }
+// Original file handles remain session-only. A cached gather retains source IDs.
+const gatherOrigins=new WeakMap()
+function gatherOrigin(){
+ if(gatherOrigins.has(D))return gatherOrigins.get(D)
+ if(!isWindow()||!D.source||D.variable||D.shape||D.source.size!==D.start+D.stride*D.total)return null
+ const {source,total,offset,options,fixed,mapping,gridConfirmed,gatherOnly}=D
+ return {source,total,offset,fixed,options:{...options,mapping,mode:gridConfirmed?2:gatherOnly?1:0}}
+}
+function openGather(origin,cdp,id){
+ const previous=D,job=decodeJob()
+ panel('Search original file','<p id=gatherProgress>Reading trace headers…</p><progress max=100 value=0 id=gatherBar></progress><button id=cancelGather>Cancel</button>')
+ const status=$('gatherProgress'),bar=$('gatherBar')
+ function stop(){
+  job.terminate()
+  lab.removeEventListener('close',onClose)
+ }
+ function onClose(){if(!lab.open||!status.isConnected)stop()}
+ function fail(message){
+  stop()
+  if(status.isConnected&&D===previous){status.textContent=message;bar.remove();$('cancelGather').textContent='Back'}
+ }
+ lab.addEventListener('close',onClose)
+ $('cancelGather').onclick=()=>{stop();surveyPanel()}
+ job.onerror=e=>fail(e.message||'Gather reader failed')
+ job.onmessage=({data:d})=>{
+  if(!status.isConnected||!lab.open||D!==previous)return stop()
+  if(d.error)return fail(d.error)
+  if('progress' in d){
+   bar.value=d.progress
+   status.textContent=d.matches==null?'Decoding gather…':d.matches.toLocaleString()+' matching traces · searching '+origin.total.toLocaleString()+' records'
+   return
+  }
+  stop()
+  d.mapping=origin.options.mapping
+  d.gatherOnly=true
+  d.region='Whole-file '+(cdp?'CDP ':'shot ')+id+' · '+d.count+' matches from '+d.sourceTotal+' records'
+  gatherOrigins.set(d,origin)
+  closeLab();loadData(d)
+  const field=cdp?5:2
+  usePool(pool.slice().sort((a,b)=>val(a,field)-val(b,field)||a-b))
+ }
+ job.postMessage({f:origin.source,options:origin.options,overlay:true,
+  lookup:{word:cdp?20:8,id,total:origin.total,fixed:origin.fixed}})
+}
 function importReview(code){
  const view=$('importReview')
  const geometry=volume?'3D grid':'Trace section'
@@ -64,16 +108,26 @@ function importReview(code){
  const conflict=(stacked||D.gridConfirmed)&&!!cdp.count||D.gridConfirmed&&gather||D.gatherOnly&&stacked
  const inference=conflict?'Conflicting evidence':stacked?'Stacked by sort code':
   cdp.count||shot.count||gather?'Likely prestack':volume?'Unique grid · stack status unknown':'Insufficient evidence'
- const mode=D.gridConfirmed?'User selected stacked grid':D.gatherOnly?'User selected shot gathers':'Automatic'
+ const mode=gatherOrigins.has(D)?'Whole-file gather':D.gridConfirmed?'User selected stacked grid':D.gatherOnly?'User selected shot gathers':'Automatic'
  view.innerHTML=heading+'<p><strong id=assessment>'+inference+'</strong> · '+mode+'<br>'+
   (D.su?'No binary sort code':'Sort '+code+' · '+sort)+' · QC mode '+headerMode(D)+'</p>'+
   cards([['Shots with multiple channels',shot.count],['CDPs with varying offsets',cdp.count]])+
   '<small>All loaded records. Counts exclude zero IDs and ignore nonpositive channel numbers. Offsets are signed. Reused IDs can mix lines. Check headers before interpreting or stacking.</small>'+
   (conflict?'<p class=notice>Verify the sort code, import mode and CDP assignments before using the grid.</p>':'')
- if(!shot.count&&!cdp.count)return
- view.insertAdjacentHTML('beforeend','<div class=row><label>Gather '+choice('gatherKey',['Shot by channel','CDP by signed offset'],shot.count?0:1)+'</label>'+
-  input('gatherId','Header ID',shot.example??cdp.example,1)+'<button id=inspectGather>Inspect gather</button></div><small>Replaces the selection with all loaded traces for this ID. Equal values keep file order.</small>')
+ const origin=gatherOrigin()
+ if(isWindow()||D.region)view.insertAdjacentHTML('beforeend','<p class=notice>Inspect gather uses only loaded records and may omit matches elsewhere in the original file.</p>')
+ if(!origin&&!shot.count&&!cdp.count)return
+ view.insertAdjacentHTML('beforeend','<div class=row><label>Gather '+choice('gatherKey',['Shot by channel','CDP by signed offset'],shot.count||!cdp.count?0:1)+'</label>'+
+  input('gatherId','Header ID',shot.example??cdp.example??'',1)+'<button id=inspectGather>Inspect gather</button></div><small>Replaces the selection with all loaded traces for this ID. Equal values keep file order.</small>')
  $('gatherKey').onchange=()=>{$('gatherId').value=(num('gatherKey')?cdp:shot).example??''}
+ if(origin){
+  view.insertAdjacentHTML('beforeend','<button class=primary id=searchGather>Search entire file</button><p>Reads original records across all windows. Opening a match replaces this workspace, including unsaved edits and picks. Save your work first.</p>')
+  $('searchGather').onclick=()=>{
+   const id=num('gatherId')
+   if(!Number.isInteger(id)||!id||id<-2147483648||id>2147483647)return warn('Enter a nonzero signed 32-bit header ID.')
+   openGather(origin,num('gatherKey')===1,id)
+  }
+ }
  $('inspectGather').onclick=()=>{
   const [key,secondary]=num('gatherKey')?[3,5]:[1,2],id=num('gatherId')
   if(!Number.isInteger(id)||!id)return warn('Enter a nonzero integer header ID.')
@@ -255,7 +309,16 @@ function readRegion(){
  }catch(e){warn(e.message)}
 }
 function showRegion(){
- $('status').textContent='Region · '+D.region+' · local trace numbers'
+ const status=$('status')
+ if(status.textContent)status.append(document.createElement('br'))
+ status.append('Region · '+D.region+' · local trace numbers')
+ const origin=gatherOrigins.get(D)
+ if(origin){
+  const b=document.createElement('button')
+  b.id='returnWindow';b.textContent='Return to source window'
+  b.onclick=()=>openFile(origin.source,origin.offset,false,origin.options)
+  $('status').append(b)
+ }
  if(fileIndex){let b=document.createElement('button');b.textContent='Change region';b.onclick=surveyPanel;$('status').append(b)}
 }
 lab.addEventListener('close',()=>{if(!lab.open){scanJob?.terminate();compareJob?.terminate()}})
