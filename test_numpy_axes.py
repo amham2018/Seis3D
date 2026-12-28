@@ -81,6 +81,11 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     wait('D.region&&volume')
     np.testing.assert_array_equal(ev('Array.from(D.values)'),cube[550:554,410:421].ravel())
     assert ev('[Y[0],X[0],sourceId(at(0,0)),amp(at(0,0),2)]')==[894,1330,553*501+411,cube[553,410,2]]
+    ev("$('mode').selectedIndex=2;switchTab(0);probe(37,L/2+41,true);probe(W-25,L/2+50,true)")
+    readout = page.inner_text('#linkedReadout')
+    assert f'Source trace {553*501+411}' in readout and 'Depth (m) 167.5' in readout, readout
+    assert f'Raw amplitude {cube[553,410,7]}' in readout
+    ev("$('mode').selectedIndex=0;switchTab(0)")
     facts = snapshot()
     assert facts['arrayAxes']['shape']==list(shape)
     assert facts['counts']==dict(source=300600,loaded=44,selected=44)

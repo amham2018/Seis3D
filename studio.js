@@ -614,6 +614,9 @@ document.addEventListener('keydown',e=>{
  if(lab.open||$('dlg').open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return
  if(e.key.toLowerCase()=='b'&&backup)toggleProcess()
  if(e.key=='Home')reset()
+ if(tab===0&&$('mode').selectedIndex===2&&['ArrowUp','ArrowDown'].includes(e.key)){
+  e.preventDefault();moveAxis('Z',Z+(e.key==='ArrowDown'?1:-1));return
+ }
  if(['ArrowLeft','ArrowRight'].includes(e.key)){
   let dir=e.key=='ArrowLeft'?-1:1
   if(tab==5){linkTrace(Math.max(0,Math.min(D.count-1,trace+dir)));switchTab(5)}
@@ -908,34 +911,57 @@ async function restoreFile(f){
 }
 // Linked views share survey indices with section, table and trace navigation.
 function linked(){
- let nx=X.length,ny=Y.length,n=D.n,w=W/2-60,h=L/2-65
+ const nx=X.length,ny=Y.length,n=D.n,w=W/2-60,h=L/2-65,j=at(B,A)
+ // A missing cell has no record. Keep array indices valid for other tools.
+ for(const k of [2,5])$('tabs').children[k].disabled=j<0
+ if(j>=0)trace=j
+ const position=z=>D.depthStep||D.dt?verticalTitle()+' '+verticalValue(z):zlabel()+' '+z
+ const amplitude=(id,z)=>Number.isFinite(amp(id,z))?+amp(id,z).toPrecision(7):'n/a'
+ function describe(x,y,z){
+  const id=at(x,y)
+  return 'IL '+Y[y]+' · XL '+X[x]+' · '+position(z)+
+   (D.depthStep||D.dt?' · Sample '+z:'')+
+   (id<0?' · Missing bin':' · Source trace '+sourceId(id)+' · '+(processed?'Processed':'Raw')+' amplitude '+amplitude(id,z))
+ }
+ $('linkedReadout').textContent=describe(B,A,Z)
  if(w<80||h<40){label('Enlarge viewport for linked slices',10,30);return}
- let tiles=[
-  ['Inline '+Y[A],nx,n,(x,z)=>amp(at(x,A),z), (x,z)=>[x,A,z],B,Z],
+ function caption(text,x,y){
+  c.fillStyle=theme[6];c.textAlign='left';c.font='12px monospace'
+  c.fillText(text,x,y,w+20)
+ }
+ const tiles=[
+  ['Inline '+Y[A],nx,n,(x,z)=>amp(at(x,A),z),(x,z)=>[x,A,z],B,Z],
   ['Crossline '+X[B],ny,n,(y,z)=>amp(at(B,y),z),(y,z)=>[B,y,z],A,Z],
-  [zlabel()+' '+((D.depthOrigin??originTime)+Z*(D.depthStep||D.dt||1)).toFixed(2),nx,ny,(x,y)=>amp(at(x,y),Z),(x,y)=>[x,y,Z],B,A]
+  [position(Z),nx,ny,(x,y)=>amp(at(x,y),Z),(x,y)=>[x,y,Z],B,A]
  ]
  tiles.forEach(([name,u,v,get,loc,i,j],k)=>{
   let a=36+k%2*W/2,b=40+Math.floor(k/2)*L/2
-  label(name,a,b-12,'#52e2cc');c.drawImage(raster(u,v,get),a,b,w,h)
+  caption(name,a,b-12);c.drawImage(raster(u,v,get),a,b,w,h)
   let x=a+w*(i+.5)/u,y=b+h*(j+.5)/v
   line([x,b],[x,b+h],theme[6]);line([a,y],[a+w,y],theme[6])
  })
- let x=W/2+36,y=L/2+40,j=at(B,A)
- label('IL '+Y[A]+'   XL '+X[B]+'   Sample '+Z,x,y-12,'#52e2cc')
+ const x=W/2+36,y=L/2+40,sampleX=k=>x+(k+.5)*w/n
+ caption(j<0?'Missing bin':'Source trace '+sourceId(j),x,y-12)
  if(j>=0){
   line([x,y+h/2],[x+w,y+h/2]);c.strokeStyle=theme[6];c.beginPath()
-  for(let k=0;k<n;k++)c.lineTo(x+k*w/n,y+h/2-Math.max(-1,Math.min(1,amp(j,k)/limit))*h*.48)
-  c.stroke();line([x+Z*w/n,y],[x+Z*w/n,y+h],'#ffa052');label('Trace '+metric(j,-1)+'   Amplitude '+amp(j,Z).toPrecision(5),x,y+h+16)
- }else label('Missing bin',x,y+25)
+  let connected=false
+  for(let k=0;k<n;k++){
+   const v=amp(j,k)
+   if(!Number.isFinite(v)){connected=false;continue}
+   c[connected?'lineTo':'moveTo'](sampleX(k),y+h/2-Math.max(-1,Math.min(1,v/limit))*h*.48)
+   connected=true
+  }
+  c.stroke();line([sampleX(Z),y],[sampleX(Z),y+h],'#ffa052')
+  caption('Sample '+Z+' · Amp '+amplitude(j,Z),x,y+h+18)
+ }else caption('Choose a populated cell',x,y+25)
  probe=(x,y,click)=>{
-  let k=+(x>=W/2)+2*(y>=L/2),fx=(x% (W/2)-36)/w,fy=(y%(L/2)-40)/h
-  if(k==3||fx<0||fy<0||fx>=1||fy>=1)return ''
-  let [,u,v,,loc]=tiles[k],[xx,yy,z]=loc(Math.floor(fx*u),Math.floor(fy*v))
-  if(click){B=xx;A=yy;Z=z;if(at(B,A)>=0)trace=at(B,A);switchTab(0)}
-  return 'IL '+Y[yy]+' • XL '+X[xx]+' • Sample '+z
+  const k=+(x>=W/2)+2*(y>=L/2),fx=(x%(W/2)-36)/w,fy=(y%(L/2)-40)/h
+  if(fx<0||fy<0||fx>=1||fy>=1||k===3&&j<0)return ''
+  const tile=tiles[k]
+  const [xx,yy,z]=tile?tile[4](Math.floor(fx*tile[1]),Math.floor(fy*tile[2])):[B,A,Math.floor(fx*n)]
+  if(click){B=xx;A=yy;Z=z;switchTab(0)}
+  return describe(xx,yy,z)
  }
- label('Click any slice to move the shared cursor',28,L-6)
 }
 let gpu=null
 function volumeGPU(){
@@ -1192,7 +1218,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 1.0.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 1.1.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1532,7 +1558,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 1.0.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 1.1.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

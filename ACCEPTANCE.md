@@ -14,14 +14,14 @@ The first milestone checks whether a reviewer can load the supported surveys, in
 | NPZ and raw binary | Stored and deflated archive member selection, prediction overlay, big-endian signed int16 raw section with dimensions | NPZ members have a 192 MB uncompressed limit. Supply raw dtype and shape. A wrong shape with the correct total byte count may pass. |
 | Madagascar RSF and Parquet | Inline and detached float32 RSF, Parquet trace rows with optional bin columns, uniform timing and regional reads | Compare conversion against NumPy and PyArrow. Parquet requires equal sample list lengths. RSF horizontal axes are indices. |
 
-For any format, compare source, loaded and selected counts under **Survey info**. Pin the evidence under **Project**. Check vertical domain, step, start, line words, units, CRS hints and warnings. Regional linked waveforms use local trace numbers. Use **Export → Trace map** for the corresponding original source IDs. Confirm the actual bin pairs and sample positions before combining surveys. A rectangular shape or equal metadata ranges alone cannot establish correspondence.
+For any format, compare source, loaded and selected counts under **Survey info**. Pin the evidence under **Project**. Check vertical domain, step, start, line words, units, CRS hints and warnings. Linked waveforms show original source IDs. Trace number inputs use local positions. Cross-check them with **Export → Trace map**. Confirm the actual bin pairs and sample positions before combining surveys. A rectangular shape or equal metadata ranges alone cannot establish correspondence.
 
 ## Run the acceptance checks
 
 Use a clean checkout, Python 3.11 or newer and a Chromium executable called `chromium` on PATH. The reference environment used Linux x86-64, Python 3.12.14 and Chromium 156.0.8078.79. Install the test packages in an isolated environment. These are the versions used in the reference run.
 
 ```sh
-python -m pip install numpy==2.3.5 playwright==1.62.0 segyio==1.9.16 pyarrow==27.0.0 pyproj==3.8.0 pyzgy==0.1.1 zfpy==1.0.1.post0 psutil==7.2.2
+python -m pip install numpy==2.3.5 playwright==1.62.0 segyio==1.9.16 pyarrow==27.0.0 pyproj==3.8.0 pyzgy==0.1.1 zfpy==1.0.1.post0 psutil==7.2.2 shapely==2.2.0
 ```
 
 Obtain the [three public field fixtures](README.md#reproduce-the-public-data-check) in a directory outside this checkout. Use their original names. The runner checks SHA-256 before launching each field case. Supply a **new** output directory outside the checkout. Its parent must exist.
@@ -30,7 +30,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 20 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 21 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 

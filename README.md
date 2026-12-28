@@ -1,8 +1,14 @@
-# Seis3D 1.0.0 · Survey workstation
+# Seis3D 1.1.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 1.1.0 · Linked sample inspection
+
+Choose **3D volume → Linked sections** on a grid with unique bins. Click an inline, crossline or horizontal slice to position the cursor. Click the waveform to change just the sample. With focus outside form controls, use ↑ and ↓ for samples, ← and → for inlines and Shift with ← or → for crosslines. For dense traces use the keys or the slice position controls to reach individual samples.
+
+The readout shows the original one-based source record, zero-based sample, available time or depth and raw or processed amplitude. The trace input in **Trace plot** still counts within the loaded extract. For a missing bin, select a populated cell to enable **Headers** and **Trace plot** again. Non-finite amplitudes appear as gaps and read as n/a. Slice colors can summarize peaks over multiple samples at reduced resolution. Use the numeric readout for the actual cursor sample.
 
 ## 1.0.0 · Import and survey review
 
