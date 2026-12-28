@@ -1,8 +1,30 @@
-# Seis3D 0.9.7 · Survey workstation
+# Seis3D 0.9.8 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## NumPy export with survey axes in 0.9.8
+
+In **Export & cache**, set **From** and **Through** to the first and last sample indices, starting at zero. Select **Download NPY + axes (.zip)**. Extract both files into the same directory and open them together in Seis3D. To check the pair in Python after extraction, run the following in that directory.
+
+```python
+import json
+from pathlib import Path
+import numpy as np
+
+a = np.load("survey.npy", allow_pickle=False)
+axes = json.loads(Path("survey.npy.json").read_text(encoding="utf-8"))
+assert list(a.shape) == axes["shape"]
+start, step, unit = axes["vertical"]
+print(a.shape, axes["inline"], axes["crossline"], start, start + step*(a.shape[-1]-1), unit)
+```
+
+The ZIP stores float32 samples and a matching `seis3d.axes.v1` file. Cropping advances the origin by the first sample index times the survey interval. Editing the SEG-Y export interval leaves this sampling unchanged. The active processing result is exported when present. Keep a separate record of processing, trace identities, acquisition headers, CRS and world coordinates. The pair contains none of those details.
+
+Use a single inline with at least two crosslines, or a complete rectangular grid in loaded order with crosslines varying fastest. Regular skips and descending integer labels are supported. A single inline becomes a 2D array. Its inline increment is unused and defaults to one when no input axis file supplies it. For SEG-Y and SU, verify stacked geometry and grid words before export. A stacked sort code or explicit stacked grid selection is required. Check the labels against the survey specification.
+
+Unknown sampling, conflicting headers, unlabelled array axes, irregular spacing, repeated positions and reordered traces can prevent paired export. For other layouts use the separate **NumPy** and **Trace map** downloads. The browser test `test_numpy_pair.py` checks ZIP integrity, all samples, axis labels and browser reimport for a cropped depth cube and a time section.
 
 ## Python survey axes in 0.9.7
 
@@ -22,7 +44,7 @@ Path("cube.npy.json").write_text(json.dumps(axes, allow_nan=False), encoding="ut
 
 Each horizontal pair gives the first label and signed nonzero integer increment in storage order. A 2D array uses shape `[traces, samples]`. Set `inline=[42, 1]` for a constant line ID of 42 and use `crossline` for the trace labels. A 3D array uses `[inlines, crosslines, samples]`. The vertical triple specifies origin, positive increment and unit. Use `"ms"` for time or `"m"` for depth. For example, `[150, 2.5, "m"]` places sample 7 at 167.5 m.
 
-Check **Survey info** and the downloaded JSON field `arrayAxes` for the original axes. In **Survey scan**, enter regional bounds in storage order, even when the first label is larger. In planned-grid QC use ascending limits and positive steps. Portable caches retain the axes. SEG-Y time export requires representable headers. NPY export saves samples only, so regenerate the sidecar for the exported shape and order.
+Check **Survey info** and the downloaded JSON field `arrayAxes` for the original axes. In **Survey scan**, enter regional bounds in storage order, even when the first label is larger. In planned-grid QC use ascending limits and positive steps. Portable caches retain the axes. SEG-Y time export requires representable headers. For a matching sidecar use the paired ZIP export above.
 
 The UTF-8 JSON file must match the full filename and shape and fit within 16 KiB. Check that it belongs to the correct survey. Name and dimensions alone cannot prove registration. These labels provide no XY transform, CRS or acquisition headers. Sidecars apply to the primary NPY import. Open NPY alone for index coordinates. Extract NPZ members to NPY first to provide physical axes.
 

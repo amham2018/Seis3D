@@ -678,6 +678,7 @@ function rawArray(){
  if(![2,3].includes(shape.length)||!shape.every(x=>Number.isSafeInteger(x)&&x>0)||shape.reduce((a,b)=>a*b)*Number(fmt.at(-1))!=f.size)return warn('Dimensions do not match file size')
  closeLab();openFile(new File([npHeader(shape,fmt),f],f.name+'.npy'),0,overlay)
 }
+const crcTable=Int32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=(i>>>1)^((i&1)?0xedb88320:0);return i})
 async function unpack(){
  try{
   let {f,overlay,entries}=pendingArray,{name,method,len,size,pos,crc}=entries[num('entry')]
@@ -686,8 +687,7 @@ async function unpack(){
   let stream=f.slice(start,start+len).stream()
   if(method)stream=stream.pipeThrough(new DecompressionStream('deflate-raw'))
   let reader=stream.getReader(),chunks=[],total=0,sum=-1
-  let table=Int32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=(i>>>1)^((i&1)?0xedb88320:0);return i})
-  while(true){let {done,value}=await reader.read();if(done)break;total+=value.length;if(total>size){reader.cancel();throw Error('Invalid size')}chunks.push(value);for(let byte of value)sum=(sum>>>8)^table[(sum^byte)&255]}
+  while(true){let {done,value}=await reader.read();if(done)break;total+=value.length;if(total>size){reader.cancel();throw Error('Invalid size')}chunks.push(value);for(let byte of value)sum=(sum>>>8)^crcTable[(sum^byte)&255]}
   if(total!=size||(~sum>>>0)!=crc)throw Error('NPZ checksum mismatch')
   closeLab();openFile(new File(chunks,name),0,overlay)
  }catch(e){warn(e.message)}
@@ -702,6 +702,76 @@ function exportShape(n){
  if(a<0||b<0||!pool.every((j,i)=>val(j,20)===Y[a+Math.floor(i/w)]&&val(j,21)===X[b+i%w]))return fallback
  return [pool.length/w,w,n]
 }
+// Validate labels in output order. Sorting bins here would detach them from samples.
+function exportAxes(start,n){
+ const step=D.depthStep??D.dt,origin=(D.depthOrigin??originTime)+start*step
+ if(D.preview||timingIssue||D.variable||D.intervalConflicts||D.lengthConflicts||!(step>0)||
+    !Number.isFinite(step)||!Number.isFinite(origin)||!Number.isFinite(origin+(n-1)*step)||origin+step<=origin)
+  throw Error('Paired export requires uniform, known time or depth sampling without header conflicts.')
+ if(D.shape){
+  if(!D.options?.axes&&!(D.format==='ZGY'&&!D.indexAxes)&&!D.bins)
+   throw Error('Physical grid labels are unavailable. Use NumPy and Trace map instead.')
+ }else{
+  if(D.options?.interval&&pool.some(j=>val(j,17)&&Math.abs(val(j,17)-step*1000)>1e-6))
+   throw Error('Trace intervals conflict with the override. Verify timing before exporting axes.')
+  const sort=D.bin?new DataView(D.bin).getInt16(28,D.little):0
+  if(D.demo||D.gatherOnly||D.su&&!D.mapping||(!D.gridConfirmed&&sort!==4)||assessHeaders(sort).conflict)
+   throw Error('Verify stacked geometry in Survey scan. Gather headers cannot be preserved in this pair.')
+ }
+ if(pool.length<2||pool.some((j,i)=>i&&j<=pool[i-1]))
+  throw Error('Select at least two traces in original loaded order without repeats.')
+ const y=val(pool[0],20),x=val(pool[0],21)
+ const split=pool.findIndex(j=>val(j,20)!==y)
+ const width=split<0?pool.length:split,height=pool.length/width
+ const dx=val(pool[1],21)-x,dy=split<0?D.options?.axes?.inline[1]??1:val(pool[split],20)-y
+ if(width<2||!Number.isInteger(height)||!dx||!dy||
+    ![x,y,dx,dy,dx*(width-1),dy*(height-1)].every(Number.isSafeInteger))
+  throw Error('Choose a regular integer grid with at least two crosslines per inline.')
+ for(let i=0;i<pool.length;i++){
+  const il=y+Math.floor(i/width)*dy,xl=x+i%width*dx
+  if(!Number.isSafeInteger(il)||!Number.isSafeInteger(xl)||val(pool[i],20)!==il||val(pool[i],21)!==xl)
+   throw Error('Irregular or repeated grid position at output trace '+(i+1)+'. Use NumPy and Trace map instead.')
+ }
+ return {schema:'seis3d.axes.v1',shape:height===1?[width,n]:[height,width,n],
+  inline:[y,dy],crossline:[x,dx],vertical:[origin,step,D.depthStep?'m':'ms']}
+}
+
+// Two stored ZIP32 members. Compute checksums across blocks without joining sample buffers.
+function numpyPair(parts,axes){
+ const encoder=new TextEncoder(),body=[],directory=[]
+ let offset=0,size=0
+ for(const [name,blocks] of [['survey.npy',parts],['survey.npy.json',[encoder.encode(JSON.stringify(axes,null,2))]]]){
+  let sum=-1,length=0
+  for(const block of blocks){
+   const bytes=block instanceof Uint8Array?block:new Uint8Array(block)
+   length+=bytes.length
+   for(let i=0;i<bytes.length;i++)sum=(sum>>>8)^crcTable[(sum^bytes[i])&255]
+  }
+  const file=encoder.encode(name),local=new DataView(new ArrayBuffer(30)),entry=new DataView(new ArrayBuffer(46))
+  local.setUint32(0,0x04034b50,true)
+  local.setUint16(4,20,true)
+  local.setUint16(12,33,true) // DOS date 1980-01-01
+  local.setUint32(14,~sum,true)
+  local.setUint32(18,length,true)
+  local.setUint32(22,length,true)
+  local.setUint16(26,file.length,true)
+  entry.setUint32(0,0x02014b50,true)
+  entry.setUint16(4,20,true)
+  new Uint8Array(entry.buffer,6,26).set(new Uint8Array(local.buffer,4))
+  entry.setUint32(42,offset,true)
+  body.push(local,file,...blocks)
+  directory.push(entry,file)
+  offset+=30+file.length+length
+  size+=46+file.length
+ }
+ const end=new DataView(new ArrayBuffer(22))
+ end.setUint32(0,0x06054b50,true)
+ end.setUint16(8,2,true)
+ end.setUint16(10,2,true)
+ end.setUint32(12,size,true)
+ end.setUint32(16,offset,true)
+ return new Blob([...body,...directory,end],{type:'application/zip'})
+}
 function traceMap(){
  const xy=worldTransform(D)
  const rows=['Output row,Source trace,Inline,Crossline,First sample,Last sample,Source'+(xy?',World X,World Y':'')+(gatherSelection?',Selection filter':'')]
@@ -712,6 +782,9 @@ function exportPanel(){
  panel('Export & cache',`<p>${pool.length} traces in selection order. Sample indices start at zero and include the final sample. Exported samples · ${processed?escapeText(pipeline):'original amplitudes'}. Rectangular ordered 3D selections retain cube shape in NumPy. Other selections use trace and sample axes. Download the trace map for source IDs.</p>
  <div class=row>${input('begin','From',0,1)} ${input('end','Through',D.n-1,1)} ${input('exportDt','Interval µs',Number((D.dt*1000).toPrecision(12)),'any')}</div>
  <div class=row><button onclick="exportData('sgy')">SEG-Y IEEE</button><button onclick="exportData('ibm')">SEG-Y IBM</button><button onclick="exportData('npy')">NumPy</button><button onclick="csv()">Header CSV</button><button onclick="traceMap()">Trace map</button></div>
+ <section><h3>NumPy with survey axes</h3>
+ <p>Save a regular line or grid in loaded order. The pair uses the survey sampling and selected sample bounds. Extract the ZIP and open both files together. Acquisition headers and world coordinates are excluded.</p>
+ <button class=primary id=savePair onclick="exportData('pair')">Download NPY + axes (.zip)</button> <output id=pairDetails aria-live=polite></output></section>
  <div class=row><button onclick="geo()">GeoJSON points</button><button onclick="portable()">Save .s3dc</button></div>
  <p>SEG-Y writes a new rev 1 file with standard 240-byte trace headers, ${D.shape||!D.little?"big":"little"}-endian byte order and a regenerated text header. Extended metadata is excluded. ${D.su?'SU bytes 181–240 are omitted except for explicitly mapped grid values.':''} Verify output before use.</p>
  <p>Portable cache includes the loaded window, current headers and original amplitudes, independent of selection. Use Open file to restore.</p>`)
@@ -724,8 +797,13 @@ function ibm(x){
 }
 async function exportData(type){
  try{
-  let start=num('begin'),end=num('end'),n=end-start+1,dt=num('exportDt'),little=!D.shape&&!!D.little,segy=type!='npy',format=type=='ibm'?1:5
+  let start=num('begin'),end=num('end'),n=end-start+1,dt=num('exportDt'),little=!D.shape&&!!D.little,segy=type==='sgy'||type==='ibm',format=type=='ibm'?1:5
   if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||n<1)throw Error('Check sample bounds')
+  if(type==='pair'){
+   $('pairDetails').textContent=''
+   if(!$('begin').value||!$('end').value)throw Error('Enter both sample bounds.')
+  }
+  const axes=type==='pair'?exportAxes(start,n):null
   if(segy&&D.depthStep)throw Error('Depth samples cannot be exported with a time interval')
   if(segy&&(D.variable||timingIssue||!Number.isInteger(dt)||dt<1||dt>65535||n>65535))throw Error('Requires uniform timing, valid interval and at most 65535 samples')
   if(segy&&D.dt&&Math.abs(dt-D.dt*1000)>1e-6)throw Error('SEG-Y rev 1 needs the exact source interval in whole microseconds. Resample first.')
@@ -751,7 +829,7 @@ async function exportData(type){
    for(let i=1;i<=40;i++)new Uint8Array(h.buffer).set(new TextEncoder().encode(('C'+String(i).padStart(2,'0')+' '+(cards[i-1]||(i==40?'END TEXTUAL HEADER':''))).padEnd(80)),80*(i-1))
    for(let [p,v] of [[3216,dt],[3218,dt],[3220,n],[3222,n],[3224,format],[3228,volume?4:0],[3254,D.bin?new DataView(D.bin).getUint16(54,little):0],[3500,256],[3502,1]])h.setUint16(p,v,little)
    parts.push(h.buffer)
-  }else parts.push(npHeader(exportShape(n)))
+  }else parts.push(npHeader(axes?.shape??exportShape(n)))
   let block=Math.max(1,Math.floor(4194304/stride))
   for(let k=0;k<pool.length;k+=block){
    let count=Math.min(block,pool.length-k),d=new DataView(new ArrayBuffer(count*stride))
@@ -772,6 +850,13 @@ async function exportData(type){
     }
    }
    parts.push(d.buffer)
+  }
+  if(axes){
+   download(numpyPair(parts,axes),'Seis3D-survey.zip')
+   $('warning').textContent=''
+   $('pairDetails').textContent=axes.shape.join(' × ')+' · IL '+axes.inline.join(' / ')+' · XL '+axes.crossline.join(' / ')+
+    ' · Start '+axes.vertical[0]+' '+axes.vertical[2]+' · Step '+axes.vertical[1]+' '+axes.vertical[2]
+   return
   }
   let blob=new Blob(parts)
   if(segy){
@@ -1104,7 +1189,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 0.9.7 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 0.9.8 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1443,7 +1528,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 0.9.7 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 0.9.8 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
