@@ -1,8 +1,18 @@
-# Seis3D 0.9.10 · Survey workstation
+# Seis3D 0.9.11 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## Offline project review in 0.9.11
+
+Open a survey and choose **Survey info → Pin to project**, or use **Project → Pin current survey**. Load another survey and pin it to compare the two. Each pin has a separate number, so you can compare two files with the same name or two selections from one file. Pinning captures the survey information at that moment. Later changes to the active selection leave the snapshot unchanged.
+
+**Project** compares source, loaded and selected counts, grid and line geometry, time or depth sampling, coordinate units, header interpretation and warnings. Scroll within the table for additional columns and rows. The header and field labels stay visible. **Differences only** shows rows whose displayed values differ across the pins. Rows with no available values are omitted. The comparison checks the listed metadata fields. Equal ranges cannot establish sample equality, bin-by-bin correspondence or spatial registration. Check coordinates, datum and acquisition geometry separately.
+
+**Remove** deletes one pin from this tab. Reloading or closing the tab clears all pins. Neither action changes the survey files. Pins retain metadata without holding open source files or sample arrays. **Download project JSON** saves the numbered survey snapshots under `entries` in schema `seis3d.project.v1`. Review filenames, line identifiers, ranges and CRS hints before sharing. This report cannot reopen a survey or restore picks, processing or layouts.
+
+With the local viewer on port 8173, run `python test_project.py`. The test disconnects Chromium from the network after the initial load, then checks SEG-Y, SU, ZGY and NumPy comparisons, a partial extract, duplicate filenames, keyboard controls and a 390-pixel viewport.
 
 ## 2D seismic lines in 0.9.10
 

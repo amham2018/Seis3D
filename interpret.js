@@ -360,6 +360,78 @@ function surveyFacts(code,hints){
    format:opt.fmt||null,revision:opt.rev??null,byteOrder:bin&&opt.little!=null?opt.little?'Little':'Big':null},
   vertical,geometry,coordinates,flags}
 }
+// Keep detached survey evidence in this tab only. Never retain a dataset or File.
+const surveyPins=[]
+let nextPin=1
+function pinSurvey(f){
+ if(f.scope==='Preview')return warn('Wait for loading to finish.')
+ surveyPins.push({id:nextPin++,survey:JSON.parse(JSON.stringify(f))})
+ projectReview(surveyPins.length-1,true)
+}
+function projectReview(focusIndex=null,added=false,differences=false){
+ $('projectCount').textContent=surveyPins.length
+ const count=surveyPins.length
+ panel('Project surveys',`<div id=projectReview>
+ <div class=row><button id=pinCurrent class=primary>Pin current survey</button>
+ <button id=saveProject ${count?'':'disabled'}>Download project JSON</button>
+ <label><input type=checkbox id=changesOnly ${count>1?'':'disabled'}> Differences only</label></div>
+ <p>Current survey · <strong>${escapeText(D.name)}</strong></p>
+ <small>Pins capture metadata only. Reloading clears this list. Downloads include filenames and CRS hints. Matching labels alone cannot verify alignment.</small>
+ <p id=projectStatus role=status></p>
+ <div id=projectScroll tabindex=0 role=region aria-label="Survey comparison" ${count?'':'hidden'}></div></div>`)
+ $('pinCurrent').onclick=()=>surveyPanel('pin')
+ $('saveProject').onclick=()=>download(new Blob([JSON.stringify({schema:'seis3d.project.v1',entries:surveyPins},null,2)],{type:'application/json'}),'seis3d-project.json')
+ if(!count){
+  $('projectStatus').textContent='Pin a survey, then open another file and pin it here to compare.'
+  $('pinCurrent').focus()
+  return
+ }
+ const span=a=>a?[a.min,a.max].join(' … ')+' ('+a.distinct+' distinct)':null
+ const units=c=>[c.traceUnits.join(', '),c.measurement,c.zgyDimension===1?'Length':c.zgyDimension===2?'Angular':null].filter(Boolean).join(' · ')||null
+ const fields=[
+  ['Format',s=>s.format],['Revision',s=>s.encoding.revision],['Byte order',s=>s.encoding.byteOrder],
+  ['Sample format',s=>s.encoding.sampleFormat],['Count check',s=>s.segy?.countStatus],
+  ['Scope',s=>s.scope],['Source records',s=>s.region||s.sourceRange?.join(' … ')],
+  ['Source traces',s=>s.counts.source],['Loaded',s=>s.counts.loaded],['Selected',s=>s.counts.selected],
+  ['View',s=>s.geometry.view],['Assessment',s=>s.geometry.assessment],['QC mode',s=>s.geometry.qcMode],
+  ['Axis basis',s=>s.geometry.basis],['Grid bytes',s=>s.geometry.mapping?.join(' / ')],
+  ['Inline or row',s=>span(s.geometry.inline)],['Crossline or column',s=>span(s.geometry.crossline)],
+  ['Empty bins',s=>s.geometry.emptyObservedBins],['2D lines',s=>s.geometry.line2D?.lines],
+  ['Line / position bytes',s=>s.geometry.line2D?(s.geometry.line2D.line??'Single')+' / '+s.geometry.line2D.position:null],
+  ['Shot line byte',s=>s.geometry.shotLineByte],
+  ['Domain',s=>s.vertical.domain],['ZGY domain',s=>s.vertical.zgyDomain],['Vertical unit',s=>s.vertical.unit],['Sampling basis',s=>s.vertical.basis],
+  ['Samples',s=>s.vertical.samples],['Start',s=>s.vertical.start],['Step',s=>s.vertical.step],['End',s=>s.vertical.end],
+  ['XY units',s=>units(s.coordinates)],['Horizontal to SI',s=>s.coordinates.horizontalToSI],
+  ['CRS hints',s=>s.coordinates.crsHints.join(', ')||null],['Warnings',s=>s.flags.join(' ')||'None reported']
+ ]
+ const rows=fields.map(([label,read])=>{
+  const values=surveyPins.map(({survey})=>read(survey)??null)
+  return {label,values,different:new Set(values).size>1}
+ }).filter(row=>row.values.some(v=>v!==null))
+ const changes=rows.filter(r=>r.different).length
+ const scroller=$('projectScroll')
+ scroller.innerHTML=`<table aria-label="Pinned survey metadata"><thead><tr><th scope=col>Survey</th>
+ ${surveyPins.map(({id,survey:s})=>`<th scope=col><span>#${id}</span> ${escapeText(s.name)}
+ <button aria-label="Remove pin ${id}" data-remove="${id}">Remove</button></th>`).join('')}</tr></thead>
+ <tbody>${rows.map(({label,values,different})=>`<tr class="${different?'diff':'same'}"><th scope=row>${label}</th>${values.map(v=>'<td>'+escapeText(v??'—')+'</td>').join('')}</tr>`).join('')}</tbody></table>`
+ function filter(){
+  scroller.classList.toggle('changes',$('changesOnly').checked)
+  $('projectStatus').textContent=count+' pinned · '+(count===1?'Pin another survey to compare.':changes+' of '+rows.length+' fields differ.')+' Dashes indicate unavailable values.'
+ }
+ $('changesOnly').checked=count>1&&differences
+ $('changesOnly').onchange=filter
+ filter()
+ const buttons=scroller.querySelectorAll('[data-remove]')
+ buttons.forEach((b,i)=>b.onclick=()=>{
+  surveyPins.splice(i,1)
+  projectReview(Math.min(i,surveyPins.length-1),false,$('changesOnly').checked)
+ })
+ if(added){
+  scroller.scrollLeft=scroller.scrollWidth
+  scroller.focus({preventScroll:true})
+ }else if(focusIndex!=null)buttons[focusIndex].focus()
+ else $('pinCurrent').focus()
+}
 function surveyInformation(f){
  const {geometry:g,vertical:v,coordinates:c,encoding:e,counts:n}=f
  const fmt=x=>x==null?'—':Number.isInteger(x)?String(x):numberText(x)
@@ -399,12 +471,14 @@ function surveyInformation(f){
  ['Trace XY',c.traceUnits.join(', ')||null],['Measurement',c.measurement],
  ...(f.format==='ZGY'?[['Horizontal',horizontal],['To SI',fmt(c.horizontalToSI)]]:[]),
  ['CRS hints',c.crsHints.join(', ')||null]])}</section></div>
- <div class=row><button class=primary id=saveFacts>Download survey JSON</button><button onclick="surveyPanel()">Survey scan</button><button onclick="qc()">Run QC</button></div></div>`)
+ <div class=row><button class=primary id=pinToProject>Pin to project</button><button id=saveFacts>Download survey JSON</button><button onclick="surveyPanel()">Survey scan</button><button onclick="qc()">Run QC</button></div></div>`)
+ $('pinToProject').onclick=()=>pinSurvey(f)
  $('saveFacts').onclick=()=>download(new Blob([JSON.stringify(f,null,2)],{type:'application/json'}),'survey-information.json')
 }
 function surveyPanel(information=false){
  let code=D.bin?new DataView(D.bin).getInt16(28,D.little):0
  let hints=Array.from(new Set(D.text.match(/\b(?:EPSG\s*[:=]?\s*\d{4,6}|UTM\s*(?:ZONE\s*)?\d{1,2}\s*[NS]?\b|WGS[ _-]?84|NAD[ _-]?83)/gi)||[])).slice(0,6)
+ if(information==='pin')return pinSurvey(surveyFacts(code,hints))
  if(information===true)return surveyInformation(surveyFacts(code,hints))
  const codes=new Set()
  if(!D.shape&&!D.demo)for(let j=0;j<D.count;j++)codes.add(raw(j,89,2))
