@@ -870,7 +870,7 @@ function scanSource({data:o}){
     timing=t
     ys[j]=h.getInt32(p+mapping[0]-1,little);xs[j]=h.getInt32(p+mapping[1]-1,little)
    }
-   postMessage({progress:Math.round(last*100/total)})
+   postMessage({progress:Math.floor(last*99/total)})
   }
   let X=[...new Set(xs)].sort((a,b)=>a-b),Y=[...new Set(ys)].sort((a,b)=>a-b)
   if(X.length<2||Y.length<2||X.length*Y.length>4*total||X.length*Y.length<total)throw Error('Geometry is sparse, repeated or not 3D')
@@ -882,6 +882,50 @@ function scanSource({data:o}){
   }
   postMessage({X,Y,grid},[grid.buffer])
  }catch(e){postMessage({error:e.message})}
+}
+// A read only owns the dialog that started it. Ignore queued messages after
+// cancellation, a source change or reopening Survey scan.
+function surveyJob(job,phase,complete){
+ scanJob?.terminate()
+ scanJob=job
+ const original=D,host=$('indexTools')
+ const controls=[...lab.querySelectorAll('button:enabled:not(.close),input:enabled,select:enabled')]
+ controls.forEach(el=>el.disabled=true)
+ const box=document.createElement('div')
+ box.innerHTML='<div class=row><progress id=regionBar max=100></progress><button id=cancelRegion>Cancel</button></div><output id=regionState role=status></output>'
+ host.append(box)
+ const state=$('regionState'),bar=$('regionBar')
+ state.textContent=phase
+ warn('')
+ $('cancelRegion').focus()
+ function current(){return scanJob===job&&lab.open&&box.isConnected&&original===D}
+ function stop(){
+  job.terminate()
+  lab.removeEventListener('close',closed)
+  if(scanJob===job)scanJob=null
+  controls.forEach(el=>el.disabled=false)
+  box.remove()
+ }
+ function closed(){if(!current())stop()}
+ function fail(message){
+  const active=current()
+  stop()
+  if(active)warn(message)
+ }
+ lab.addEventListener('close',closed)
+ $('cancelRegion').onclick=()=>fail('Cancelled. Current data and selection unchanged.')
+ job.onerror=e=>fail(e.message||'Survey read failed')
+ job.onmessage=({data})=>{
+  if(!current())return stop()
+  if(data.error)return fail(data.error)
+  if('progress' in data){
+   bar.value=data.progress
+   state.textContent=(phase==='Indexing headers'?'Indexing headers':'Reading region')+' · '+data.progress+'%'
+   return
+  }
+  stop()
+  complete(data)
+ }
 }
 function indexSource(){
  try{
@@ -899,23 +943,38 @@ function indexSource(){
    return regionControls()
   }
   let url=URL.createObjectURL(new Blob(['onmessage='+scanSource.toString()]))
-  scanJob?.terminate();let job=scanJob=new Worker(url);URL.revokeObjectURL(url)
-  $('indexBtn').disabled=true
-  job.onerror=e=>{warn(e.message);$('indexBtn').disabled=false}
-  job.onmessage=({data})=>{
-   if('progress'in data){$('indexProgress').innerHTML='<progress max=100 value="'+data.progress+'"></progress> '+data.progress+'%';return}
-   job.terminate();$('indexBtn').disabled=false
-   if(data.error)return warn(data.error)
+  const job=new Worker(url);URL.revokeObjectURL(url)
+  surveyJob(job,'Indexing headers',data=>{
    fileIndex={...descriptor,...data};regionControls()
-  }
+  })
   job.postMessage(descriptor)
  }catch(e){warn(e.message)}
+}
+function regionBounds(){
+ const {X,Y}=fileIndex
+ const ix=(axis,id)=>axis.indexOf($(id).valueAsNumber)
+ return {x0:ix(X,'ix0'),x1:ix(X,'ix1'),y0:ix(Y,'iy0'),y1:ix(Y,'iy1')}
 }
 function regionControls(){
  if(D.region)$('indexBtn').hidden=true
  const {X,Y,capacity}=fileIndex
  let nx=Math.min(X.length,Math.floor(Math.sqrt(capacity))),ny=Math.min(Y.length,Math.floor(capacity/nx))
- $('indexProgress').innerHTML=`<p>Grid ${Y.length} × ${X.length} · limit ${capacity.toLocaleString()} traces per region</p><div class=row>${input('iy0','IL from',Y[0])} ${input('iy1','to',Y[ny-1])}</div><div class=row>${input('ix0','XL from',X[0])} ${input('ix1','to',X[nx-1])}</div><button class=primary id=loadRegion onclick="readRegion()">Open full-resolution region</button> <button onclick="returnSource()">First window</button>`
+ $('indexProgress').innerHTML=`<p>Grid ${Y.length} × ${X.length} · limit ${capacity.toLocaleString()} traces per region</p><div class=row>${input('iy0','IL from',Y[0])} ${input('iy1','to',Y[ny-1])}</div><div class=row>${input('ix0','XL from',X[0])} ${input('ix1','to',X[nx-1])}</div><button class=primary id=loadRegion onclick="readRegion()">Open full-resolution region</button> <button onclick="returnSource()">First window</button>
+ <p id=regionSize role=status></p>`
+ function estimate(){
+  const {x0,x1,y0,y1}=regionBounds()
+  const rows=y1-y0+1,cols=x1-x0+1
+  const count=rows*cols
+  $('regionSize').textContent=rows<2||cols<2||y0<0||x0<0?
+   'Choose existing bounds in storage order.':
+   rows+' IL × '+cols+' XL · '+count.toLocaleString()+' traces · '+
+   (count*fileIndex.stride/1048576).toFixed(1)+' MiB of records'+(count>capacity?' · exceeds limit':'')
+ }
+ for(const id of ['iy0','iy1','ix0','ix1']){
+  $(id).setAttribute('aria-label',(id[1]==='y'?'Inline':'Crossline')+(id[2]==='0'?' start':' end'))
+ }
+ $('indexProgress').oninput=estimate
+ estimate()
 }
 function returnSource(){
  const {source,shape,mapping}=fileIndex
@@ -924,37 +983,30 @@ function returnSource(){
 }
 function readRegion(){
  try{
-  const {source,start,stride,n,shape,X,Y,grid,capacity,mapping,su}=fileIndex
+  const {source,start,stride,shape,X,Y,grid,capacity,mapping}=fileIndex
   if(!D.shape&&(mappingInput().some((v,i)=>v!==mapping[i])||!$('stacked').checked))throw Error('Confirm the indexed mapping or rescan the original')
-  const x0=X.indexOf(num('ix0')),x1=X.indexOf(num('ix1')),y0=Y.indexOf(num('iy0')),y1=Y.indexOf(num('iy1'))
+  const {x0,x1,y0,y1}=regionBounds()
   if(x0<0||y0<0||x1<=x0||y1<=y0)throw Error('Choose two or more existing positions per axis in the displayed storage order')
   let cols=x1-x0+1,rows=y1-y0+1
   if(cols*rows>capacity)throw Error('Select fewer than '+(capacity+1)+' bins')
-  let parts=shape?[npHeader([rows,cols,n],(D.little?'<':'>')+D.fmt)]:[source.slice(0,start)]
-  let first=-1,last=-1,sourceIds=[]
-  const flush=()=>{if(first>=0)parts.push(source.slice(start+first*stride,start+(last+1)*stride))}
-  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-   let k=y*X.length+x,j=shape?k:grid[k]
-   if(j<0)throw Error('Missing bin at IL '+Y[y]+' XL '+X[x]+'. Choose a complete rectangle.')
-   sourceIds.push(j+1)
-   if(first<0||j!==last+1){flush();first=j}
-   last=j
+  const ids=new Int32Array(rows*cols)
+  for(let row=0;row<rows;row++){
+   const first=(row+y0)*X.length+x0
+   if(shape)for(let x=0;x<cols;x++)ids[row*cols+x]=first+x
+   else ids.set(grid.subarray(first,first+cols),row*cols)
   }
-  flush()
-  const f=new File(parts,source.name),job=scanJob=decodeJob()
-  $('loadRegion').disabled=true
-  job.onerror=e=>{warn(e.message);$('loadRegion').disabled=false}
-  job.onmessage=({data:d})=>{
-   if('progress'in d)return
-   job.terminate();$('loadRegion').disabled=false
-   if(d.error)return warn(d.error)
-   d.gridConfirmed=true;d.mapping=mapping;d.sourceIds=sourceIds;d.sourceTotal=fileIndex.total
+  const gap=ids.indexOf(-1)
+  if(gap>=0)throw Error('Missing bin at IL '+Y[y0+Math.floor(gap/cols)]+' XL '+X[x0+gap%cols]+'. Choose a complete rectangle.')
+  const job=decodeJob()
+  surveyJob(job,'Ordering '+ids.length.toLocaleString()+' source records',d=>{
+   d.gridConfirmed=true;d.mapping=mapping
    d.region='IL '+Y[y0]+'–'+Y[y1]+' · XL '+X[x0]+'–'+X[x1]
    fileIndex.current=d
    if(shape)d.cropAxis={x:X.slice(x0,x1+1),y:Y.slice(y0,y1+1)}
    closeLab();loadData(d)
-  }
-  job.postMessage({f,overlay:true,options:D.options})
+  })
+  job.postMessage({f:source,overlay:true,options:D.options,
+   region:{rows,cols,ids,total:fileIndex.total,start,stride}},[ids.buffer])
  }catch(e){warn(e.message)}
 }
 function showRegion(){

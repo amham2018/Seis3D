@@ -1,8 +1,16 @@
-# Seis3D 3.4.0 · Survey workstation
+# Seis3D 3.5.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 3.5.0 · Regional access and cancellation
+
+In **Survey → Survey scan**, confirm the stacked grid and mapping before indexing a windowed fixed-record survey. Choose **Index whole file** and enter inclusive inline and crossline limits. Use existing positions in storage order. The estimate counts record bytes for the requested rectangle. Actual reads, index memory, decoded samples and display buffers have separate costs.
+
+**Open full-resolution region** orders source positions in a worker, reads nearby records together and places them into grid order. Use **Cancel** during indexing or reading to keep the current selection. Save edits before completing a switch. Missing bins, mixed timing in the header scan and duplicate bins prevent loading an inconsistent region. The index limit remains three million records. Region capacity depends on trace length and never exceeds 300,000 traces. Very sparse or widely separated source records can still require many reads.
+
+[Illustrated regional access guide](docs/feature-log/3.5.0.pdf)
 
 ## 3.4.0 · Survey inspector
 

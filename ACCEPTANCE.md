@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 30 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 31 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -91,3 +91,9 @@ Run `python test_desktop.py` against the local server on port 8173. The browser 
 ## Survey inspector for 3.4
 
 Run `python test_precision.py` with the local desktop server on port 8173. The synthetic demo checks the 4 ms step, nearest coordinate, endpoints, invalid input, gain, custom vertical scale, reset, wiggle shortcuts, clip settings and narrow layouts. The clip field check does not establish hardware GPU acceleration.
+
+## Regional access for 3.5
+
+Run `python test_region.py` with the local server on port 8173. Offline Chromium reads ordered and deterministically shuffled synthetic SEG-Y files of 300,009 records each. A NumPy inverse permutation supplies 100,000 expected source IDs per extract. Check all inline and crossline labels and four float samples per trace, missing bins, blank limits, cancellation before and during reads, and reopening after dismissal. The worker reads spans up to 8 MiB or one larger record and splits at gaps over 64 KiB.
+
+Reported seconds cover the button click through a loaded 3D dataset. RSS in MiB sums Python and descendant processes, sampled about every 50 ms, and can double-count shared pages or miss peaks. Cancellation measures the click through the next animation frame. Results for four-sample traces cannot predict performance on longer production traces.
