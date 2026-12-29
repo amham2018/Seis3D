@@ -96,9 +96,99 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 footer #note,footer #read{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lab:has(#shellStatus){width:480px;max-width:94vw}
 #shellStatus{color:var(--a)}
+/* Workstation frame */
+:root{--dock:264px}
+body{font:13px "Segoe UI",system-ui,sans-serif}
+body button,body input,body select,dialog,#lab .numbers>div,textarea{border-radius:2px}
+header{padding:0 10px;height:34px;gap:5px;flex-wrap:nowrap;background:var(--bg)}
+header>svg{width:23px;height:25px;flex:none}
+b.logo{font-size:16px;margin:0 12px 0 0;letter-spacing:-.5px}
+#docName{flex:1;text-align:center;color:var(--mut);text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:12px}
+#menus,#documents,#bench .grid,#dockTitle{display:flex;align-items:center}
+#menus,#tabs,#bench{overflow:auto;scrollbar-width:thin}
+#menus,#tabs{scrollbar-width:none}
+#menus button,header button:not(.primary),#bench .grid button,#documents button,#tree button,#hideDock,#popup button{background:none;border:0;color:var(--ink);white-space:nowrap;text-align:left;font-weight:400;flex:none}
+#menus button{padding:4px 9px}
+#menus button[aria-expanded=true],#menus button:hover,#bench .grid button:hover,#documents button:hover,#tree button:hover,#popup button:hover,#popup button:focus,header button:not(.primary):hover,#hideDock:hover{background:var(--hover);color:var(--a)}
+#bench{padding:0 8px;height:38px;background:var(--panel);border-bottom:1px solid var(--edge);scrollbar-width:none}
+#bench .grid{gap:1px;height:100%;width:max-content}
+#bench .grid button,#tree button,#documents button{display:flex;gap:6px;align-items:center;padding:4px 7px;font-size:12px}
+#bench .grid button:nth-child(4),#bench .grid button:nth-child(8),#bench .grid button:nth-child(10),#bench .grid button:nth-child(14){border-left:1px solid var(--edge);padding-left:10px;margin-left:5px}
+.glyph{width:16px;height:16px;color:var(--a);flex:none}
+#bench .glyph{color:var(--mut)}
+#bench button:nth-child(3n+1) .glyph{color:var(--a)}
+#bench[inert]{opacity:.45}
+#documents{height:33px;background:var(--bg);border-bottom:1px solid var(--edge);flex:none}
+#documents button{height:32px;padding:0 11px;border-right:1px solid var(--line);color:var(--mut);border-radius:0}
+#documents #moreDisplay{margin-left:auto;color:var(--ink)}
+#tabs{order:0;width:auto;gap:0}
+#tabs button.on{color:var(--ink);background:var(--panel);box-shadow:inset 0 2px var(--a)}
+#tabs button:not(.on) .glyph{color:var(--mut)}
+#documents #toggleDock{color:var(--a);font-size:18px}
+article{position:relative}
+.bar{min-height:34px;padding:3px 8px}
+.bar button,.bar select{min-height:24px}
+#dock{scrollbar-width:thin}
+#dockTitle{height:33px;justify-content:space-between;background:var(--control);padding-left:10px;font-size:12px;font-weight:600;border-bottom:1px solid var(--edge)}
+#hideDock{width:32px;font-size:20px;text-align:center;line-height:17px}
+#dock section{padding:9px 12px 11px}
+#dock h3,#lab h3{letter-spacing:.25px;font-size:12px;text-transform:none;font-weight:600}
+#dock h3{margin:-9px -12px 11px;padding:6px 12px;background:var(--control);color:var(--ink)}
+#dataset #name{margin:7px 0 3px;font-size:14px}
+#dataset #info{line-height:1.5}
+#dataset #summary{margin:0 0 0 auto;text-align:right;font:11px ui-monospace,monospace;overflow-wrap:anywhere}
+#tree{margin:8px 0 0 6px;border-left:1px solid var(--edge)}
+#tree button{padding:3px 8px;min-height:24px}
+#tree button[aria-current=true]{background:var(--tint);color:var(--a);box-shadow:inset 2px 0 var(--a)}
+#dock input[type=range]{margin:9px 0 13px}
+#dock #save{margin:0 0 6px}
+#splitter{position:absolute;left:-3px;width:6px;top:0;bottom:0;cursor:col-resize;touch-action:none;z-index:4}
+#splitter:hover,#splitter:focus-visible,#splitter.resizing{background:var(--a)}
+#stage:focus-visible,button:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+#panel{padding:0}
+#panel pre{margin:12px}
+#panel td,#panel th{padding:6px 10px;border-right:1px solid var(--line)}
+#popup{position:fixed;z-index:100;min-width:min(244px,95vw);max-width:min(365px,96vw);max-height:90dvh;overflow:auto;background:var(--panel);border:1px solid var(--edge);box-shadow:0 6px 22px #0006;padding:4px}
+#popup button{width:100%;display:flex;align-items:center;gap:14px;padding:6px 10px;justify-content:space-between}
+#popup kbd{color:var(--mut);font:11px system-ui}
+#popup hr{margin:4px 6px;border:0;border-top:1px solid var(--edge)}
+#popup strong{display:block;font:12px/1.55 monospace;color:var(--a);padding:6px 10px;white-space:normal;overflow-wrap:anywhere}
+footer{padding:0 9px;height:27px}
+@media(min-width:701px){
+ main{height:calc(100dvh - 99px);grid-template-columns:min(var(--dock),36vw) minmax(0,1fr)}
+ body.focusDisplay main{grid-template-columns:minmax(0,1fr)}
+ body.focusDisplay :is(#dock,#splitter){display:none}
+}
+@media(max-width:1630px){#bench button.secondary span{display:none}}
+@media(max-width:1200px){#bench .grid button{padding-inline:5px}#bench button.aux span{display:none}#docName{visibility:hidden}}
+@media(max-width:950px){#menus button{padding-inline:5px}#bench button span{display:none}#documents button{padding-inline:6px}#tabs .glyph{display:none}header #themeToggle,header #cacheButton{display:none}}
+@media(max-width:700px){
+ header{flex-wrap:wrap;height:auto;padding:3px 7px;gap:3px}
+ #menus{order:5;width:100%}#menus button{padding:4px 8px}
+ #bench{height:39px}#bench .grid button{padding:4px 8px}
+ #splitter,#toggleDock,#hideDock{display:none!important}
+ #documents #tabs{overflow:auto}
+ #documents button{font-size:11px;padding-inline:7px}
+ #stage{min-height:180px}
+ article{height:74dvh;min-height:420px}
+ #tools{min-width:0}#tools select{max-width:135px}
+ footer{height:35px}
+}
+#cursorMark{position:absolute;pointer-events:none;width:15px;height:15px;transform:translate(-50%,-50%);border:2px solid white;box-shadow:0 0 0 2px #0d1520,inset 0 0 0 1px #0d1520;border-radius:50%}
+#panel table .targetRow td{background:var(--tint);color:var(--a);box-shadow:inset 0 1px var(--a),inset 0 -1px var(--a)}
+#popup button:disabled{opacity:.64;color:var(--mut)}
+#popup button:focus-visible{outline:1px solid var(--a)}
+#popup button{min-height:26px}
+#stage{overflow:hidden}
+@media(max-width:700px){#popup button{min-height:34px}}
 </style>
-<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push id=themeToggle onclick="themePanel()"><i></i>Theme</button><button onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet"></header>
-<main><aside><div id=status></div>
+<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><div id=menus role=menubar aria-label="Main menu"></div><span id=docName></span><button id=themeToggle onclick="themePanel()"><i></i>Theme</button><button id=cacheButton onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet"></header><div id=bench aria-label="Workstation commands" role=toolbar><div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool id=projectList onclick="projectReview()">Project (<span id=projectCount>0</span>)</button><button id=surveyInfo onclick="surveyPanel(true)">Survey info</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="processPanel(true)">Attributes</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div></div>
+<div id=popup hidden role=menu></div>
+<main><aside id=dock aria-label="Survey explorer">
+<div id=dockTitle>Survey explorer<button title="Hide survey explorer" aria-label="Hide survey explorer" id=hideDock>‹</button></div><div id=status></div>
+<section id=dataset><div class=row><span id=kind class=tag></span><small id=summary></small></div>
+<div id=name></div><small id=info></small>
+<div id=tree></div></section>
 <section id=wigControls hidden><h3 class=row>Wiggle traces <button class=push onclick="wigDefaults()">Reset</button></h3>
 <div class=row>Swing <em class=push id=swingOut></em></div><input id=swing aria-label="Wiggle swing" type=range min=.05 max=4 step=.05>
 <div class=row>Spacing <em id=spacingOut class=push></em></div><input aria-label="Wiggle spacing" id=spacing type=range min=1 max=60 step=1>
@@ -109,16 +199,16 @@ footer #note,footer #read{white-space:nowrap;overflow:hidden;text-overflow:ellip
 <label><input type=checkbox id=fillOutline checked> Trace outline</label>
 <label title="Allow large lobes to cross into neighboring traces"><input type=checkbox id=overlap> Allow trace overlap</label>
 <div id=inkOptions><select id=fillInk aria-label="Lobe colors"><option value=auto>High contrast</option><option value=palette>Palette extremes</option><option value=redblue>Red / blue</option><option value=theme>Theme colors</option><option value=mono>Monochrome</option></select></div></div>
-<label><input id=bases type=checkbox> Zero lines</label><small id=wigNote></small></section><section hidden id=comparison><div class=row><em>A / B</em><small id=refName></small><button class=push style="width:auto" onclick="detachReference()">×</button></div><select id=compareMode onchange="setComparison(this.value)"><option value="a">A · working section</option><option value="b">B · reference</option><option value="diff">Difference · A − B</option><option value="wipe">Swipe · A | B</option><option value="blend">Blend · A + B</option></select><input type=range id=split aria-label="Comparison position" min=0 max=100 value=50 oninput="paint()"><small id=compareLabel></small></section><section id=bench><h3 class=row>Workbench <em class=push>04</em></h3>
-<div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool id=projectList onclick="projectReview()">Project (<span id=projectCount>0</span>)</button><button id=surveyInfo onclick="surveyPanel(true)">Survey info</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="processPanel(true)">Attributes</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div><small id=summary></small></section>
-<section><h3 class=row>Survey <span class="tag push" id=kind></span></h3><div id=name></div><small id=info></small><div style="margin-top:12px"><button id=save onclick="saveCache()">Cache locally</button></div></section>
+<label><input id=bases type=checkbox> Zero lines</label><small id=wigNote></small></section><section hidden id=comparison><div class=row><em>A / B</em><small id=refName></small><button class=push style="width:auto" onclick="detachReference()">×</button></div><select id=compareMode onchange="setComparison(this.value)"><option value="a">A · working section</option><option value="b">B · reference</option><option value="diff">Difference · A − B</option><option value="wipe">Swipe · A | B</option><option value="blend">Blend · A + B</option></select><input type=range id=split aria-label="Comparison position" min=0 max=100 value=50 oninput="paint()"><small id=compareLabel></small></section>
+
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode aria-label="Volume display"><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id=linkedInfo style="margin-top:10px;line-height:1.6;overflow-wrap:anywhere">
 <output id=linkedReadout aria-live=polite></output><br>
 <small>Click a slice or waveform · ↑ ↓ sample · ← → inline · Shift + ← → crossline</small></div><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
 <section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v3.2.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
-<article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button id=save onclick="saveCache()">Cache locally</button><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v3.3.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<article><div id=splitter tabindex=0 role=separator aria-label="Survey explorer width" aria-orientation=vertical aria-valuemin=224 aria-valuemax=420 title="Drag to resize · double-click to reset"></div>
+<div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article></main>
 <footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App</button><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
 onmessage=async({data:{f,offset=0,overlay=false,options={},probe=false,lookup=null}})=>{
@@ -504,7 +594,7 @@ if(i==3||i==4)tools+='<button onclick="queryPanel()">Filter</button>'
 if(i==1&&sectionType==2)tools+=select(['File order','Offset','Channel','Group X'],order,'order=+this.value;paint()')
 if(i==1)tools+='<button id=pickTool onclick="togglePencil()">'+(pencil?'✓ Picking':'Pick')+'</button>'
 if(i==0||i==1)tools+='<button onclick="surveyPanel()">Geometry</button>'
-$('tools').innerHTML=tools;refreshComparison();syncAppearance();if(!keepCamera)reset(false);refresh()}
+$('tools').innerHTML=tools;syncDesktop();refreshComparison();syncAppearance();if(!keepCamera)reset(false);refresh()}
 function refresh(){fields[22][1]=custom;fields[22][2]=width;if(tab==2)headers(0);else if(tab==3)table();else paint()}
 function traceInput(){return 'Trace <input type=number min=1 max="'+D.count+'" value="'+(trace+1)+'" onchange="trace=Math.max(0,Math.min(D.count-1,Math.round(+this.value)-1));this.value=trace+1;linkTrace(trace);tab==2?headers(+$('+"'tools'"+').firstChild.value):paint()">'}
 function headers(i){
@@ -523,7 +613,7 @@ return j<0?['Trace',...columns.map(i=>D.format==='ZGY'&&(i===18||i===19)?(i===18
 function table(){
 $('pages').textContent=(page+1)+' / '+Math.ceil(pool.length/100)
 let s='<table><thead><tr><th>'+row(-1,true).join('</th><th>')+'</th></tr></thead>'
-for(let index=page*100;index<Math.min(pool.length,page*100+100);index++){let j=pool[index];s+='<tr style="cursor:pointer" onclick="linkTrace('+j+');switchTab(5)"><td>'+row(j,true).join('</td><td>')+'</td></tr>'}
+for(let index=page*100;index<Math.min(pool.length,page*100+100);index++){let j=pool[index];s+='<tr data-trace="'+j+'" style="cursor:pointer" onclick="linkTrace('+j+');switchTab(5)"><td>'+row(j,true).join('</td><td>')+'</td></tr>'}
 $('panel').innerHTML=s+'</table>';$('panel').scrollTop=0}
 function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 function csv(){let chunks=[],s='';for(let j of [-1,...pool]){s+=row(j).join(',')+'\n';if(j%5000==0){chunks.push(s);s=''}}download(new Blob([...chunks,s]),'headers.csv')}
@@ -624,6 +714,7 @@ label((line2D?'CDP / trace':['Crossline','Inline','Channel','Trace','Crossline',
 probe=(u,v,click)=>{let x=Math.floor((u-a)/w*m),z=Math.floor((v-b)/h*n)
 if(x<0||x>=m||z<0||z>=n)return ''
 let j=id(x,z);if(j<0)return 'Missing bin'
+if(click==='inspect')return {j,z:flat?Z:z}
 if(click&&k===2&&ruler&&ruler.points.length<2){velocityPoint(j,z);return ''}
 if(click&&!flat&&(click==='pick'||pencil)){pickHorizon(j,z);return ''}if(click){Z=flat?Z:z;linkTrace(j);switchTab(5)}
 return 'Trace '+sourceId(j)+(line2D?(line2D.line?' · Line '+raw(j,line2D.line):'')+' · Position '+raw(j,line2D.position):'')+' · '+verticalTitle()+' '+verticalValue(flat?Z:z)+' · '+readValues(j,flat?Z:z)}}
@@ -645,6 +736,7 @@ if(Z<n){
 probe=(u,v,click)=>{
  if(u<a||u>a+w||v<b||v>b+h)return ''
  const z=Math.round((u-a)/w*(n-1))
+ if(click==='inspect')return {j:trace,z}
  if(click){Z=z;paint()}
  return 'Sample '+z+' • '+sliceAmplitude(trace,z)
 }}
@@ -669,12 +761,12 @@ label((field<0?'Trace':fields[field][0])+(x0==x1&&y0==y1?' • Coincident points
 colors.forEach((s,i)=>{c.fillStyle=s;c.fillRect(W/2-120+i*240/1024,L-40,1,9)})
 label(min,W/2-130,L-31,undefined,'right');label(max,W/2+130,L-31)
 probe=(x,y,click)=>{let best=144,k=-1;for(let j=0;j<count;j++){let d=(data[3*j]-x)**2+(data[3*j+1]-y)**2;if(d<best){k=j;best=d}}
-if(k<0)return '';if(click){linkTrace(pool[k]);switchTab(5)}return 'Source trace '+sourceId(pool[k])+' • '+(field<0?'Trace':fields[field][0])+' '+data[3*k+2]}}
+if(k<0)return '';if(click==='inspect')return {j:pool[k]};if(click){linkTrace(pool[k]);switchTab(5)}return 'Source trace '+sourceId(pool[k])+' • '+(field<0?'Trace':fields[field][0])+' '+data[3*k+2]}}
 cv.onwheel=e=>{e.preventDefault();let old=zoom;zoom=Math.max(.3,Math.min(64,zoom*(e.deltaY>0?.9:1.11)));dx+=(e.offsetX-W/2-dx-(tab?15:0))*(1-zoom/old);dy+=(e.offsetY-L/2-dy)*(1-zoom/old);paint()}
 cv.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,dx,dy,yaw,pitch]}
 cv.onpointermove=e=>{
 if(!e.isPrimary)return
-if(!drag){if(probe)$('read').textContent=probe(e.offsetX,e.offsetY);return}
+if(!drag){if(probe&&$('popup').hidden)$('read').textContent=probe(e.offsetX,e.offsetY);return}
 let x=e.clientX-drag[0],y=e.clientY-drag[1]
 if(!drag.moved&&Math.hypot(x,y)<4)return
 drag.moved=true
@@ -703,7 +795,7 @@ window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;i
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
  panel('Workstation setup',`
- <div class=row><strong>Seis3D · 3.2.0</strong><em class=push id=windowMode></em></div>
+ <div class=row><strong>Seis3D · 3.3.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
@@ -735,7 +827,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'3.2.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'3.3.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response

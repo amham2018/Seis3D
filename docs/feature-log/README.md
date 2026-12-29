@@ -2,4 +2,5 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-29 | [3.3.0 PDF](3.3.0.pdf) | Desktop menus, right-click trace inspection and resizable Survey explorer |
 | 2026-12-29 | [3.2.0 PDF](3.2.0.pdf) | Workstation setup, installation options and offline file recovery |

@@ -1,8 +1,26 @@
-# Seis3D 3.2.0 · Survey workstation
+# Seis3D 3.3.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 3.3.0 · Desktop workspace
+
+Use the **File**, **Survey**, **View**, **QC**, **Process**, **Interpret** and **Window** menus or the compact toolbar. **QC → Sample gate and planned grid** opens interval checks. **View → Linked sections** follows the current position in a 3D grid. Drag the Survey explorer divider to resize it. Double-click the divider to reset its width. The browser remembers width and visibility when local storage is available.
+
+Right-click the main display for commands specific to the view. A valid sample, map point or trace row offers trace inspection, spectrum and, for supported grids, linked sections. Check the source ID before following a point. Dense map points can overlap. Solid and GPU volume displays provide view commands without individual trace picking. The three-dot button also opens display commands.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+O or Cmd+O | Open survey |
+| F10, arrows, Enter, Escape | Navigate and dismiss menus |
+| Shift+F10 | Display commands |
+| F9 | Hide or show Survey explorer on desktop |
+| Left / Right or Home on the divider | Adjust or reset width |
+
+The operating system or browser may reserve shortcuts. At narrow widths, use the menus or scroll the toolbar. The explorer moves below the display.
+
+[Six-page illustrated guide](docs/feature-log/3.3.0.pdf) · [Feature log](docs/feature-log/README.md)
 
 ## 3.2.0 · Workstation setup
 

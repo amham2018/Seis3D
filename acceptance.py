@@ -23,7 +23,7 @@ except ImportError:
     psutil = None
 
 REQUIRED = set("""
-appearance attributes boundary coordinates delivery fold fold_scan gather_search grid import_matrix
+appearance attributes boundary coordinates delivery desktop fold fold_scan gather_search grid import_matrix
 integrity interpret line_geometry linked numpy_axes numpy_pair project receiver rev2_layout roundtrip
 scan scene sector setup shot_lines viewer views wiggle
 """.split())
