@@ -1,8 +1,16 @@
-# Seis3D 1.3.0 · Survey workstation
+# Seis3D 2.0.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 2.0.0 · Linked navigation
+
+In **3D volume → Intersecting slices**, click or tap a seismic plane. The amber ring moves to the selected sample and all three planes intersect there. The camera stays in place. Hover for a preview. Drag to orbit, Shift-drag to pan and use the wheel to zoom. Use ↑ and ↓ for samples, ← and → for inline, and Shift + ← or → for crossline when focus is outside form controls.
+
+Read the original trace number and amplitude under **Slice position**. Choose **Linked sections** to inspect the same location in four panes. Open **Trace plot** to see the sample marker, click the waveform to move it and return to **3D volume**. For another session, save a view under **Project**. For mapped 2D lines, use **Linked 2D** and choose **Open trace** to carry the sample to the trace plot.
+
+Picking uses the frontmost finite seismic sample at the pointer. A transparent gap can expose a deeper slice. If only a missing bin is hit, Headers and Trace plot stay disabled until a populated bin is selected. Edge-on planes cannot be picked. The block and GPU modes and horizon overlays have no direct picking. Dense slices can display peak amplitudes from multiple cells per pixel. Use the numeric controls and readout for precise sample values.
 
 ## 1.3.0 · Linked 2D line navigation
 

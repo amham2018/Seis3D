@@ -107,10 +107,10 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <section><h3 class=row>Survey <span class="tag push" id=kind></span></h3><div id=name></div><small id=info></small><div style="margin-top:12px"><button id=save onclick="saveCache()">Cache locally</button></div></section>
 <section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode aria-label="Volume display"><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id=linkedInfo style="margin-top:10px;line-height:1.6;overflow-wrap:anywhere">
 <output id=linkedReadout aria-live=polite></output><br>
-<small>Click any pane · ↑ ↓ sample · ← → inline · Shift + ← → crossline</small></div><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
+<small>Click a slice or waveform · ↑ ↓ sample · ← → inline · Shift + ← → crossline</small></div><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
 <section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v1.3.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v2.0.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -439,9 +439,9 @@ let r=$('r'+key);r.value=v;v=+r.value;$('n'+key).value=arr?arr[v]:+(v*step+(key=
 if(key=='A')A=v;if(key=='B')B=v;if(key=='Z')Z=v;if(key=='S'){ruler=null;S=v;trace=groups.get(shots[S])[0];if(paired){$('nS').value=S+1;$('shotCaption').textContent=shotCaption()}}else if(volume&&at(B,A)>=0)trace=at(B,A)
 paint()}
 const zlabel=()=>D.depthStep?'Depth (m)':timingIssue?tab==5&&val(trace,17)?'Time (ms)':'Sample • mixed timing':D.dt?'Time (ms)':'Sample'
-function switchTab(i){
+function switchTab(i,keepCamera=false){
 if(!volume&&!i)return
-$('linkedInfo').hidden=i!==0||$('mode').selectedIndex!==2
+$('linkedInfo').hidden=i!==0||![0,2].includes($('mode').selectedIndex)
 for(const k of [2,5])$('tabs').children[k].disabled=false
 if(i==5)linkTrace(trace);if(i!=1)pencil=false;if(i!==1||sectionType!==2)ruler=null
 $('gpuSettings').hidden=i!=0||$('mode').selectedIndex!=3;tab=i;[...$('tabs').children].forEach((el,k)=>el.classList.toggle('on',k==i))
@@ -468,7 +468,7 @@ if(i==3||i==4)tools+='<button onclick="queryPanel()">Filter</button>'
 if(i==1&&sectionType==2)tools+=select(['File order','Offset','Channel','Group X'],order,'order=+this.value;paint()')
 if(i==1)tools+='<button id=pickTool onclick="togglePencil()">'+(pencil?'✓ Picking':'Pick')+'</button>'
 if(i==0||i==1)tools+='<button onclick="surveyPanel()">Geometry</button>'
-$('tools').innerHTML=tools;refreshComparison();syncAppearance();reset(false);refresh()}
+$('tools').innerHTML=tools;refreshComparison();syncAppearance();if(!keepCamera)reset(false);refresh()}
 function refresh(){fields[22][1]=custom;fields[22][2]=width;if(tab==2)headers(0);else if(tab==3)table();else paint()}
 function traceInput(){return 'Trace <input type=number min=1 max="'+D.count+'" value="'+(trace+1)+'" onchange="trace=Math.max(0,Math.min(D.count-1,Math.round(+this.value)-1));this.value=trace+1;linkTrace(trace);tab==2?headers(+$('+"'tools'"+').firstChild.value):paint()">'}
 function headers(i){
@@ -539,25 +539,33 @@ let textures=[raster(h,n,(y,z)=>amp(at(solid?near[0]*(w-1):B,y),z)),raster(w,n,(
 for(let axis=0;axis<3;axis++){
 let [u,v]=[0,1,2].filter(i=>i!=axis),im=textures[axis]
 function point(a,b){let p=f.slice();p[u]=a;p[v]=b;return P(...p)}
-let o=point(0,0),r=point(1,0),s=point(0,1)
+let o=point(0,0),r=point(1,0),s=point(0,1),hit=facePicker(o,r,s,u,v,f)
 for(let a of [0,1])for(let b of [0,1]){
 if(solid&&(a||b))continue
 let x=solid?0:a?f[u]:0,y=solid?0:b?f[v]:0,m=solid?1:a?1-x:f[u],l=solid?1:b?1-y:f[v]
-parts.push({order:(a==near[u])+(b==near[v]),draw(){
+parts.push({pick:(px,py)=>hit(px,py,x,y,m,l),order:(a==near[u])+(b==near[v]),draw(){
 c.save();c.transform(r[0]-o[0],r[1]-o[1],s[0]-o[0],s[1]-o[1],...o)
 c.drawImage(im,x*im.width,y*im.height,m*im.width,l*im.height,x,y,m,l);c.restore()
 let q=[point(x,y),point(x+m,y),point(x+m,y+l),point(x,y+l)]
 q.forEach((p,i)=>line(p,q[(i+1)%4],'#b5fff3aa'))}})}}
 parts.sort((a,b)=>a.order-b.order).forEach(t=>t.draw())
-if(!solid)draw3DHorizons(P,w,h,n)
+if(!solid){draw3DHorizons(P,w,h,n);sceneCursor(parts,P(...f))}
 let [x,y]=near,left=[0,1].flatMap(x=>[0,1].map(y=>[x,y])).sort((a,b)=>P(...a,0)[0]-P(...b,0)[0])[0]
 for(let i=0;i<=4;i++){let p=P(...left,i/4);label(+((D.depthOrigin??originTime)+i*(n-1)*(D.depthStep||D.dt||1)/4).toFixed(2),p[0]-11,p[1]+4,'#a7bcd2','right')}
+const placed=[]
+function axisLabel(text,[x,y]){
+ const half=c.measureText(text).width/2+5
+ y+=20
+ if(x<half||x>W-half||y<50||y>L-38||placed.some(([u,v,r])=>Math.abs(y-v)<16&&Math.abs(x-u)<half+r))return
+ placed.push([x,y,half])
+ label(text,x,y,'#a7bcd2','center')
+}
 for(let k of [.15,.85]){
-let p=P(k,y,1),q=P(x,k,1)
-label('XL '+X[Math.round(k*(w-1))],p[0],p[1]+20,'#a7bcd2','center')
-label('IL '+Y[Math.round(k*(h-1))],q[0],q[1]+20,'#a7bcd2','center')}
+ axisLabel('XL '+X[Math.round(k*(w-1))],P(k,y,1))
+ axisLabel('IL '+Y[Math.round(k*(h-1))],P(x,k,1))
+}
 if(!solid)label('IL '+Y[A]+'   XL '+X[B]+'   '+ +((D.depthOrigin??originTime)+Z*(D.depthStep||D.dt||1)).toFixed(4)+(D.depthStep?' m':D.dt?' ms':' samples'),20,30,'#52e2cc')
-label('Drag to orbit   /   Shift + drag to pan   /   Wheel to zoom',W/2,L-20,'#8498af','center')}
+label(W<520?(solid?'Drag to orbit':'Tap a slice · Drag to orbit'):(solid?'':'Click a slice   /   ')+'Drag to orbit   /   Shift + drag to pan   /   Wheel to zoom',W/2,L-20,'#8498af','center')}
 function frame(w,h,xname,yname){
 let a=W/2+dx-w/2+15,b=L/2+dy-h/2
 c.strokeStyle=gridInk;c.strokeRect(a,b,w,h)
@@ -593,7 +601,17 @@ c[connected?'lineTo':'moveTo'](a+w*i/Math.max(1,n-1),b+h*(1-v/limit*($('flip').c
 c.strokeStyle=theme[6];c.stroke()
 label('Source trace '+sourceId(trace)+'    RMS '+(valid?Math.sqrt(sum/valid).toPrecision(4):'n/a')+'    Valid '+valid+'/'+n+'    Peak '+(valid?peak.toPrecision(4):'n/a'),22,30,'#52e2cc')
 label(zlabel(),W/2,L-25)
-probe=u=>{let z=Math.round((u-a)/w*(n-1));return z>=0&&z<n?'Sample '+z+' • '+amp(trace,z).toPrecision(6):''}}
+if(Z<n){
+ const x=a+w*Z/Math.max(1,n-1)
+ line([x,b],[x,b+h],'#ffa052')
+ label('Sample '+Z+' · Amp '+sliceAmplitude(trace,Z),22,48,theme[6])
+}
+probe=(u,v,click)=>{
+ if(u<a||u>a+w||v<b||v>b+h)return ''
+ const z=Math.round((u-a)/w*(n-1))
+ if(click){Z=z;paint()}
+ return 'Sample '+z+' • '+sliceAmplitude(trace,z)
+}}
 function mapView(){
 if(D.shape&&field!=-1&&field!=0&&![20,21,16,24,25,26,31].includes(field)){label('No SEG-Y fields in NPY. Select Sequence or a grid index.',20,50);return}
 let count=pool.length,data=new Float64Array(3*count),min=Infinity,max=-Infinity,x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity
@@ -617,14 +635,17 @@ label(min,W/2-130,L-31,undefined,'right');label(max,W/2+130,L-31)
 probe=(x,y,click)=>{let best=144,k=-1;for(let j=0;j<count;j++){let d=(data[3*j]-x)**2+(data[3*j+1]-y)**2;if(d<best){k=j;best=d}}
 if(k<0)return '';if(click){linkTrace(pool[k]);switchTab(5)}return 'Source trace '+sourceId(pool[k])+' • '+(field<0?'Trace':fields[field][0])+' '+data[3*k+2]}}
 cv.onwheel=e=>{e.preventDefault();let old=zoom;zoom=Math.max(.3,Math.min(64,zoom*(e.deltaY>0?.9:1.11)));dx+=(e.offsetX-W/2-dx-(tab?15:0))*(1-zoom/old);dy+=(e.offsetY-L/2-dy)*(1-zoom/old);paint()}
-cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,dx,dy,yaw,pitch]}
+cv.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,dx,dy,yaw,pitch]}
 cv.onpointermove=e=>{
+if(!e.isPrimary)return
 if(!drag){if(probe)$('read').textContent=probe(e.offsetX,e.offsetY);return}
 let x=e.clientX-drag[0],y=e.clientY-drag[1]
+if(!drag.moved&&Math.hypot(x,y)<4)return
+drag.moved=true
 if(tab||e.shiftKey){dx=drag[2]+x;dy=drag[3]+y}else{yaw=drag[4]+x*.01;pitch=Math.max(.05,Math.min(1.52,drag[5]+y*.008))}
 paint()}
-cv.onpointerup=e=>{if(drag&&probe&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4)probe(e.offsetX,e.offsetY,e.shiftKey?'pick':true);drag=null}
-cv.onpointercancel=()=>drag=null
+cv.onpointerup=e=>{if(!e.isPrimary)return;if(drag&&!drag.moved&&probe&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4)probe(e.offsetX,e.offsetY,e.shiftKey?'pick':true);drag=null}
+cv.onpointercancel=e=>{if(e.isPrimary)drag=null}
 for(let id of ['mode','palette','gain','vert','flip'])$(id).oninput=paint
 $('mode').oninput=()=>switchTab(0)
 if(location.protocol!='file:'&&'serviceWorker' in navigator){

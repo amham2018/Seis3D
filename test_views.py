@@ -100,6 +100,15 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     page.click('#restoreView')
     wait('!lab.open')
     assert ev('[yaw,pitch,zoom,dx,dy]')==[1.25,.3,2,14,-12]
+    # Top end of the restored IL/XL intersection, sample 0 of 8.
+    w,h = ev('[W,L]')
+    size = min(.56*w,.68*h)*2
+    x,y,z = .375, .83/3, -.4375*.77*1.6
+    px = w/2+14+size*(x*np.cos(1.25)-y*np.sin(1.25))
+    py = h/2-12+size*((x*np.sin(1.25)+y*np.cos(1.25))*np.sin(.3)+z*np.cos(.3))
+    page.locator('#view').click(position=dict(x=round(px),y=round(py)))
+    assert ev('[sourceId(trace),Z,amp(trace,Z)]')==[21019,0,cube[42,18,0]]
+    assert ev('[yaw,pitch,zoom,dx,dy]')==[1.25,.3,2,14,-12]
     ev("k=>localStorage.setItem(k,'{bad')",key)
     shelf()
     assert page.is_disabled('#restoreView')
