@@ -92,6 +92,10 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
  button,select,input::file-selector-button,#camera button,nav button{min-height:34px;min-width:34px}
  .grid{gap:6px}
 }
+#appSetup{flex:none;min-height:23px;padding:2px 8px}
+footer #note,footer #read{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lab:has(#shellStatus){width:480px;max-width:94vw}
+#shellStatus{color:var(--a)}
 </style>
 <header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><nav id=tabs></nav><button class=push id=themeToggle onclick="themePanel()"><i></i>Theme</button><button onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet"></header>
 <main><aside><div id=status></div>
@@ -113,9 +117,9 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <small>Click a slice or waveform · ↑ ↓ sample · ← → inline · Shift + ← → crossline</small></div><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
 <section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v3.1.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v3.2.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
-<footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
+<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App</button><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
 onmessage=async({data:{f,offset=0,overlay=false,options={},probe=false,lookup=null}})=>{
 try{
@@ -680,6 +684,72 @@ cv.onpointerup=e=>{if(!e.isPrimary)return;if(drag&&!drag.moved&&probe&&Math.hypo
 cv.onpointercancel=e=>{if(e.isPrimary)drag=null}
 for(let id of ['mode','palette','gain','vert','flip'])$(id).oninput=paint
 $('mode').oninput=()=>switchTab(0)
+let installRequest,installed=false
+const appWindow=matchMedia('(display-mode: standalone)')
+function installState(){
+ const button=$('installApp')
+ if(!button)return
+ const standalone=appWindow.matches||navigator.standalone
+ $('windowMode').textContent=standalone?'Standalone window':'Browser tab'
+ button.hidden=standalone||installed||!installRequest
+ $('installHelp').textContent=standalone?'Running in a separate app window.':installed?'Installed. Launch Seis3D from your application list.':
+ installRequest?'Choose Install Seis3D and confirm in your browser.':
+ 'In Edge or Chrome, look for Install in the address bar or browser menu. Availability depends on your browser and existing installations.'
+}
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault();installRequest=event;installState()
+})
+window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;installState()})
+appWindow.addEventListener?.('change',installState)
+function workstationPanel(){
+ panel('Workstation setup',`
+ <div class=row><strong>Seis3D · 3.2.0</strong><em class=push id=windowMode></em></div>
+ <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
+ <h3>Offline startup</h3>
+ <p id=shellStatus role=status>Checking local app files…</p>
+ <div class=row><button id=verifyShell>Check files</button><button hidden id=repairShell>Restore app files</button></div>
+ <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p>`)
+ installState()
+ const button=$('installApp'),status=$('shellStatus'),verify=$('verifyShell'),repair=$('repairShell')
+ button.onclick=async()=>{
+  const request=installRequest
+  if(!request)return
+  installRequest=null;button.hidden=true
+  try{
+   await request.prompt()
+   await request.userChoice
+  }catch{if(status.isConnected)warn('Use the browser menu to install Seis3D.')}
+  installState()
+ }
+ async function check(restore=false){
+  verify.disabled=repair.disabled=true
+  repair.hidden=true
+  status.textContent=restore?'Restoring app files…':'Checking local app files…'
+  let timer,port,expired=false
+  try{
+   if(location.protocol==='file:'||!navigator.serviceWorker)throw Error('Open the HTTPS site or localhost to enable offline startup.')
+   const response=new Promise((resolve,reject)=>{
+    timer=setTimeout(()=>reject(Error('No response. Reconnect and check again after startup.')),restore?60000:8000)
+    navigator.serviceWorker.ready.then(reg=>{
+     if(expired||!status.isConnected)return
+     const channel=new MessageChannel()
+     port=channel.port1
+     port.onmessage=e=>resolve(e.data)
+     reg.active.postMessage({type:'shell-check',restore,release:'3.2.0'},[channel.port2])
+    }).catch(reject)
+   })
+   const result=await response
+   if(result.error)throw Error(result.error)
+   repair.hidden=result.missing===0
+   status.textContent=result.missing?result.missing+' of '+result.total+' files missing. Restore while online.':
+    'Ready offline · '+result.total+' of '+result.total+' app files cached'
+  }catch(e){status.textContent=e.message}
+  finally{expired=true;clearTimeout(timer);port?.close();verify.disabled=repair.disabled=false}
+ }
+ verify.onclick=()=>check()
+ repair.onclick=()=>check(true)
+ check()
+}
 if(location.protocol!='file:'&&'serviceWorker' in navigator){
 let link=document.createElement('link');link.rel='manifest';link.href='manifest.webmanifest';document.head.append(link)
 navigator.serviceWorker.register('./sw.js').catch(()=>{})

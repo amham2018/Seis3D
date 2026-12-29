@@ -1,8 +1,16 @@
-# Seis3D 3.1.0 · Survey workstation
+# Seis3D 3.2.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 3.2.0 · Workstation setup
+
+Select **App** at the lower left to see the launch mode and check offline startup files. Choose **Install Seis3D** when the browser offers installation, or check the Edge or Chrome menu. Browser installation depends on the platform and profile. This release does not include a signed Windows package.
+
+Use **Check files** before disconnecting. If files are missing, reconnect and choose **Restore app files**. This checks cache entries for presence only. Keep original surveys and export unsaved changes separately. For a practical check, reopen the installed application offline and confirm the demo loads.
+
+[Illustrated feature log](docs/feature-log/README.md) · [Setup and recovery PDF](docs/feature-log/3.2.0.pdf)
 
 ## 3.1.0 · Dense fold maps
 

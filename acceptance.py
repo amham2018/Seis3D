@@ -25,7 +25,7 @@ except ImportError:
 REQUIRED = set("""
 appearance attributes boundary coordinates delivery fold fold_scan gather_search grid import_matrix
 integrity interpret line_geometry linked numpy_axes numpy_pair project receiver rev2_layout roundtrip
-scan scene sector shot_lines viewer views wiggle
+scan scene sector setup shot_lines viewer views wiggle
 """.split())
 FIXTURES = {
     'f3.sgy': '6008d05547c6b8f6050cea7ca4683f1be3fac260235cad47eb5e61ee05d2ce23',
