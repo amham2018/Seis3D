@@ -1,8 +1,16 @@
-# Seis3D 1.1.0 · Survey workstation
+# Seis3D 1.2.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 1.2.0 · Saved 3D views
+
+Select a populated bin in **Intersecting slices**, **Solid block** or **Linked sections**. Open **Project → Saved 3D views**, choose one of three slots and press **Save view**. Reopen the same survey and region, choose the slot and press **Restore**. This restores inline, crossline, sample, mode, gain, vertical scale, polarity, palette and camera. Pan uses screen pixels. If the viewport changed, use **Reset** to recenter.
+
+Use raw data with no prediction overlay or velocity depth conversion. Processing, GPU settings, filters and interpretation edits are outside the saved view. Changed custom palettes require the original colors. Each save and restore reads the loaded trace headers, decoded samples, grid, axes and source record order in memory. This may take time for large windows. A mismatch leaves the current view unchanged. The check covers loaded records only and cannot verify the entire source file or its CRS.
+
+Slots persist in this browser using local storage and require Web Crypto on HTTPS or localhost. The record includes a filename, bin labels, source record number, display settings and fingerprint. It contains no trace samples or headers. **Replace view** overwrites the chosen slot. Use **Clear slot** on shared devices. Browser data removal also clears views. Project JSON and temporary pins remain separate.
 
 ## 1.1.0 · Linked sample inspection
 

@@ -368,6 +368,101 @@ function pinSurvey(f){
  surveyPins.push({id:nextPin++,survey:JSON.parse(JSON.stringify(f))})
  projectReview(surveyPins.length-1,true)
 }
+// Fingerprint the loaded selection, including its record order. Bound each
+// Web Crypto copy even for an extract with hundreds of MB of samples.
+async function viewFingerprint(settings){
+ const d=D,grid=G
+ const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
+ const ids=Float64Array.from({length:d.count},(_,j)=>sourceId(j))
+ const parts=[settings,d.name,d.format,d.su,d.demo,d.region,d.offset,d.total,d.sourceTotal,d.layout,
+  d.mapping,d.options?.axes,d.n,d.dt,originTime,d.depthOrigin,d.depthStep,d.fmt,d.little,d.rev]
+ for(const a of [new Float64Array(Y),new Float64Array(X),grid,ids,d.headers,d.values]){
+  parts.push(a.byteLength)
+  const block=4*1024*1024
+  for(let i=0;i<a.byteLength;i+=block){
+   parts.push(await digest(new Uint8Array(a.buffer,a.byteOffset+i,Math.min(block,a.byteLength-i))))
+   if(d!==D||grid!==G)throw Error('Survey changed. Reopen Project.')
+  }
+ }
+ return (await digest(new TextEncoder().encode(JSON.stringify(parts)))).join('.')
+}
+
+function savedViews(){
+ const slot=$('viewSlot'),save=$('saveView'),restore=$('restoreView'),remove=$('removeView'),status=$('viewStatus')
+ const key=()=>'seis3d.view.v1.'+slot.value
+ const available=()=>volume&&!D.preview&&!processed&&!overlayData&&!depthVelocity&&!!globalThis.crypto?.subtle
+ const canSave=()=>available()&&tab===0&&$('mode').selectedIndex<3&&at(B,A)>=0
+ function valid(v){
+  const range=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max
+  return v?.version===1&&typeof v.name==='string'&&typeof v.fingerprint==='string'&&
+   [0,1,2].includes(v.mode)&&[v.il,v.xl].every(Number.isFinite)&&
+   Number.isSafeInteger(v.source)&&v.source>0&&Number.isSafeInteger(v.sample)&&v.sample>=0&&
+   typeof v.flip==='boolean'&&Number.isInteger(v.gain)&&range(v.gain,5,500)&&
+   Number.isInteger(v.vert)&&range(v.vert,25,250)&&Number.isInteger(v.palette)&&
+   !!ramps[v.palette]&&typeof v.colors==='string'&&range(v.zoom,.3,64)&&
+   range(v.pitch,.05,1.52)&&[v.yaw,v.dx,v.dy].every(x=>range(x,-1e7,1e7))
+ }
+ let raw,view
+ function refreshSlot(){
+  save.disabled=restore.disabled=remove.disabled=true
+  view=null
+  try{raw=localStorage.getItem(key())}catch{status.textContent='Local storage unavailable.';return}
+  save.disabled=!canSave()
+  save.textContent=raw===null?'Save view':'Replace view'
+  remove.disabled=raw===null
+  if(raw!==null)try{view=JSON.parse(raw)}catch{}
+  restore.disabled=!available()||!valid(view)
+  status.textContent=(raw===null?'Empty slot':valid(view)?
+   view.name+' · '+$('mode').options[view.mode].text+' · IL '+view.il+' · XL '+view.xl+' · Sample '+view.sample+' · Source '+view.source:
+   'Unreadable view. Clear or replace it.')+(canSave()?'':' · Save from a populated raw 3D slice, block or linked view with no overlay or depth conversion.')
+ }
+ async function change(action){
+  const name=key()
+  slot.disabled=save.disabled=restore.disabled=remove.disabled=true
+  status.textContent='Checking loaded records…'
+  try{
+   const palette=$('palette').selectedIndex
+   const settings=action==='save'?{version:1,name:D.name,mode:$('mode').selectedIndex,il:Y[A],xl:X[B],
+    sample:Z,source:sourceId(at(B,A)),gain:num('gain'),vert:num('vert'),flip:$('flip').checked,
+    palette,colors:JSON.stringify(ramps[palette]),zoom,yaw,pitch,dx,dy}:{...view}
+   delete settings.fingerprint
+   const fingerprint=action==='clear'?null:await viewFingerprint(settings)
+   if(!lab.open||slot!==$('viewSlot'))return
+   if(localStorage.getItem(name)!==raw)throw Error('Slot changed in another tab. Check it again.')
+   if(action==='clear')localStorage.removeItem(name)
+   else if(action==='save'){
+    const v={...settings,fingerprint}
+    if(!canSave()||!valid(v))throw Error('This view cannot be saved.')
+    localStorage.setItem(name,JSON.stringify(v))
+   }else{
+    const v=view,a=Y.indexOf(v.il),b=X.indexOf(v.xl)
+    if(!available()||v.name!==D.name||v.fingerprint!==fingerprint||v.sample>=D.n||
+       a<0||b<0||at(b,a)<0||sourceId(at(b,a))!==v.source)
+     throw Error('Survey mismatch. Reopen the same source, axes and loaded region.')
+    if(JSON.stringify(ramps[v.palette])!==v.colors)throw Error('The saved palette has changed.')
+    linkTrace(at(b,a));Z=v.sample
+    $('mode').selectedIndex=v.mode;$('palette').selectedIndex=v.palette
+    $('gain').value=v.gain;$('vert').value=v.vert;$('flip').checked=v.flip
+    closeLab();switchTab(0)
+    zoom=v.zoom;yaw=v.yaw;pitch=v.pitch;dx=v.dx;dy=v.dy;paint()
+    say('Restored view · Source trace '+v.source+' · Sample '+Z)
+    return
+   }
+   refreshSlot()
+   status.textContent=(action==='save'?'Saved · ':'Cleared · ')+status.textContent
+  }catch(e){
+   if(!lab.open||slot!==$('viewSlot'))return
+   refreshSlot()
+   status.textContent=e.message
+  }finally{slot.disabled=false}
+ }
+ save.onclick=()=>change('save')
+ restore.onclick=()=>change('restore')
+ remove.onclick=()=>change('clear')
+ slot.onchange=refreshSlot
+ refreshSlot()
+}
+
 function projectReview(focusIndex=null,added=false,differences=false){
  $('projectCount').textContent=surveyPins.length
  const count=surveyPins.length
@@ -376,9 +471,15 @@ function projectReview(focusIndex=null,added=false,differences=false){
  <button id=saveProject ${count?'':'disabled'}>Download project JSON</button>
  <label><input type=checkbox id=changesOnly ${count>1?'':'disabled'}> Differences only</label></div>
  <p>Current survey · <strong>${escapeText(D.name)}</strong></p>
+ <details id=viewShelf><summary style="cursor:pointer">Saved 3D views · this browser</summary>
+ <p><small>Saving retains filename, position, display settings and a data fingerprint on this device. Reopen the same data to restore. Clear slots on shared devices.</small></p>
+ <div class=row style="flex-wrap:wrap"><select id=viewSlot aria-label="Saved view slot" style="width:auto"><option value=1>View 1</option><option value=2>View 2</option><option value=3>View 3</option></select>
+ <button id=saveView>Save view</button><button id=restoreView class=primary>Restore</button><button id=removeView>Clear slot</button></div>
+ <p id=viewStatus role=status style="overflow-wrap:anywhere"></p></details>
  <small>Pins capture metadata only. Reloading clears this list. Downloads include filenames and CRS hints. Matching labels alone cannot verify alignment.</small>
  <p id=projectStatus role=status></p>
  <div id=projectScroll tabindex=0 role=region aria-label="Survey comparison" ${count?'':'hidden'}></div></div>`)
+ savedViews()
  $('pinCurrent').onclick=()=>surveyPanel('pin')
  $('saveProject').onclick=()=>download(new Blob([JSON.stringify({schema:'seis3d.project.v1',entries:surveyPins},null,2)],{type:'application/json'}),'seis3d-project.json')
  if(!count){
