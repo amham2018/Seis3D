@@ -1643,7 +1643,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 3.5.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.0.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1983,7 +1983,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 3.5.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.0.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -2094,13 +2094,106 @@ function gateMap(metrics,flagged){
  draw()
 }
 
+function gateSettings(){
+ const start=num('gateA'),end=num('gateB')
+ if(!$('gateA').value||!$('gateB').value||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||start>end){
+  warn('Invalid inclusive sample range');return
+ }
+ const limit=id=>$(id).value===''?null:num(id)
+ const low=limit('minGate'),high=limit('maxGate')
+ if(['minGate','maxGate'].some(id=>!$(id).validity.valid||num(id)<0)||high!=null&&low!=null&&low>high){
+  warn('Choose nonnegative RMS limits in ascending order');return
+ }
+ return {start,end,low,high}
+}
+function scanOriginalGate(){
+ const settings=gateSettings()
+ if(!settings)return
+ const {start:a,end:b,low,high}=settings,original=D
+ const {source,total,n,start,stride,options}=D
+ if(total>3000000)return warn('Gate scan supports up to 3 million traces.')
+ const job=decodeJob(),result=$('gateResult')
+ warn('')
+ result.innerHTML='<div class=row><progress id=gateBar max=100></progress><button id=stopGate>Cancel gate scan</button></div><output role=status id=gateState>Reading original file…</output>'
+ const status=$('gateState'),bar=$('gateBar')
+ const controls=[...lab.querySelectorAll('button:enabled:not(.close):not(#stopGate),input:enabled,select:enabled')]
+ controls.forEach(el=>el.disabled=true)
+ $('stopGate').focus()
+ let done=false
+ function active(){return !done&&lab.open&&status.isConnected&&original===D}
+ function stop(){
+  done=true;job.terminate()
+  lab.removeEventListener('close',closed)
+  controls.forEach(el=>el.disabled=false)
+ }
+ function closed(){if(!active())stop()}
+ function fail(reason){
+  if(active())result.textContent='Incomplete · '+reason
+  stop()
+ }
+ lab.addEventListener('close',closed)
+ $('stopGate').onclick=()=>fail('Cancelled. Selection unchanged.')
+ job.onerror=e=>fail(e.message||'Gate scan failed')
+ job.onmessage=({data:d})=>{
+  if(!active())return stop()
+  if(d.error)return fail(d.error)
+  if('progress' in d){
+   bar.value=d.progress;status.textContent='Original file · '+d.progress+'%';return
+  }
+  stop()
+  const {gateRms:rms,gateValid:valid,gateEnergy,gateSamples}=d
+  const classify=i=>!valid[i]?'Empty':low!=null&&rms[i]<low?'Below':high!=null&&rms[i]>high?'Above':'Within'
+  const counts={Below:0,Above:0,Empty:0,Within:0},first=[]
+  let zero=0
+  for(let i=0;i<total;i++){
+   const label=classify(i)
+   counts[label]++
+   if(rms[i]===0)zero++
+   if(label!=='Within'&&first.length<10)first.push(i+1)
+  }
+  const overall=gateSamples?Math.sqrt(gateEnergy/gateSamples):null
+  const fmt=x=>x.toLocaleString('en-US')
+  result.innerHTML=`<h3>Original file · samples ${a}–${b}</h3>
+   <p>${fmt(total)} traces · RMS ${overall==null?'unavailable':overall.toPrecision(7)} · limits ${low??'open'} to ${high??'open'}<br>
+   ${fmt(gateSamples)} finite samples · ${fmt(total*(b-a+1)-gateSamples)} omitted · ${fmt(zero)} zero RMS · ${fmt(d.conflicts)} header length conflicts</p>
+   <table><tr>${Object.keys(counts).map(k=>'<th>'+k+'</th>').join('')}</tr>
+   <tr>${Object.values(counts).map(v=>'<td>'+fmt(v)+'</td>').join('')}</tr></table>
+   <p>First exception IDs · ${first.join(', ')||'none'}</p>
+   <div class=row><button id=originalGateCsv>All trace RMS CSV</button></div>
+   <small>Original file order. Excludes edits, filters and planned grid. Zero RMS can overlap limit counts.</small>`
+  result.scrollIntoView({block:'nearest'})
+  $('originalGateCsv').onclick=async e=>{
+   const button=e.currentTarget
+   button.disabled=true
+   const chunks=['Source trace,First sample,Last sample,Finite,Omitted,RMS,Minimum RMS,Maximum RMS,Status,File RMS,Source\n']
+   const filename=csvText(source.name)
+   for(let i=0;i<total;){
+    if(!button.isConnected||!lab.open||D!==original)return
+    let part=''
+    const end=Math.min(i+8192,total)
+    for(;i<end;i++)part+=[i+1,a,b,valid[i],b-a+1-valid[i],valid[i]?rms[i]:'',low,high,classify(i),overall,filename].join(',')+'\n'
+    chunks.push(new Blob([part]))
+    button.textContent='Preparing CSV · '+Math.floor(100*i/total)+'%'
+    await new Promise(resolve=>setTimeout(resolve,0))
+   }
+   if(button.isConnected&&lab.open&&D===original)download(new Blob(chunks,{type:'text/csv'}),'original-gate-rms.csv')
+   button.disabled=false;button.textContent='All trace RMS CSV'
+  }
+ }
+ job.postMessage({f:source,options,overlay:true,gate:{a,b,n,total,start,stride}})
+}
+
 function reviewGate(){
  const area=$('extraStats')
  if($('planY'))return $('planY').focus()
  area.innerHTML='<label>First sample <input id=gateA type=number value=0></label> '+input('gateB','Last sample',D.n-1,1)+
-  '<div class=row>'+input('minGate','Minimum RMS')+input('maxGate','Maximum RMS')+'</div><small>Optional inclusive limits on each selected trace. Missing samples are omitted. Empty gates are flagged. Full-file scans use the full sample range without these limits.</small>'+
+  '<div class=row>'+input('minGate','Minimum RMS','','any')+input('maxGate','Maximum RMS','','any')+'</div><small>Zero-based samples and inclusive RMS limits. Non-finite samples are omitted. Empty gates are flagged. Scan entire file uses all samples without these limits.</small>'+
   '<p>Optional planned grid. Enter first, last and positive step, separated by commas. Measure checks the selection. Scan entire file uses the same grid across all original records. Array axes without annotations use index positions.</p><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label> <details id=boundaryTools><summary>Boundary and exclusions · optional CSV</summary>' +boundaryControls()+'<input id=boundaryFile type=file accept=".csv,.txt"><textarea id=boundaryText aria-label="Boundary vertices" style="width:100%;font:13px monospace" rows=6 placeholder="ring,inline,crossline&#10;boundary,100,900&#10;boundary,200,900&#10;boundary,150,1100"></textarea><button id=clearBoundary>Clear boundary</button></details><button id=checkGate>Measure selection</button>'+(D.source&&isWindow()||regionSources.has(D)?'<button class=primary id=scanPlan>Scan entire file</button>':'')+'<div id=gateResult></div>'
  if($('scanPlan'))$('scanPlan').onclick=scanEntireFile
+ if(D.source&&isWindow()&&!D.variable){
+  $('checkGate').insertAdjacentHTML('afterend',' <button id=scanGate>Scan gate across file</button> ')
+  $('scanGate').onclick=scanOriginalGate
+ }
  setupBoundaryControls()
  const file=$('boundaryFile'),text=$('boundaryText')
  file.onchange=async()=>{
@@ -2127,11 +2220,9 @@ function reviewGate(){
  $('checkGate').onclick=()=>{
   let plan
   try{plan=readGridPlan('Selected traces')}catch(e){return warn(e.message)}
-  const start=num('gateA'),end=num('gateB')
-  if(!$('gateA').value||!$('gateB').value||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>=D.n||start>end)return warn('Invalid inclusive sample range')
-  const limit=id=>$(id).value===''?null:num(id)
-  const low=limit('minGate'),high=limit('maxGate')
-  if(['minGate','maxGate'].some(id=>!$(id).validity.valid||num(id)<0)||high!=null&&low>high)return warn('Choose nonnegative RMS limits in ascending order')
+  const settings=gateSettings()
+  if(!settings)return
+  const {start,end,low,high}=settings
   let sum=0,count=0
   const flagged=[],metrics=new Float64Array(pool.length*5)
   pool.forEach((j,i)=>{

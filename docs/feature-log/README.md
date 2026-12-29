@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-29 | [4.0.0 PDF](4.0.0.pdf) | Scan a sample gate across windows and export trace RMS |
 | 2026-12-29 | [3.5.0 PDF](3.5.0.pdf) | Plan, cancel and reopen full-resolution regions |
 | 2026-12-29 | [3.4.0 PDF](3.4.0.pdf) | Slice position, gain, scale and wiggle properties |
 | 2026-12-29 | [3.3.0 PDF](3.3.0.pdf) | Desktop menus, right-click trace inspection and resizable Survey explorer |

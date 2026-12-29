@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 31 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 32 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -97,3 +97,9 @@ Run `python test_precision.py` with the local desktop server on port 8173. The s
 Run `python test_region.py` with the local server on port 8173. Offline Chromium reads ordered and deterministically shuffled synthetic SEG-Y files of 300,009 records each. A NumPy inverse permutation supplies 100,000 expected source IDs per extract. Check all inline and crossline labels and four float samples per trace, missing bins, blank limits, cancellation before and during reads, and reopening after dismissal. The worker reads spans up to 8 MiB or one larger record and splits at gaps over 64 KiB.
 
 Reported seconds cover the button click through a loaded 3D dataset. RSS in MiB sums Python and descendant processes, sampled about every 50 ms, and can double-count shared pages or miss peaks. Cancellation measures the click through the next animation frame. Results for four-sample traces cannot predict performance on longer production traces.
+
+## 4.0.0 focused gate check
+
+Run `python test_gate_stream.py http://127.0.0.1:8173/` against a local workstation server with Chromium, Playwright, psutil and NumPy. The test reloads offline, indexes 300,009 synthetic fixed-length SEG-Y records and cancels three scans before comparing all CSV rows with NumPy. For samples 16–19 and inclusive limits 1.5–4.5, expect 300,006 within limits, one below, one above and one empty. Six samples are omitted.
+
+One Chromium 156 run on an Intel Xeon Platinum 8573C took 1.42 s to index and 0.92 s to scan with sampled peak process tree RSS below 1,186 MiB during those operations. These measurements exclude CSV export and depend on browser, file layout and hardware. They do not establish throughput for other formats or the maximum trace count.

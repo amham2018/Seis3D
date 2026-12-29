@@ -1,8 +1,18 @@
-# Seis3D 3.5.0 · Survey workstation
+# Seis3D 4.0.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.0.0 · Whole-file sample gate QC
+
+Open a windowed fixed-record survey and choose **QC → Sample gate and planned grid**. Enter the first and last sample (zero-based, inclusive) and optional decimal RMS limits. Choose **Scan gate across file** to check the original records in file order. Edits, filters and the planned grid are excluded. **Measure selection** checks selected traces. **Scan entire file** still checks the full sample range without gate limits.
+
+The file RMS pools all finite gate samples. The summary separates empty gates from zero RMS and lists up to ten exception IDs. Values equal to either limit pass. Choose **All trace RMS CSV** for one row per source trace, numbered from one. Cancelling a scan preserves the selection and discards partial results.
+
+The scan uses the fixed-record reader for windowed SEG-Y, SU and native NPY sources. Check timing alignment before interpreting sample indices as times. The limit is three million traces. Allow 12 bytes per trace for results plus reader, display and CSV storage. The large reference test covers synthetic SEG-Y.
+
+[Illustrated gate QC guide](docs/feature-log/4.0.0.pdf)
 
 ## 3.5.0 · Regional access and cancellation
 
