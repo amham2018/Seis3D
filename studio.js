@@ -159,8 +159,9 @@ function attribute(j,i){
   return fold.get(binKey(j))
  }
  if(i<=26){measure();return stats[4*j+i-24]}
+ if(i===27)return D.shape?NaN:acquisitionVector(j).az??NaN
  let sx=val(j,11),sy=val(j,12),gx=val(j,13),gy=val(j,14)
- return i==27?(Math.atan2(gx-sx,gy-sy)*180/Math.PI+360)%360:i==28?Math.abs(val(j,5)):i==29?(sx+gx)/2:(sy+gy)/2
+ return i==28?Math.abs(val(j,5)):i==29?(sx+gx)/2:(sy+gy)/2
 }
 const lab=$('lab'),closeLab=()=>lab.close(),num=id=>Number($(id).value)
 function panel(title,html){
@@ -259,7 +260,7 @@ function qc(){
  ${D.shape||D.demo?'':'<label>Header checks <select id=headerMode><option>Acquisition</option><option>Stacked</option></select></label><p>'+escapeText(scopeNote(D))+'</p>'}
  ${(D.source&&isWindow()||regionSources.has(D))?'<button class=primary onclick="scanEntireFile()">Scan entire file</button>':''}
 <p>${D.region?'Region · local IDs':isWindow()?'Window only':'Loaded dataset'} · Original samples · ${pool.length} selected of ${D.count} loaded traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
- ${headerMode(D)==='Acquisition'?'<button onclick="shotReview()">Shot gather QC</button>':''}
+ ${headerMode(D)==='Acquisition'?'<button onclick="shotReview()">Shot gather QC</button><button id=sectorQC onclick="sectorPanel()">Offset &amp; azimuth</button>':''}
  ${D.format==='ZGY'?'<button onclick="surveyPanel()">Grid footprint</button>':''}
  ${selectionCoverage?.render()||''}
  <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
@@ -1164,6 +1165,114 @@ function gatherProcess(){
  processor?.terminate();spatialResult=false
  processed=backup=out;newClip=clip=percentClip(out,99);pipeline=processLabel=shotCaption()+' processed';summary();closeLab();paint()
 }
+// The coordinate scalar is common to both stations. Subtract the integer
+// words before scaling to avoid cancellation at large coordinate origins.
+function acquisitionVector(j){
+ const sx=raw(j,73),sy=raw(j,77),gx=raw(j,81),gy=raw(j,85)
+ if((!sx&&!sy)||(!gx&&!gy))return {issue:'Missing XY'}
+ if(!D.demo&&raw(j,89,2)!==1)return {issue:'Nonlinear or unset units'}
+ const x=gx-sx,y=gy-sy
+ if(!x&&!y)return {issue:'Coincident stations',distance:0}
+ const angle=Math.atan2(x,y)*180/Math.PI,s=raw(j,71,2),length=Math.hypot(x,y)
+ return {az:angle<0?angle+360:angle,distance:s<0?length/-s:length*(s||1)}
+}
+function sectorPanel(){
+ const unit=(D.bin&&['','m','ft'][new DataView(D.bin).getUint16(54,D.little)])||'file units (unverified)'
+ const prior=gatherSelection
+ panel('Offset and azimuth QC',`<div id=sectorControls>
+ <p>${pool.length.toLocaleString()} selected records · ${D.region?'Extract':isWindow()?'Loaded window':'Loaded data'} · ${unit}</p>
+ <div class=row><label>Offset ${choice('offsetBasis',['Absolute header · byte 37','Horizontal XY distance'],0)}</label>
+ ${input('offsetMin','From',0)}${input('offsetMax','Below','')}</div>
+ <div class=row>${input('azStart','Azimuth from °',0)}${input('azEnd','To °',360)}</div>
+ <div class=row>${input('sectorWord','Line byte (optional)',shotLineByte()||lineMapping()?.line||'',1)}
+ ${input('sectorLine','Line ID (optional)','',1)}<button class=primary id=sectorRun>Measure</button></div>
+ <p><small>Clockwise from grid +Y, source to receiver. Start included, end excluded. Use 315 to 45 across north. Blank upper offset has no limit. Leave line ID blank for all lines. Verify projection and length units.</small></p>
+ </div><div id=sectorResult></div>`)
+ const result=$('sectorResult')
+ function clear(){result.replaceChildren();warn('')}
+ $('sectorControls').oninput=clear
+ $('sectorRun').onclick=()=>{
+  clear()
+  const lo=num('offsetMin'),hi=$('offsetMax').value===''?Infinity:num('offsetMax')
+  const a=num('azStart'),b=num('azEnd'),basis=num('offsetBasis'),word=num('sectorWord')
+  const id=$('sectorLine').value===''?null:num('sectorLine')
+  if([...$('sectorControls').querySelectorAll('input')].some(el=>!el.validity.valid)||
+     ['offsetMin','azStart','azEnd'].some(k=>!$(k).value)||lo<0||hi<=lo||a<0||a>=360||b<0||b>360||a===b)
+   return warn('Choose increasing nonnegative offsets and distinct angles from 0 to 360. Start below 360.')
+  if(id!==null&&(!Number.isInteger(id)||id< -2147483648||id>2147483647||
+    !Number.isInteger(word)||word<1||word>237||(word<=40&&word+3>=37)||(word<=90&&word+3>=71)))
+   return warn('Enter a signed 32-bit line ID and a four-byte word at 1–237 outside offset, scalar and XY headers.')
+  const label=(basis?'XY distance':'Abs offset')+' ['+lo+', '+(hi===Infinity?'open':hi)+') '+unit+
+   ' / Grid azimuth ['+a+', '+b+') deg'+(id===null?'':' / Line byte '+word+' = '+id)
+  const all=Array(12).fill(0),selected=all.slice(),ids=[]
+  const counts={'Missing XY':0,'Nonlinear or unset units':0,'Coincident stations':0,'Outside offset':0,'Outside azimuth':0,Matched:0}
+  function visit(emit){
+   for(const j of pool){
+    if(id!==null&&raw(j,word)!==id)continue
+    const {issue,distance,az}=acquisitionVector(j),signed=val(j,5),offset=basis?distance:Math.abs(signed)
+    const status=issue||(offset<lo||offset>=hi?'Outside offset':
+     (a<b?az>=a&&az<b:az>=a||az<b)?'Matched':'Outside azimuth')
+    emit(j,status,az,distance,signed)
+   }
+  }
+  visit((j,status,az)=>{
+   counts[status]++
+   if(status==='Matched'||status==='Outside azimuth')all[Math.floor(az/30)]++
+   if(status==='Matched'){ids.push(j);selected[Math.floor(az/30)]++}
+  })
+  const checked=Object.values(counts).reduce((x,y)=>x+y,0)
+  result.innerHTML=`<p role=status id=sectorCount>${ids.length} matched of ${checked} in scope</p>
+   <p id=sectorFlags>${Object.entries(counts).slice(0,-1).map(([k,v])=>k+' '+v).join(' · ')}</p>
+   <div class=row><button id=sectorInspect class=primary ${ids.length?'':'disabled'}>Inspect matches</button>
+   <button id=sectorCSV ${checked?'':'disabled'}>Download scoped CSV</button></div>
+   <div class=sectorLayout><div><canvas id=rose width=360 height=360 aria-label="Azimuth counts by 30 degree interval"></canvas>
+   <small>Area shows trace count · blue within offset · gold matched</small></div>
+   <div><table><tr><th>Grid °</th><th>In offset</th><th>Matched</th></tr>
+   ${all.map((n,k)=>'<tr><td><button data-sector="'+k+'">'+k*30+'–'+(k+1)*30+'</button></td><td>'+n+'</td><td>'+selected[k]+'</td></tr>').join('')}</table></div></div>`
+  drawRose(all,selected)
+  result.querySelectorAll('[data-sector]').forEach(el=>el.onclick=()=>{
+   $('azStart').value=30*el.dataset.sector;$('azEnd').value=30*(+el.dataset.sector+1)
+   $('sectorRun').click();result.querySelector('[data-sector="'+el.dataset.sector+'"]').focus()
+  })
+  $('sectorInspect').onclick=()=>{
+   linkTrace(ids[0]);usePool(ids,label)
+   if(tab!==1){sectionType=3;switchTab(1)}
+  }
+  $('sectorCSV').onclick=()=>{
+   const chunks=['Source trace,Line ID,Signed offset,XY distance,Grid azimuth deg,Status,Coordinate scalar,Unit code,Source X,Source Y,Receiver X,Receiver Y,Criteria,Prior filter,File\n']
+   let rows=''
+   const suffix=[label,prior,D.name].map(csvText).join(',')
+   visit((j,status,az,distance,signed)=>{
+    rows+=[sourceId(j),id,signed,distance,az,status,raw(j,71,2),raw(j,89,2),val(j,11),val(j,12),val(j,13),val(j,14),suffix].join(',')+'\n'
+    if(rows.length>1048576){chunks.push(rows);rows=''}
+   })
+   download(new Blob([...chunks,rows],{type:'text/csv'}),'sectors.csv')
+  }
+ }
+ $('sectorRun').click()
+}
+function drawRose(all,selected){
+ const ctx=$('rose').getContext('2d'),peak=Math.max(...all,1)
+ ctx.translate(180,180)
+ ctx.fillStyle='#101924';ctx.fillRect(-180,-180,360,360)
+ for(const bins of [all,selected]){
+  ctx.fillStyle=bins===all?'#377ba7':'#ffc467'
+  bins.forEach((count,k)=>{
+   const start=k*Math.PI/6-Math.PI/2
+   ctx.beginPath();ctx.moveTo(0,0)
+   ctx.arc(0,0,140*Math.sqrt(count/peak),start+.012,start+Math.PI/6-.012)
+   ctx.fill()
+  })
+ }
+ ctx.strokeStyle='#aaccee66'
+ for(const r of [70,140]){ctx.beginPath();ctx.arc(0,0,r,0,2*Math.PI);ctx.stroke()}
+ ctx.fillStyle='#e3effa';ctx.font='16px monospace';ctx.textAlign='center'
+ for(let k=0;k<12;k++){
+  const a=k*Math.PI/6
+  ctx.fillText(String(k*30),160*Math.sin(a),5-160*Math.cos(a))
+ }
+}
+
 function mapTools(){
  panel('Map analysis',`<p>Grid statistics use the current selection. XY measurements assume projected linear coordinates. No automatic CRS conversion.</p>
  <div class=row>Coordinates ${choice('points',['Source','Receiver','CDP','Midpoint'],coords>=1&&coords<=3?coords-1:2)}</div>
@@ -1171,26 +1280,39 @@ function mapTools(){
  <div class=row>${input('cell','Cell size',25)}<button onclick="binMap()">Compute fold</button></div><div id=mapResult></div>`)
 }
 function xy(j){
+ if(!D.demo&&raw(j,89,2)!==1)return null
+ if(num('points')===3&&(!raw(j,73)&&!raw(j,77)||!raw(j,81)&&!raw(j,85)))return null
  let index=[11,13,18,29][num('points')]
- return [val(j,index),val(j,index+1)]
+ const pair=[val(j,index),val(j,index+1)]
+ return pair.every(Number.isFinite)&&(index===29||pair.some(Boolean))?pair:null
 }
 function measureDistance(){
  let i=num('leftTrace')-1,j=num('rightTrace')-1
  if(![i,j].every(k=>Number.isInteger(k)&&k>=0&&k<D.count))return warn('Enter local trace numbers')
- let [x,y]=xy(i),[a,b]=xy(j)
+ $('mapResult').replaceChildren();warn('')
+ const first=xy(i),last=xy(j)
+ if(!first||!last)return warn('Requires valid linear XY at both locations.')
+ const [x,y]=first,[a,b]=last
+ if(x===a&&y===b){$('mapResult').textContent='Distance 0 · bearing undefined';return}
  $('mapResult').textContent='Distance '+Math.hypot(a-x,b-y).toFixed(3)+' coordinate units · bearing '+((360+Math.atan2(a-x,b-y)*180/Math.PI)%360).toFixed(2)+'°'
 }
 function binMap(){
- let cell=num('cell'),bins=new Map()
- if(!(cell>0))return warn('Use a positive grid spacing')
+ $('mapResult').replaceChildren();warn('')
+ let cell=num('cell'),bins=new Map(),excluded=0
+ if(!Number.isFinite(cell)||cell<=0)return warn('Use a positive grid spacing')
  let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity,max=0
  for(let j of pool){
-  let [x,y]=xy(j).map(a=>Math.floor(a/cell)),key=x+','+y,v=bins.get(key)||{x,y,count:0,near:Infinity,far:0}
+  const pair=xy(j)
+  if(!pair){excluded++;continue}
+  const [x,y]=pair.map(a=>Math.floor(a/cell))
+  if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))return warn('Increase cell size to resolve bin indices.')
+  const key=x+','+y,v=bins.get(key)||{x,y,count:0,near:Infinity,far:0}
   let off=Math.abs(val(j,5));v.near=Math.min(v.near,off);v.far=Math.max(v.far,off);max=Math.max(max,++v.count);bins.set(key,v)
   xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y)
  }
+ if(!bins.size)return warn('No valid linear coordinates for these bins.')
  let w=xmax-xmin+1,h=ymax-ymin+1,s=Math.min(590/w,340/h),colors=ramp(ramps[2])
- $('mapResult').innerHTML='<canvas width=600 height=350 id=foldMap></canvas><p>'+bins.size+' occupied bins · max fold '+max+' · north up · grid origin (0,0)</p><button id=foldCSV>Export cells CSV</button>'
+ $('mapResult').innerHTML='<canvas width=600 height=350 id=foldMap></canvas><p>'+bins.size+' occupied bins · max fold '+max+' · excluded XY '+excluded+' · +Y up · grid origin (0,0)</p><button id=foldCSV>Export cells CSV</button>'
  let ctx=$('foldMap').getContext('2d')
  bins.forEach(v=>{ctx.fillStyle='rgb('+colors[Math.round(1023*v.count/max)]+')';ctx.fillRect(5+(v.x-xmin)*s,5+(ymax-v.y)*s,Math.max(1,s),Math.max(1,s))})
  $('foldCSV').onclick=()=>download(new Blob(['CenterX,CenterY,Fold,MinAbsOffset,MaxAbsOffset\n'+Array.from(bins.values(),v=>[(v.x+.5)*cell,(v.y+.5)*cell,v.count,v.near,v.far].join(',')).join('\n')]),'bins.csv')
@@ -1265,7 +1387,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 2.1.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 2.2.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1605,7 +1727,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 2.1.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 2.2.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

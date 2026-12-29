@@ -1,8 +1,18 @@
-# Seis3D 2.1.0 · Survey workstation
+# Seis3D 2.2.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 2.2.0 · Offset and azimuth sectors
+
+In **QC**, choose **Acquisition** under Header checks, then **Offset & azimuth**. The analysis starts from the current selection in the loaded SEG-Y or SU data. Choose absolute signed-header magnitude (byte 37) or horizontal distance calculated from scaled source and receiver XY. Verify length units and projection with the supplier. No geographic conversion is applied.
+
+Azimuth runs clockwise from grid +Y toward +X, from source to receiver. Both filters include the lower limit and exclude the upper limit. Leave **Below** empty for no upper offset bound. Use 315 to 45 degrees for a north-crossing sector or 0 to 360 for all directions. To isolate a line enter its signed four-byte header word and ID, including zero if required. A blank ID keeps all lines.
+
+Choose **Measure**. Each 30-degree wedge has area proportional to the count within the offset range. Gold shows the matching subset. The table gives exact counts. A range button replaces the angle limits and measures again. **Download scoped CSV** records each trace in the line scope, original ID, filter settings, geometry, offsets and first reason for exclusion. **Inspect matches** opens matching traces in selection order. Use **QC → All traces** to reset the loaded selection.
+
+The directional check excludes a zero source or receiver pair, a coordinate unit code other than 1, and coincident stations, in that order. Zero pairs may be legitimate local origins. These exclusions also apply to the azimuth attribute. **Map → Grid QC** requires linear coordinates for distance and fold, skips missing or unavailable locations and counts coincident traces toward fold. A zero-length vector has no bearing. Fold cells use a zero grid origin and +Y up. Filtered or partial loads cannot establish full-survey coverage.
 
 ## 2.1.0 · Common receiver gathers
 

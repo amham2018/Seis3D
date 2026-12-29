@@ -30,7 +30,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 24 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 25 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -57,3 +57,7 @@ Run `python test_scene.py` on localhost port 8173. Chromium loads a NumPy depth 
 ### Receiver gathers in 2.1
 
 Run `python test_receiver.py` against localhost port 8173. The offline Chromium test compares scaled NumPy receiver pairs and stable signed-offset sorting with loaded and whole-file results on 300,005-record big-endian SEG-Y and little-endian SU files. It checks repeated coordinates across lines, near misses, invalid units, zero components, exclusions, mobile width and original record IDs in trace-map CSV. It verifies that the selection label survives wrapping across SEG-Y textual header cards.
+
+### Acquisition sector checks in 2.2
+
+Run `python test_sector.py` against localhost port 8173. After offline reload, the test compares grid azimuth and distance to NumPy in big-endian SEG-Y and little-endian SU. It checks the signed line filter, absolute offset, half-open sectors across north, scalar conventions, coordinate exclusions, original IDs, keyboard and mobile selection, and summed midpoint fold in CSV.
