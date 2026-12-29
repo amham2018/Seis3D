@@ -42,6 +42,12 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 #panel table tr>:first-child{position:sticky;left:0;background:var(--line);z-index:1}
 #panel table tr>th:first-child{z-index:3}
 #panel table tr:hover td{background:#22635f;color:white}
+#lab:has(#lineNav){width:1120px;max-width:96vw}
+.linePanes{display:grid;grid-template-columns:1.85fr 1fr;gap:18px}
+#lineNav canvas{background:#101924;cursor:crosshair;display:block}
+#lineNav h3{margin-top:12px}
+#lineCursor{font:600 14px/1.6 monospace;color:var(--a)}
+@media(max-width:700px){.linePanes{display:block}}
 #lab:has(#projectReview){width:1160px;max-width:96vw}
 #projectReview{overflow-wrap:anywhere}
 #projectScroll{overflow:auto;max-height:57dvh;scroll-padding:95px 0 0 140px;border:1px solid var(--edge);border-radius:7px}
@@ -104,7 +110,7 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <small>Click any pane · ↑ ↓ sample · ← → inline · Shift + ← → crossline</small></div><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
 <section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v1.2.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v1.3.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -456,6 +462,7 @@ if(i==5)tools='<button onclick="trace=Math.max(0,trace-1);switchTab(5)">‹</but
 if(i==4)tools+='<button onclick="horizonPanel()">Horizons</button>'
 if(i==4&&!D.shape)tools+='<button onclick="mapTools()">Grid QC</button>'
 if(i==1&&sectionType==2)tools+='<button id=runShots onclick="playShots()">Play</button><button onclick="gatherPanel()">Moveout</button><button onclick="velocityPanel()">Velocity</button>'
+if([1,4,5].includes(i)&&lineMapping())tools+='<button id=lineLink onclick="lineNavigator()">Linked 2D</button>'
 if(i==5)tools+='<button onclick="spectrum()">Spectrum</button>'
 if(i==3||i==4)tools+='<button onclick="queryPanel()">Filter</button>'
 if(i==1&&sectionType==2)tools+=select(['File order','Offset','Channel','Group X'],order,'order=+this.value;paint()')

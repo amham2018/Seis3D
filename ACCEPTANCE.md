@@ -45,3 +45,7 @@ Keep the output private. Each log may include local paths, survey metadata or er
 ### Saved view checks in 1.2
 
 Run `python test_views.py` with the viewer on localhost port 8173. It indexes a NumPy survey offline, saves a regional cursor and checks the restored source number and amplitude against array storage order. It checks rejection of a different survey, changed sample data, axis changes, a missing cell and an edited cursor. It also exercises keyboard access, camera restore, narrow screens and clearing malformed storage.
+
+### Linked 2D checks in 1.3
+
+Run `python test_line_geometry.py` against localhost port 8173. After an offline reload, synthetic SEG-Y and SU exercise interleaved lines, repeated and absent positions, mixed coordinate units, coincident sources, slider keys and mobile width. An indexed line extracted from 300,008 traces checks the selected original record against NumPy and the trace-map CSV.

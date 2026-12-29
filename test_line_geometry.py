@@ -44,6 +44,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.goto(sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:8173/')
     ev,wait = page.evaluate,page.wait_for_function
     wait('D.demo')
+    ev('navigator.serviceWorker.ready.then(()=>true)')
+    page.context.set_offline(True)
+    page.reload()
+    wait('D.demo')
+
+    def pick(canvas,x,y):
+        box=page.locator(canvas).bounding_box()
+        page.locator(canvas).click(position=dict(x=box['width']*x,y=box['height']*y))
 
     def panel():
         ev('surveyPanel()')
@@ -75,6 +83,27 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         if count==8:
             result = ev('lineStats(lineMapping()).summary')
             assert result==dict(line=17,position=21,step=2,lines=2,traces=8,zero=1,repeats=1,gaps=1,irregular=1),result
+            page.click('#linked2D')
+            assert 'Possible gaps 1' in page.inner_text('#lineScope')
+            assert 'XY unavailable' in page.text_content('#mapTitle')
+            page.fill('#navPosition','106')
+            page.click('#findPosition')
+            assert 'absent' in page.inner_text('#warning') and page.is_disabled('#openRecord')
+            assert 'Source trace 1' in page.inner_text('#lineCursor')
+            page.fill('#navPosition','108')
+            page.press('#navPosition','Enter')
+            assert 'Match 1 of 2 · Source trace 3' in page.inner_text('#lineCursor')
+            page.click('#findPosition')
+            assert 'Match 2 of 2 · Source trace 5' in page.inner_text('#lineCursor')
+            page.click('#nextLine')
+            assert 'Line 0 · Position 110 · Source trace 2' in page.inner_text('#lineCursor')
+            assert 'Scaled source XY' in page.text_content('#mapTitle')
+            pick('#lineMap',.5,.5)
+            assert 'coincident' in page.inner_text('#warning')
+            assert 'Source trace 4' in page.inner_text('#lineCursor')
+            page.keyboard.press('Escape')
+            assert ev('pool.length===8')
+            panel()
             page.fill('#lineId2D','0')
             page.click('#view2D')
             assert ev('pool.map(sourceId)')==[2,4,8]
@@ -86,6 +115,21 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         assert ev('pool.map(sourceId)')==(expected+1).tolist()
         assert ev('pool.map(j=>amp(j,0))')==(expected+1).tolist()
         assert ev('pool.map(j=>raw(j,21))')==[110,108,108,104,0]
+        page.click('#lineLink')
+        assert '1 selected line' in page.inner_text('#lineScope')
+        assert page.is_disabled('#nextLine')
+        pick('#lineSection',.5,.15)
+        assert f'Source trace {expected[2]+1} · Sample 0 · 0 ms · Raw amplitude {expected[2]+1}' in page.inner_text('#lineCursor')
+        pick('#lineWave',.95,.4)
+        assert 'Sample 3 · 6 ms' in page.inner_text('#lineCursor')
+        page.press('#lineSample','ArrowLeft')
+        assert 'Sample 2 · 4 ms' in page.inner_text('#lineCursor')
+        page.set_viewport_size(dict(width=390,height=844))
+        assert ev('lab.scrollWidth<=lab.clientWidth+1')
+        page.click('#openRecord')
+        assert ev('[tab,sourceId(trace),Z]')==[5,expected[2]+1,2]
+        assert ev('pool.map(sourceId)')==(expected+1).tolist()
+        page.set_viewport_size(dict(width=1280,height=720))
         info = snapshot()
         assert info['counts']['source']==count and info['counts']['selected']==5
         assert info['coordinates']['traceUnits']==['Linear','Decimal degrees']
@@ -120,6 +164,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
             assert ev('lineMapping().line===null && lineMapping().position===17')
             page.click('#view2D')
             assert ev('pool.map(sourceId)')==list(range(1,9))
+            page.click('#lineLink')
+            assert page.is_disabled('#navLine')
+            assert 'Line single' in page.inner_text('#lineCursor')
+            page.keyboard.press('Escape')
             panel()
         page.click('#clear2D')
         assert ev('lineMapping()===null')

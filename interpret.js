@@ -111,6 +111,158 @@ function lineStats(m){
  }
  return {lines,summary,sample}
 }
+// Keep navigation local until the reviewer explicitly opens a trace.
+function lineNavigator(start){
+ const m=lineMapping()
+ if(!m||!pool.length)return warn('Map a 2D line and select traces first.')
+ const line=j=>m.line?raw(j,m.line):null,pos=j=>raw(j,m.position)
+ const groups=new Map()
+ for(const j of pool){
+  const key=line(j)
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(j)
+ }
+ const keys=[...groups.keys()].sort((a,b)=>a-b)
+ let key=start===undefined?line(pool.includes(trace)?trace:pool[0]):start
+ if(!groups.has(key))return warn('Line absent from this selection. Check filters.')
+ panel('Linked 2D line',`<div id=lineNav>
+  <div class=row><button id=prevLine aria-label="Previous line">‹</button>
+  ${input('navLine','Line',key??1,1)}
+  <button id=nextLine aria-label="Next line">›</button>
+  ${input('navPosition','CDP / position',0,1)}<button id=findPosition>Find / next</button>
+  <button class=primary id=openRecord>Open trace</button></div>
+
+  <div class=linePanes><div><h3 id=sectionRange></h3>
+  <canvas id=lineSection width=900 height=480 aria-label="Section in source order"></canvas></div>
+  <div><h3 id=mapTitle></h3><canvas id=lineMap width=480 height=256 aria-label="Selected line locations"></canvas>
+  <h3>Waveform · sample index →</h3><canvas id=lineWave width=480 height=192 aria-label="Trace waveform"></canvas></div></div>
+  <p id=lineCursor role=status></p>
+  <div class=row><label>Record <input id=lineRecord type=range min=1></label>
+  <label>Sample <input id=lineSample type=range min=0></label></div>
+  <small id=lineScope></small><p><small>Click a pane to inspect. Use the sliders for precise steps. Find again cycles repeated positions. Close keeps your previous view.</small></p>
+ </div>`)
+ const section=$('lineSection'),map=$('lineMap'),wave=$('lineWave')
+ let ids,i,z=Z,first,size,image,locations,base,positions,xy
+ const point=(canvas,e)=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]}
+ function buildMap(){
+  const unit=raw(ids[0],89,2)
+  xy=unit===1&&ids.every(j=>raw(j,89,2)===1&&(val(j,11)||val(j,12)))
+  $('mapTitle').textContent=xy?'Scaled source XY · Y up':'Position → / record ↓ · XY unavailable'
+  let left=Infinity,right=-Infinity,low=Infinity,high=-Infinity
+  locations=ids.map((j,k)=>{
+   const x=xy?val(j,11):pos(j),y=xy?val(j,12):-k
+   left=Math.min(left,x);right=Math.max(right,x);low=Math.min(low,y);high=Math.max(high,y)
+   return [x,y]
+  })
+  const sx=448/(right-left||1),sy=224/(high-low||1)
+  const scale=Math.min(right===left?Infinity:sx,high===low?Infinity:sy,1e12)
+  base=document.createElement('canvas');base.width=map.width;base.height=map.height
+  const g=base.getContext('2d')
+  g.fillStyle='#61c4d9'
+  for(const p of locations){
+   p[0]=240+(p[0]-(left+right)/2)*(xy?scale:sx)
+   p[1]=128-(p[1]-(low+high)/2)*(xy?scale:sy)
+   g.fillRect(p[0]-3,p[1]-3,6,6)
+  }
+ }
+ function render(){
+  warn('');$('openRecord').disabled=false
+  const j=ids[i],p=pos(j),matches=positions.get(p)
+  $('lineRecord').value=i+1;$('lineSample').value=z;$('navPosition').value=p
+  const offset=Math.floor(i/size)*size,count=Math.min(size,ids.length-offset)
+  if(first!==offset){
+   first=offset
+   image=raster(count,D.n,(x,y)=>amp(ids[first+x],y))
+   $('sectionRange').textContent='Records '+(first+1)+'–'+(first+count)+' of '+ids.length+' · sample 0–'+(D.n-1)+' ↓'
+  }
+  const s=section.getContext('2d')
+  s.clearRect(0,0,900,480);s.imageSmoothingEnabled=false;s.drawImage(image,0,0,900,480)
+  for(const width of [4,2]){
+   s.fillStyle=width===4?'#101924':'#ffaf49'
+   s.fillRect((i-first+.5)*900/count-width/2,0,width,480)
+   s.fillRect(0,(z+.5)*480/D.n-width/2,900,width)
+  }
+  const g=map.getContext('2d')
+  g.clearRect(0,0,480,256);g.drawImage(base,0,0)
+  g.strokeStyle='#ffaf49';g.lineWidth=4;g.beginPath();g.arc(...locations[i],9,0,2*Math.PI);g.stroke()
+  const w=wave.getContext('2d')
+  w.clearRect(0,0,480,192);w.fillStyle='#ffaf49';w.fillRect((z+.5)*480/D.n-1,0,2,192)
+  w.strokeStyle='#52e2cc';w.lineWidth=1.7;w.beginPath()
+  let connected=false
+  for(let k=0;k<D.n;k++){
+   const v=amp(j,k)
+   if(!Number.isFinite(v)){connected=false;continue}
+   w[connected?'lineTo':'moveTo']((k+.5)*480/D.n,96-90*Math.max(-1,Math.min(1,v/limit)))
+   connected=true
+  }
+  w.stroke()
+  const v=amp(j,z),time=D.dt||val(j,17)?' · '+ +(traceStart(j)+z*traceStep(j)).toFixed(6)+' ms':''
+  $('lineCursor').textContent='Line '+(key??'single')+' · Position '+p+(p===0?' (possibly unset)':'')+
+   (matches.length>1?' · Match '+(matches.indexOf(i)+1)+' of '+matches.length:'')+
+   ' · Source trace '+sourceId(j)+' · Sample '+z+time+' · '+(processed?'Processed':'Raw')+' amplitude '+
+   (Number.isFinite(v)?+v.toPrecision(7):'n/a')+(xy?' · Source XY '+val(j,11)+', '+val(j,12):'')
+ }
+ function load(id){
+  key=id;ids=groups.get(key);ids.sort((a,b)=>sourceId(a)-sourceId(b))
+  i=Math.max(0,ids.indexOf(trace));first=-1
+  size=Math.min(256,Math.max(1,Math.floor(2000000/D.n)))
+  positions=new Map()
+  ids.forEach((j,k)=>{
+   const p=pos(j)
+   if(!positions.has(p))positions.set(p,[])
+   positions.get(p).push(k)
+  })
+  const sorted=[...positions.keys()].filter(Boolean).sort((a,b)=>a-b)
+  let gaps=0,irregular=0
+  for(let k=1;k<sorted.length;k++){
+   const d=sorted[k]-sorted[k-1]
+   if(d%m.step)irregular++
+   else gaps+=d/m.step-1
+  }
+  $('navLine').disabled=!m.line;$('navLine').value=key??1
+  $('prevLine').disabled=key===keys[0];$('nextLine').disabled=key===keys.at(-1)
+  $('lineRecord').max=ids.length;$('lineSample').max=D.n-1
+  $('lineScope').textContent=keys.length+' selected line(s) · Source order · Possible gaps '+gaps+' · Off step '+irregular+
+   ' · Filters and partial loads can create gaps. Sections use sample indices.'+(timingIssue?' Mixed timing.':'')
+  buildMap();render()
+ }
+ $('prevLine').onclick=()=>load(keys[keys.indexOf(key)-1])
+ $('nextLine').onclick=()=>load(keys[keys.indexOf(key)+1])
+ $('navLine').onchange=()=>{
+  const id=num('navLine')
+  if($('navLine').value&&groups.has(id))return load(id)
+  $('navLine').value=key;warn('Line absent from selection. Cursor unchanged.')
+ }
+ $('navPosition').oninput=()=>{$('openRecord').disabled=true}
+ $('findPosition').onclick=()=>{
+  const hits=positions.get(num('navPosition'))
+  if(!$('navPosition').value||!hits)return warn('Position absent from selected line. Cursor unchanged.')
+  i=hits[(hits.indexOf(i)+1)%hits.length];render()
+ }
+ $('navPosition').onkeydown=e=>{if(e.key==='Enter')$('findPosition').click()}
+ $('lineRecord').oninput=()=>{i=num('lineRecord')-1;render()}
+ $('lineSample').oninput=()=>{z=num('lineSample');render()}
+ section.onclick=e=>{
+  const [x,y]=point(section,e)
+  i=Math.min(ids.length-1,first+Math.floor(x*Math.min(size,ids.length-first)))
+  z=Math.min(D.n-1,Math.floor(y*D.n));render()
+ }
+ wave.onclick=e=>{z=Math.min(D.n-1,Math.floor(point(wave,e)[0]*D.n));render()}
+ map.onclick=e=>{
+  const [x,y]=point(map,e)
+  let best=Infinity,hits=[]
+  locations.forEach(([u,v],k)=>{
+   const d=(x*480-u)**2+(y*256-v)**2
+   if(d<best){best=d;hits=[k]}else if(d===best)hits.push(k)
+  })
+  if(best>18**2)return warn('No selected record here. Cursor unchanged.')
+  i=hits[(hits.indexOf(i)+1)%hits.length];render()
+  if(hits.length>1)warn(hits.length+' coincident or equally near records. Click again to cycle.')
+ }
+ $('openRecord').onclick=()=>{Z=z;linkTrace(ids[i]);closeLab();switchTab(5)}
+ load(key)
+}
+
 function lineGeometryPanel(){
  const current=lineMapping(),origin=gatherOrigin()
  panel('2D line geometry',`<p>Choose two separate signed 32-bit header words by their first byte (1–237). Leave Line byte blank for one line. CDP is usually byte 21. Check the supplier’s layout.</p>
@@ -120,7 +272,7 @@ function lineGeometryPanel(){
  function save(m){
   D.options={...D.options,line2D:m}
   if(origin)origin.options.line2D=m
-  if(tab===1)paint()
+  if([1,4,5].includes(tab))switchTab(tab)
  }
  $('clear2D').onclick=()=>{save(null);surveyPanel()}
  $('apply2D').onclick=()=>{
@@ -134,13 +286,14 @@ function lineGeometryPanel(){
   $('lineReview').innerHTML=`<h3>Loaded records · ${s.lines.toLocaleString()} ${s.lines===1?'line':'lines'}</h3>
    ${cards([['Zero positions',s.zero],['Repeated records',s.repeats],['Possible missing positions',s.gaps]])}
    <p>Intervals outside the expected increment · ${s.irregular}. Gaps use sorted distinct nonzero positions within each line. Zero may be unset. Repeats can be normal prestack fold. ${isWindow()||D.region?'Partial survey. Gaps may be outside this extract.':''}</p>
-   <div class=row>${m.line?input('lineId2D','Line ID',sample[0].id,1):''}<button id=view2D>View loaded traces</button>${origin&&m.line?'<button id=full2D>Find line in original file</button>':''}</div>
+   <div class=row>${m.line?input('lineId2D','Line ID',sample[0].id,1):''}<button id=linked2D class=primary>Navigate selection</button><button id=view2D>View loaded traces</button>${origin&&m.line?'<button id=full2D>Find line in original file</button>':''}</div>
    <small>Sections keep source order and all offsets. ${origin&&m.line?'Opening an original-file match replaces the workspace and unsaved edits.':''} ${lines.size>50?'First 50 lines shown. Enter any line ID above.':''}</small>
    <div style="overflow:auto"><table><tr><th>Line</th><th>Traces</th><th>First</th><th>Last</th><th>Zero</th><th>Repeats</th><th>Gaps</th><th>Off step</th></tr>
    ${sample.map(r=>'<tr>'+[r.id??'Single',r.traces,r.first,r.last,r.zero,r.repeats,r.gaps,r.irregular].map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}</table></div>`
-  function select(full){
+  function select(full,navigate=false){
    const id=m.line?num('lineId2D'):null
    if(m.line&&(!$('lineId2D').value||!Number.isInteger(id)||id< -2147483648||id>2147483647))return warn('Enter a signed 32-bit line ID.')
+   if(navigate)return lineNavigator(id)
    const query={lineOnly:true,word:m.line-1,id}
    if(full)return openGather(origin,query)
    if(!lines.has(id))return warn('Line is absent from the loaded records.')
@@ -150,6 +303,7 @@ function lineGeometryPanel(){
    usePool(ids,m.line?gatherLabel(query):'Single 2D line')
    if(tab!==1){sectionType=3;switchTab(1)}
   }
+  $('linked2D').onclick=()=>select(false,true)
   $('view2D').onclick=()=>select(false)
   if($('full2D'))$('full2D').onclick=()=>select(true)
  }

@@ -1,8 +1,16 @@
-# Seis3D 1.2.0 · Survey workstation
+# Seis3D 1.3.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 1.3.0 · Linked 2D line navigation
+
+For SEG-Y and SU, open **Survey scan → 2D line geometry**. Check the line and position words, then choose **Apply and check → Navigate selection**. After mapping, **Linked 2D** is also available from Section, Map and Trace plot. Navigation uses only selected traces. Choose a signed line ID or use the arrows. Enter a CDP or position and press **Find / next** repeatedly to inspect each matching record in source order.
+
+Click the section, location plot or waveform to move the cursor. Use the Record and Sample sliders with arrow keys for individual steps. **Open trace** transfers the original record and sample to the viewer. Close to leave the selection unchanged. The section pages through up to 256 records at once, reducing that width for long traces. It displays sample indices. The readout uses the selected trace’s timing when available. Verify mixed timing before comparing events. The waveform and readout use current amplitudes, independent of the A/B reference display.
+
+The map uses scaled source X and Y only when every selected record on the line declares linear coordinates and has a nonzero coordinate pair. Otherwise it plots position against record order. The fallback has no geographic scale. Click coincident points again to cycle records. Check the coordinate system and units independently. Gaps are estimates within the selection, and zero positions may be unset.
 
 ## 1.2.0 · Saved 3D views
 
