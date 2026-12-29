@@ -1,8 +1,16 @@
-# Seis3D 4.1.0 · Survey workstation
+# Seis3D 4.2.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.2.0 · Spectral phase
+
+In **Process → Attributes → Spectral phase · Hann (°)** use radius 25 and frequency bin 5 on the demo. Apply computes 25 Hz cosine phase at each window center. Press **B** for the original amplitude. [Illustrated phase guide](docs/feature-log/4.2.0.pdf)
+
+For sample offsets from −r through +r, multiply the Hann-weighted trace by exp(−iπ × bin × offset / r) and take the argument of the sum in degrees. A cosine crest has phase 0°. The display starts at ±180°. Treat angles across this wrap as adjacent. The Polar palette has different colors at the two endpoints, so wrap transitions can resemble discontinuities.
+
+The same window and timing constraints as spectral amplitude apply. Missing or incomplete windows stay blank. To suppress cancellation residuals, coefficients at or below 0.1% of the Hann-weighted sum of absolute samples also stay blank. This relative cutoff does not establish signal quality. Check amplitude and use NPY to retain missing values.
 
 ## 4.1.0 · Spectral amplitude
 

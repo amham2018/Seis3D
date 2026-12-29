@@ -107,3 +107,7 @@ One Chromium 156 run on an Intel Xeon Platinum 8573C took 1.42 s to index and 0.
 ## 4.1.0 focused spectral check
 
 Run `python test_spectral.py http://127.0.0.1:8173/` with the local workstation server. The offline Chromium test compares a 30 Hz tone, a rejected 45 Hz tone, seeded noise with a gap and a silent trace with NumPy FFT across a 256-output tile boundary. Require identical missing masks and tolerance of 1e-5 relative or 1e-6 absolute. Check the active output in NPY and the finite subset in SEG-Y with segyio. The ASCII output label is checked directly in the first 3,200 bytes.
+
+## 4.2.0 spectral phase
+
+The same spectral test now checks exported phase against a circularly shifted NumPy FFT and a 25 Hz cosine with an initial phase of 179.9°. Require less than 0.01° wrapped error, identical missing masks and correct raw and phase cursor units. Cases cover polarity reversal, gain scaling, weak coefficients, silence, DC and a gap at the start of the second output tile.

@@ -355,7 +355,7 @@ function fft(r,i,inverse=false){
  if(inverse)for(let j=0;j<n;j++){r[j]/=n;i[j]/=n}
 }
 const attributeNames=['Amplitude','Derivative','Integral','Hilbert','Envelope','Instantaneous phase °','Instantaneous frequency Hz',
- 'Window RMS','Mean absolute amplitude','Window energy','Amplitude standard deviation','3D semblance','Spectral amplitude · Hann']
+ 'Window RMS','Mean absolute amplitude','Window energy','Amplitude standard deviation','3D semblance','Spectral amplitude · Hann','Spectral phase · Hann (°)']
 let processLabel='',spatialResult=false
 // Fixed spatial aperture per central trace. Skip empty bins, never cross a row boundary.
 function windowAttribute(values,n,{attr,radius,grid,width}){
@@ -431,24 +431,32 @@ function windowAttribute(values,n,{attr,radius,grid,width}){
 }
 // A symmetric Hann spans 2r sampling intervals. Each tile reads its
 // own halo from the original trace, so edges never wrap into another trace.
-function spectralAmplitude(values,n,{radius:r,bin}){
+function spectralVolume(values,n,{radius:r,bin,attr}){
+ const phase=attr===13,weights=phase?new Float64Array(2*r+1):null
  const out=new Float32Array(values.length).fill(NaN)
  const re=new Float64Array(2*r+1),im=new Float64Array(2*r+1)
  for(let j=0;j<=2*r;j++){
   const angle=Math.PI*j/r,w=(1-Math.cos(angle))/r
-  re[j]=w*Math.cos(bin*angle);im[j]=w*Math.sin(bin*angle)
+  // Negative Fourier sign and a center origin give cosine phase at k.
+  const theta=phase?Math.PI*bin*(r-j)/r:bin*angle
+  if(phase)weights[j]=w
+  re[j]=w*Math.cos(theta);im[j]=w*Math.sin(theta)
  }
  for(let base=0;base<values.length;base+=n){
   for(let tile=r;tile<n-r;tile+=256){
    const end=Math.min(tile+256,n-r)
    for(let k=tile;k<end;k++){
-    let a=0,b=0
+    let a=0,b=0,scale=0
     for(let j=0;j<=2*r;j++){
      const v=values[base+k-r+j]
      a+=re[j]*v;b+=im[j]*v
+     if(phase)scale+=weights[j]*Math.abs(v)
     }
-    const amplitude=Math.fround(Math.sqrt(a*a+b*b))
-    if(Number.isFinite(amplitude))out[base+k]=amplitude
+    const magnitude=Math.sqrt(a*a+b*b)
+    if(phase){
+     // Suppress cancellation residuals regardless of the input gain.
+     if(magnitude>0.001*scale)out[base+k]=Math.atan2(b,a)*180/Math.PI
+    }else if(Number.isFinite(Math.fround(magnitude)))out[base+k]=magnitude
    }
   }
  }
@@ -464,20 +472,24 @@ function spectralSettings(){
  if(!Number.isInteger(bin)||bin<1||bin>=radius)return fail('Choose a frequency bin from 1 to '+(radius-1)+'.')
  const step=500/(radius*dt),hz=bin*step
  $('spectralInfo').textContent=hz.toFixed(3)+' Hz · '+step.toFixed(3)+' Hz per bin · '+(2*radius+1)+' samples · '+(2*radius*dt)+' ms span'
- return {attr:12,radius,bin,hz}
+ return {attr:num('attr'),radius,bin,hz}
 }
 function attributeControls(){
  const kind=num('attr'),windowed=kind>=7
- $('windowTools').hidden=!windowed||kind===12
- $('spectralTools').hidden=kind!==12
- if(kind===12)spectralSettings()
+ $('windowTools').hidden=!windowed||kind>=12
+ $('spectralTools').hidden=kind<12
+ $('clipTools').hidden=kind===13
+ $('spectralHelp').textContent=kind===13?
+  'Cosine phase at the center sample (±180°). Incomplete windows, gaps and weak coefficients are blank. The magnitude must exceed 0.1% of the Hann-weighted absolute sum.':
+  'Peak amplitude at the selected bin. A centered Hann window must fit inside the trace. Edges and windows containing missing samples stay blank.'
+ if(kind>=12)spectralSettings()
  $('filterTools').hidden=windowed
  $('attributeHelp').textContent=kind===11?
   '3 × 3 loaded bins, no dip correction. Empty bins are skipped. Requires two traces and nonzero energy. Only complete time slices contribute.':
   'Centered windows shorten at the ends. Missing samples are omitted and missing centers stay blank. Energy is the sum of squares.'
 }
 function transform(values,n,dt,opt){
- if(opt.attr===12)return spectralAmplitude(values,n,opt)
+ if(opt.attr>=12)return spectralVolume(values,n,opt)
  if(opt.attr>=7)return windowAttribute(values,n,opt)
  const out=new Float32Array(values.length),size=2**Math.ceil(Math.log2(n)),r=new Float64Array(size),im=new Float64Array(size),power=new Float64Array(n+1)
  for(let base=0;base<values.length;base+=n){
@@ -523,13 +535,13 @@ function processPanel(attributes=false){
  <div id=spectralTools hidden>
  <div class=row>${input('spectralRadius','Radius (samples)',Math.min(25,Math.floor((D.n-1)/2)),1)} ${input('spectralBin','Frequency bin',Math.max(1,Math.min(6,Math.floor((D.n-1)/2)-1)),1)}</div>
  <p><strong id=spectralInfo aria-live=polite></strong></p>
- <small>Peak amplitude at the selected bin. A centered Hann window must fit inside the trace. Edges and windows containing missing samples stay blank.</small></div>
+ <small id=spectralHelp></small></div>
  <div id=filterTools><small>FFT cutoffs in Hz. Zero means off. AGC takes precedence over full-trace RMS.</small>
  <div class=row>${input('dtp','Interval ms',D.dt||1)} ${input('agc','AGC ms',0)} ${input('tg','Gain (1+t)ⁿ',0)}</div>
  <div class=row><label><input type=checkbox id=dc> Remove DC</label><label><input type=checkbox id=rms> RMS normalize</label></div>
  <div class=row>${input('low','Low Hz',0)} ${input('high','High Hz',0)} ${input('notch','Notch Hz',0)} ${input('band','Width Hz',4)}</div>
  <div class=row>${input('phase','Phase °',0)}</div></div>
- <div class=row>${input('percent','Clip percentile',99)}<button onclick="clip=percentClip(processed||D.values,num('percent'));paint();closeLab()">Set clip only</button></div>
+ <div id=clipTools class=row>${input('percent','Clip percentile',99)}<button onclick="clip=percentClip(processed||D.values,num('percent'));paint();closeLab()">Set clip only</button></div>
  <div class=row><button class=primary onclick="applyProcess()">Apply</button><button onclick="toggleProcess()">Compare A / B</button><button onclick="clearProcess()">Restore original</button></div>`)
  $('spectralTools').oninput=spectralSettings
  $('attr').onchange=attributeControls
@@ -545,9 +557,9 @@ function percentClip(arr,p){
 }
 function applyProcess(){
  let dt=num('dtp'),opt={agc:num('agc')?Math.max(1,Math.round(num('agc')/(2*dt))):0,dc:$('dc').checked,rms:$('rms').checked,timeGain:num('tg'),low:num('low'),high:num('high'),notch:num('notch'),band:num('band'),phase:num('phase'),attr:num('attr')}
- const p=num('percent')
+ const p=opt.attr===13?100:num('percent')
  if(!(p>0&&p<=100))return warn('Choose a clip percentile above 0 and up to 100')
- if(opt.attr===12){
+ if(opt.attr>=12){
   opt=spectralSettings()
   if(!opt)return warn($('spectralInfo').textContent)
   if(D.count*(D.n-2*opt.radius)*(2*opt.radius+1)>1500000000)return warn('Reduce the radius or load a smaller region for spectral analysis.')
@@ -566,14 +578,14 @@ function applyProcess(){
  if(D.depthStep&&([1,2].includes(opt.attr)||opt.agc||opt.timeGain||opt.low||opt.high||opt.notch||opt.attr===6))return warn('Time processing is unavailable for depth data')
  if(timingIssue||D.variable)return warn('Requires uniform trace lengths and timing')
  if(opt.attr<7&&(dt<=0||num('agc')<0||opt.low<0||opt.high>500/dt||opt.low>500/dt||opt.high&&opt.low>=opt.high||opt.notch<0||opt.notch>500/dt||opt.band<=0||Math.abs(opt.timeGain)>6))return warn('Check interval, filter limits, Nyquist and gain exponent (±6)')
- const d=D,label=(opt.attr===12?opt.hz.toFixed(3)+" Hz · Hann":attributeNames[opt.attr])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
+ const d=D,label=(opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[opt.attr])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  processor?.terminate()
- let url=URL.createObjectURL(new Blob([spectralAmplitude.toString(),'\n',fft.toString(),'\n',windowAttribute.toString(),'\n',transform.toString(),'\nonmessage=e=>{let a=transform(...e.data);postMessage(a,[a.buffer])}']))
+ let url=URL.createObjectURL(new Blob([spectralVolume.toString(),'\n',fft.toString(),'\n',windowAttribute.toString(),'\n',transform.toString(),'\nonmessage=e=>{let a=transform(...e.data);postMessage(a,[a.buffer])}']))
  processor=new Worker(url);URL.revokeObjectURL(url)
  processor.onmessage=e=>{
   if(D!==d)return
   if(!backup)originalClip=clip
-  processed=backup=e.data;newClip=clip=percentClip(processed,p);pipeline=processLabel=label;spatialResult=!!opt.grid;summary();paint();say('Processing complete • B toggles original')
+  processed=backup=e.data;newClip=clip=opt.attr===13?180:percentClip(processed,p);pipeline=processLabel=label;spatialResult=!!opt.grid;summary();paint();say('Processing complete • B toggles original')
  }
  processor.onerror=e=>say(e.message)
  processor.postMessage([D.values,D.n,dt,opt]);closeLab();say('Processing traces…')
@@ -967,6 +979,10 @@ async function restoreFile(f){
 function slicePosition(z){
  return D.depthStep||D.dt?verticalTitle()+' '+verticalValue(z):zlabel()+' '+z
 }
+function sampleQuantity(){
+ if(!processed)return 'Raw amplitude'
+ return pipeline.startsWith('Phase ° · ')?'Spectral phase (°)':'Processed amplitude'
+}
 function sliceAmplitude(id,z){
  const v=amp(id,z)
  return Number.isFinite(v)?+v.toPrecision(7):'n/a'
@@ -975,7 +991,7 @@ function describeSample(x,y,z){
  const id=at(x,y)
  return 'IL '+Y[y]+' · XL '+X[x]+' · '+slicePosition(z)+
   (D.depthStep||D.dt?' · Sample '+z:'')+
-  (id<0?' · Missing bin':' · Source trace '+sourceId(id)+' · '+(processed?'Processed':'Raw')+' amplitude '+sliceAmplitude(id,z))
+  (id<0?' · Missing bin':' · Source trace '+sourceId(id)+' · '+sampleQuantity()+' '+sliceAmplitude(id,z))
 }
 function syncSliceCursor(){
  const j=at(B,A)
@@ -1692,7 +1708,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.1.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.2.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -2032,7 +2048,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.1.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.2.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

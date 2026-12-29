@@ -218,7 +218,7 @@ function lineNavigator(start){
   const v=amp(j,z),time=D.dt||val(j,17)?' · '+ +(traceStart(j)+z*traceStep(j)).toFixed(6)+' ms':''
   $('lineCursor').textContent='Line '+(key??'single')+' · Position '+p+(p===0?' (possibly unset)':'')+
    (matches.length>1?' · Match '+(matches.indexOf(i)+1)+' of '+matches.length:'')+
-   ' · Source trace '+sourceId(j)+' · Sample '+z+time+' · '+(processed?'Processed':'Raw')+' amplitude '+
+   ' · Source trace '+sourceId(j)+' · Sample '+z+time+' · '+sampleQuantity()+' '+
    (Number.isFinite(v)?+v.toPrecision(7):'n/a')+(xy?' · Source XY '+val(j,11)+', '+val(j,12):'')
  }
  function load(id){

@@ -81,6 +81,53 @@ with sync_playwright() as p:
         np.testing.assert_array_equal(f.trace.raw[:],result[:,25:201])
         assert f.bin[segyio.BinField.Interval]==4000 and f.header[0][109]==100
         assert b'30.000 Hz' in dl.value.path().read_bytes()[:3200]
+    page.reload()
+    page.wait_for_function("D.demo")
+    ev("setTheme(0);processPanel(true)")
+    page.select_option('#attr','13')
+    page.fill('#spectralBin','5')
+    assert '25.000 Hz' in page.inner_text('#spectralInfo')
+    assert not page.is_visible('#clipTools')
+    shot('setup420')
+    start=time.perf_counter()
+    page.click('button[onclick="applyProcess()"]')
+    page.wait_for_function("processed && pipeline.includes('Phase') && clip===180")
+    print('Phase seconds',round(time.perf_counter()-start,3))
+    ev('setTheme(8)')
+    page.wait_for_timeout(350)
+    assert 'Spectral phase (°)' in ev('describeSample(B,A,166)')
+    shot('volume420')
+    ev('toggleProcess()')
+    assert 'Raw amplitude' in ev('describeSample(B,A,166)')
+
+    # Odd bins distinguish center phase from a window-start FFT (180 deg apart).
+    angle=2*np.pi*5*x/50+np.deg2rad(179.9)
+    tone=np.cos(angle)
+    traces=np.array([tone,-tone,1e-15*tone,np.zeros(n),np.ones(n),
+                     1+.001*tone,1+.003*tone,np.random.default_rng(45).normal(size=n)],dtype='f')
+    traces[-1,281]=np.nan
+    ev("""a=>{clearProcess();D.values.set(a);D.values[7*D.n+281]=NaN;processPanel(true)}""",
+       np.nan_to_num(traces).ravel().tolist())
+    page.select_option('#attr','13')
+    page.fill('#spectralBin','5')
+    page.click('button[onclick="applyProcess()"]')
+    page.wait_for_function('!!processed')
+    ev("usePool([0,1,2,3,4,5,6,7],'phase');exportPanel()")
+    with page.expect_download() as dl:
+        ev("exportData('npy')")
+    phase=np.load(dl.value.path()).reshape(traces.shape)
+    frames=np.lib.stride_tricks.sliding_window_view(traces,51,axis=1)
+    weighted=frames*np.hanning(51)
+    coeff=np.fft.rfft(np.roll(weighted[...,:50],-25,axis=-1),axis=-1)[...,5]
+    valid=np.isfinite(frames).all(axis=-1)&(abs(coeff)>.001*np.abs(weighted).sum(axis=-1))
+    reference=np.full(traces.shape,np.nan)
+    reference[:,25:-25]=np.where(valid,np.angle(coeff,deg=True),np.nan)
+    np.testing.assert_array_equal(np.isnan(phase),np.isnan(reference))
+    assert np.isnan(phase[3:6]).all() and np.isfinite(phase[6,25:-25]).all()
+    error=np.nanmax(abs((phase-reference+180)%360-180))
+    analytic=np.max(abs((phase[0,25:-25]-np.rad2deg(angle[25:-25])+180)%360-180))
+    assert max(error,analytic)<.01,(error,analytic)
+    print('Phase circular error in degrees, FFT and analytic',error,analytic)
     assert not errors,errors
     print('Maximum absolute error',np.nanmax(np.abs(result-expected)),browser.version)
     browser.close()
