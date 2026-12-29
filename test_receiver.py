@@ -123,6 +123,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         cards=''.join(out[j+4:j+80].decode() for j in range(0,3200,80))
         assert 'SOURCE FILTER '+label in cards and len(out)==3600+4*256
         ev('closeLab()')
+        ev("switchTab(4);mapTools();$('points').value=1;binMap()")
+        page.click('#foldNext')
+        assert 'Source IDs 300001, 2, 300000, 1' in page.inner_text('#foldReadout')
+        page.click('#foldInspect')
+        assert ev('pool.map(sourceId)')==expected(-7)
         page.click('#returnWindow')
         wait('isWindow()&&!D.region&&!D.preview')
         print(suffix,expected(),expected(-7),'passed',flush=True)

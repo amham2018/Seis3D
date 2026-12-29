@@ -1,8 +1,18 @@
-# Seis3D 2.2.0 · Survey workstation
+# Seis3D 2.3.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 2.3.0 · Linked fold and directional coverage
+
+Open **Map → Grid QC** on SEG-Y or SU. Choose source, receiver, CDP (SEG-Y) or midpoint. Enter the X and Y origin and a positive square cell size in projected coordinate units. Use decimal notation without exponents. Choose **Compute fold**. The calculation uses the current selection and loaded window. Confirm the projection and length units independently.
+
+Click a cell, enter its integer X and Y indices and choose **Find cell**, or step through occupied cells with **Previous** and **Next**. The index is the floor of (coordinate − origin) divided by spacing. A point on an upper boundary belongs to the next cell. Negative indices are valid. For example, at origin 0.1 and spacing 0.1, coordinate 0.3 belongs to cell 2. Decimal arithmetic on the original coordinate words avoids floating-point boundary drift.
+
+Switch color between **Trace fold** and **Occupied 30° sectors**. Direction runs clockwise from grid +Y, source to receiver. A coincident pair can contribute to fold without contributing a direction. The sector count measures directional diversity, independent of whether the traces are live. Dense maps group small cells into markers colored by the maximum value. Click again to cycle individual cells. Use integer indices or the CSV for precise identification.
+
+**Inspect traces** opens the contributors in selection order. **Export cells CSV** retains the original first five columns and adds geometry, bounds and coverage. **Trace membership CSV** lists original record IDs, signed header offsets and valid grid azimuths by occupied bin. Both exports cover all computed cells, excluding unusable coordinates. The display counts exclusions. Fold represents assigned traces within the selection. It does not estimate coverage beyond that scope.
 
 ## 2.2.0 · Offset and azimuth sectors
 
@@ -12,7 +22,7 @@ Azimuth runs clockwise from grid +Y toward +X, from source to receiver. Both fil
 
 Choose **Measure**. Each 30-degree wedge has area proportional to the count within the offset range. Gold shows the matching subset. The table gives exact counts. A range button replaces the angle limits and measures again. **Download scoped CSV** records each trace in the line scope, original ID, filter settings, geometry, offsets and first reason for exclusion. **Inspect matches** opens matching traces in selection order. Use **QC → All traces** to reset the loaded selection.
 
-The directional check excludes a zero source or receiver pair, a coordinate unit code other than 1, and coincident stations, in that order. Zero pairs may be legitimate local origins. These exclusions also apply to the azimuth attribute. **Map → Grid QC** requires linear coordinates for distance and fold, skips missing or unavailable locations and counts coincident traces toward fold. A zero-length vector has no bearing. Fold cells use a zero grid origin and +Y up. Filtered or partial loads cannot establish full-survey coverage.
+The directional check excludes a zero source or receiver pair, a coordinate unit code other than 1, and coincident stations, in that order. Zero pairs may be legitimate local origins. These exclusions also apply to the azimuth attribute. **Map → Grid QC** requires linear coordinates for distance and fold, skips missing or unavailable locations and counts coincident traces toward fold. A zero-length vector has no bearing. Fold cells default to a zero grid origin and +Y up. Filtered or partial loads cannot establish full-survey coverage.
 
 ## 2.1.0 · Common receiver gathers
 

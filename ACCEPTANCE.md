@@ -30,7 +30,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 25 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 26 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -61,3 +61,7 @@ Run `python test_receiver.py` against localhost port 8173. The offline Chromium 
 ### Acquisition sector checks in 2.2
 
 Run `python test_sector.py` against localhost port 8173. After offline reload, the test compares grid azimuth and distance to NumPy in big-endian SEG-Y and little-endian SU. It checks the signed line filter, absolute offset, half-open sectors across north, scalar conventions, coordinate exclusions, original IDs, keyboard and mobile selection, and summed midpoint fold in CSV.
+
+### Linked fold checks in 2.3
+
+Run `python test_fold.py` and `python test_receiver.py` against localhost port 8173. Independent Python Decimal calculations verify scaled midpoint bins, negative indices, bounds and centers in SEG-Y and SU. Chromium checks coverage counts, excluded locations, CSV membership, grouped markers, keyboard and mobile access, filtered selection and original trace order after extraction across file windows.
