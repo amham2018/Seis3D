@@ -134,7 +134,7 @@ function syncAppearance(){
   for(let [id,v] of [['swing',wiggleGain],['spacing',wiggleSpace],['stroke',strokeSize],['strength',Math.round(fillOpacity*100)]]){
    if(id==='swing'){$(id).min=.01;$(id).step=.01;$(id).max=Math.max(4,v)}
    if(id==='spacing')$(id).max=Math.max(60,v)
-   $(id).value=v;$(id+'Out').textContent=v+({swing:'×',spacing:' px',stroke:' px',strength:'%'})[id]
+   $(id).value=v
   }
   $('bases').checked=baseLines;$('fillInk').value=fillColor
   $('lobeMode').value=style===2?'1':String(style)
@@ -266,7 +266,24 @@ function loadAppearance(){
  setTheme(idx('themeIndex',themes,0),false)
  $('palette').oninput=()=>setPalette($('palette').selectedIndex)
  $('flip').oninput=()=>{refreshSwatches();paint()}
+ for(const field of $('wigControls').querySelectorAll('input[type=number]')){
+  field.onkeydown=e=>{
+   // Keep the original single-step and endpoint shortcuts for wiggle editing.
+   if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey){
+    e.preventDefault()
+    if(e.key==='Home')field.value=field.min
+    if(e.key==='End')field.value=field.max
+    if(e.key==='ArrowLeft')field.stepDown()
+    if(e.key==='ArrowRight')field.stepUp()
+    wigSettings()
+   }
+   if(e.key==='Escape')syncAppearance()
+   if(e.key==='Enter'||e.key==='Escape')field.blur()
+  }
+  field.onchange=()=>field.value&&field.validity.valid?wigSettings():syncAppearance()
+ }
  $('wigControls').oninput=e=>{
+  if(e.target.type==='number')return
   if(e.target.id!=='lobeMode')return wigSettings()
   const mode=num('lobeMode')
   setStyle(mode===1&&[2,6].includes(style)?2:mode)

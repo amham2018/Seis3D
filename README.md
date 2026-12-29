@@ -1,8 +1,16 @@
-# Seis3D 3.3.0 · Survey workstation
+# Seis3D 3.4.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 3.4.0 · Survey inspector
+
+In **Slice position**, type a coordinate and press Enter to snap to the nearest available position. Previous and next step through the axis in storage order. With a field focused, use Up for next and Down for previous. Line labels can decrease along an axis.
+
+**Amplitude display** accepts 5–500% gain. The buttons adjust gain by five percentage points. Choose a vertical scale preset or enter a custom 25–250%. Reset restores unit gain and scale and clears reverse polarity while keeping the palette. Wiggle spacing and stroke use pixels. GPU clipping and opacity use percentages. Display adjustments leave source samples intact.
+
+[Illustrated inspector guide](docs/feature-log/3.4.0.pdf)
 
 ## 3.3.0 · Desktop workspace
 

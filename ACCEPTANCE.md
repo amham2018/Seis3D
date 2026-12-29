@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 29 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 30 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -87,3 +87,7 @@ Run `python test_setup.py` with the local desktop server on port 8173. A disposa
 ## Desktop workspace for 3.3
 
 Run `python test_desktop.py` against the local server on port 8173. The browser demo exercises seven menus, six displays, pointer and keyboard commands, sample-gate access, trace identity, spectrum selection, unchanged picks, divider resizing, offline reload and widths from 390 to 1600 pixels. Set SEIS3D_LOG_DIR to a local output directory to capture the demo workflow. Desktop shortcuts and native right-click behavior can vary by browser and platform.
+
+## Survey inspector for 3.4
+
+Run `python test_precision.py` with the local desktop server on port 8173. The synthetic demo checks the 4 ms step, nearest coordinate, endpoints, invalid input, gain, custom vertical scale, reset, wiggle shortcuts, clip settings and narrow layouts. The clip field check does not establish hardware GPU acceleration.
