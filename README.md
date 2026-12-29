@@ -1,8 +1,16 @@
-# Seis3D 4.0.0 · Survey workstation
+# Seis3D 4.1.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.1.0 · Spectral amplitude
+
+Open **Process → Attributes → Spectral amplitude · Hann**. On the synthetic survey choose radius 25 and bin 6 for 30 Hz. Apply computes the loaded window from the original traces. Press **B** to compare with the input. [Illustrated guide](docs/feature-log/4.1.0.pdf)
+
+For radius r, the symmetric Hann spans 2r + 1 samples. Bin k measures k × 500 / (r × interval in ms) Hz. The magnitude of the windowed Fourier coefficient is scaled by twice the reciprocal window sum to recover peak amplitude for an isolated bin-centred sinusoid. Adjacent energy and DC can contribute. No mean subtraction is applied. Use uniform time data and bins 1 through r − 1. The radius is limited to 512 samples and the CPU worker accepts up to 1.5 billion sample contributions per job.
+
+A complete finite window is required, including the endpoints. Export NPY to retain missing values or choose a fully finite interval for SEG-Y. On the demo with radius 25, samples 25 through 294 are valid.
 
 ## 4.0.0 · Whole-file sample gate QC
 

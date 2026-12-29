@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 32 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 33 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -103,3 +103,7 @@ Reported seconds cover the button click through a loaded 3D dataset. RSS in MiB 
 Run `python test_gate_stream.py http://127.0.0.1:8173/` against a local workstation server with Chromium, Playwright, psutil and NumPy. The test reloads offline, indexes 300,009 synthetic fixed-length SEG-Y records and cancels three scans before comparing all CSV rows with NumPy. For samples 16–19 and inclusive limits 1.5–4.5, expect 300,006 within limits, one below, one above and one empty. Six samples are omitted.
 
 One Chromium 156 run on an Intel Xeon Platinum 8573C took 1.42 s to index and 0.92 s to scan with sampled peak process tree RSS below 1,186 MiB during those operations. These measurements exclude CSV export and depend on browser, file layout and hardware. They do not establish throughput for other formats or the maximum trace count.
+
+## 4.1.0 focused spectral check
+
+Run `python test_spectral.py http://127.0.0.1:8173/` with the local workstation server. The offline Chromium test compares a 30 Hz tone, a rejected 45 Hz tone, seeded noise with a gap and a silent trace with NumPy FFT across a 256-output tile boundary. Require identical missing masks and tolerance of 1e-5 relative or 1e-6 absolute. Check the active output in NPY and the finite subset in SEG-Y with segyio. The ASCII output label is checked directly in the first 3,200 bytes.
