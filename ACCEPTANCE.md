@@ -30,7 +30,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 23 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 24 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -53,3 +53,7 @@ Run `python test_line_geometry.py` against localhost port 8173. After an offline
 ### Linked navigation in 2.0
 
 Run `python test_scene.py` on localhost port 8173. Chromium loads a NumPy depth cube with descending inline labels offline. An independent orthographic ray calculation intersects three physical planes and orders hits by depth. It checks source identity, sample and amplitude across five camera angles. Additional checks cover corner cells, transparent samples, orbit gestures and trace-plot handoff. `test_linked.py` checks a sparse SEG-Y time grid. `test_views.py` picks a regional sample after restoring a saved camera on a narrow viewport. `test_line_geometry.py` verifies 2D navigation independently of the volume grid.
+
+### Receiver gathers in 2.1
+
+Run `python test_receiver.py` against localhost port 8173. The offline Chromium test compares scaled NumPy receiver pairs and stable signed-offset sorting with loaded and whole-file results on 300,005-record big-endian SEG-Y and little-endian SU files. It checks repeated coordinates across lines, near misses, invalid units, zero components, exclusions, mobile width and original record IDs in trace-map CSV. It verifies that the selection label survives wrapping across SEG-Y textual header cards.

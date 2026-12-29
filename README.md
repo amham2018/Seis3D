@@ -1,8 +1,16 @@
-# Seis3D 2.0.0 · Survey workstation
+# Seis3D 2.1.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 2.1.0 · Common receiver gathers
+
+Open **Survey scan → Import assessment → Receiver XY by signed offset** on SEG-Y or SU. The fields start with the current trace’s valid receiver coordinates or the first usable pair in the loaded records. Enter both scaled coordinates in the file’s length units. To isolate a survey line, enter its signed four-byte header word and ID. Blank line fields include all lines. Confirm the CRS, length units and line mapping before combining records from different acquisition passes.
+
+**Inspect gather** replaces the selection with matches from all loaded records. **Search entire file** is available for supported fixed-length windows and their original-file extracts. Save edits before opening an extract. The section orders traces by signed offset (byte 37), with ties in source order. **Export → Trace map** records the original trace IDs, coordinate scalar, unit codes, scaled source and receiver pairs, signed offsets and selection criteria.
+
+The receiver words start at bytes 81 and 85. A positive scalar at byte 71 multiplies, a negative scalar divides by its magnitude, and zero means unity. Comparison uses exact equality after scaling in browser number precision. There is no tolerance, CRS conversion or proximity search. A single zero component is allowed. The count of zero pairs includes all (0, 0) records, even if that origin is valid in your survey. The second exclusion count covers remaining records with coordinate unit code other than 1. The summary counts apply within the requested line scope. Coincident stations can share a pair. A match alone cannot verify station identity.
 
 ## 2.0.0 · Linked navigation
 

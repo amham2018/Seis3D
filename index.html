@@ -110,7 +110,7 @@ th,#lab .numbers>div{background:var(--control)}tr:hover,#bench button:hover{back
 <small>Click a slice or waveform · ↑ ↓ sample · ← → inline · Shift + ← → crossline</small></div><div hidden id="gpuSettings"><br>Threshold<input type=range id=iso min=0 max=100 value=55 onchange="paint()"><br>Opacity<input type=range id=density min=0 max=100 value=12 onchange="paint()"><br>Clip crosslines<input type=range id=clipX min=0 max=100 value=100 onchange="paint()"><br>Clip inlines<input type=range id=clipY min=0 max=100 value=100 onchange="paint()"><br>Clip samples<input type=range id=clipZ min=0 max=100 value=100 onchange="paint()"></div></div></section>
 <section><h3>Amplitude display</h3><select id=palette><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div><br><div class=row>Gain <em class=push id=gval></em></div><input type=range id=gain min=5 max=500 value=100><div class=row>Vertical scale <em class=push id=vval></em></div><input id=vert type=range min=25 max=250 value=100><label><input type=checkbox id=flip> Reverse polarity</label></section>
 <section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v2.0.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v2.1.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage><canvas id=view></canvas><div id=panel hidden></div></div></article></main>
 <footer><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
@@ -222,14 +222,18 @@ if(!options.n&&!np&&!su&&(!binaryN||!Number.isInteger(count)||(!first.getUint16(
 check(n&&Number.isSafeInteger(count)&&count>0,'Invalid file size or shape')
 let total=count,capacity=Math.min(300000,Math.floor(192000000/(n*4+260)))
 check(capacity>0&&offset<total,'Trace exceeds memory budget')
-let sourceIds,sourceTotal
+let sourceIds,sourceTotal,receiverQC
 if(lookup){
  check(!np&&!variable&&!offset&&total===lookup.total&&f.size===start+total*stride,'Source layout changed. Reopen the original file.')
- check(Number.isInteger(lookup.id)&&lookup.id>=-2147483648&&lookup.id<=2147483647&&
+ const receiver=lookup.receiver
+ if(receiver){
+  check(Array.isArray(receiver)&&receiver.length===2&&receiver.every(Number.isFinite)&&receiver.some(Boolean),'Invalid receiver coordinates')
+  receiverQC={checked:0,zero:0,units:0}
+ }else check(Number.isInteger(lookup.id)&&lookup.id>=-2147483648&&lookup.id<=2147483647&&
   (lookup.lineOnly?Number.isInteger(lookup.word)&&lookup.word>=0&&lookup.word<=236:
    [8,20].includes(lookup.word)&&lookup.id!==0),'Invalid gather or line key')
  const line=lookup.line
- if(line)check(Number.isInteger(line.word)&&line.word>=0&&line.word<=236&&Math.abs(line.word-lookup.word)>=4&&
+ if(line)check(Number.isInteger(line.word)&&line.word>=0&&line.word<=236&&(receiver?receiverLineOK(line.word):Math.abs(line.word-lookup.word)>=4)&&
   Number.isInteger(line.id)&&line.id>=-2147483648&&line.id<=2147483647,'Invalid line key')
  sourceIds=[];sourceTotal=total
  // Pack matching records in source order. One Blob per matching block avoids
@@ -244,8 +248,11 @@ if(lookup){
   for(let j=i;j<end;j++){
    const p=(j-i)*stride,len=block.getUint16(p+114,little)
    if(!lookup.fixed&&len&&len!==n&&n<=65535)throw Error('Trace length mismatch at '+(j+1))
-   if(block.getInt32(p+lookup.word,little)!==lookup.id)continue
    if(line&&block.getInt32(p+line.word,little)!==line.id)continue
+   if(receiver){
+    const xy=receiverXY(block,p,little,receiverQC)
+    if(!xy||xy[0]!==receiver[0]||xy[1]!==receiver[1])continue
+   }else if(block.getInt32(p+lookup.word,little)!==lookup.id)continue
    check(sourceIds.length<limit,lookup.lineOnly?'Line exceeds the '+limit.toLocaleString()+' trace limit. No partial line opened.':
     'Gather exceeds the '+limit.toLocaleString()+' trace limit. No partial gather opened.')
    sourceIds.push(j+1)
@@ -255,7 +262,7 @@ if(lookup){
   if(used)parts.push(new Blob([raw.subarray(0,used)]))
   postMessage({progress:Math.floor(90*end/total),matches:sourceIds.length})
  }
- check(sourceIds.length,'No matching traces in the original file.')
+ check(sourceIds.length,'No matching traces in the original file.'+(receiver?' '+receiverSummary(receiverQC):''))
  f=new File(parts,f.name)
  total=count=sourceIds.length
 }
@@ -265,7 +272,7 @@ const posAt=i=>variable?(variable[i+offset]??f.size):start+(i+offset)*stride
 const values=new Float32Array(count*n),headers=new Uint8Array(np?0:count*240),step=Math.max(1,Math.floor(8388608/stride))
 if(variable)values.fill(NaN)
 let fixed=!!options.n||!np&&!su&&!variable&&rev>=1&&first.getUint16(3502,little)===1
-let meta={sourceIds,sourceTotal,binaryDt,binaryN,options,fixed,lengthConflicts:0,start,stride,offset,total,capacity,su,variable:!!variable,name:f.name,n,dt,count,fmt,shape,little,text,bin,rev}
+let meta={sourceIds,sourceTotal,receiverQC,binaryDt,binaryN,options,fixed,lengthConflicts:0,start,stride,offset,total,capacity,su,variable:!!variable,name:f.name,n,dt,count,fmt,shape,little,text,bin,rev}
 if(np&&options.sidecar){
  const file=options.sidecar
  check(file.name===f.name+'.json'&&file.size<=16384,'Expected '+f.name+'.json up to 16 KiB')

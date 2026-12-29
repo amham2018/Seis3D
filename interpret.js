@@ -57,21 +57,40 @@ function gatherOrigin(){
  const {source,total,offset,options,fixed,mapping,gridConfirmed,gatherOnly}=D
  return {source,total,offset,fixed,options:{...options,mapping,mode:gridConfirmed?2:gatherOnly?1:0}}
 }
+// Shared by loaded-header inspection and the fixed-record scan worker.
+// Header offsets here are zero based. Exclusions are mutually exclusive.
+function receiverXY(view,p,little,qc){
+ qc.checked++
+ const x=view.getInt32(p+80,little),y=view.getInt32(p+84,little)
+ if(!x&&!y){qc.zero++;return null}
+ if(view.getInt16(p+88,little)!==1){qc.units++;return null}
+ const s=view.getInt16(p+70,little)
+ return s<0?[x/-s,y/-s]:[x*(s||1),y*(s||1)]
+}
+function receiverLineOK(p){
+ return [[36,40],[70,72],[80,90]].every(([a,b])=>p+4<=a||p>=b)
+}
+function receiverSummary(q){
+ return q.checked+' checked / '+q.zero+' zero pairs / '+q.units+' non-linear or unknown units'
+}
 function gatherQuery(){
  const cdp=num('gatherKey')===1,word=cdp?20:8,id=num('gatherId')
  const signed=v=>Number.isInteger(v)&&v>=-2147483648&&v<=2147483647
- if(!signed(id)||!id)throw Error('Enter a nonzero signed 32-bit header ID.')
+ const receiver=num('gatherKey')===2?[num('receiverX'),num('receiverY')]:null
+ if(receiver&&(!receiver.every(Number.isFinite)||!$('receiverX').value||!$('receiverY').value||!receiver.some(Boolean)))
+  throw Error('Enter both scaled receiver coordinates. The zero pair is excluded.')
+ if(!receiver&&(!signed(id)||!id))throw Error('Enter a nonzero signed 32-bit header ID.')
  const byte=$('lineWord'),value=$('lineValue')
  let line=null
  if(byte.value!==''||value.value!==''||!byte.validity.valid||!value.validity.valid){
   const start=num('lineWord'),number=num('lineValue')
-  if(!byte.validity.valid||!Number.isInteger(start)||start<1||start>237||Math.abs(start-1-word)<4)
-   throw Error('Choose a line byte from 1 through 237 outside the gather ID word.')
+  if(!byte.validity.valid||!Number.isInteger(start)||start<1||start>237||(receiver?!receiverLineOK(start-1):Math.abs(start-1-word)<4))
+   throw Error(receiver?'Choose a line byte outside the offset, receiver XY, scalar and unit words.':'Choose a line byte from 1 through 237 outside the gather ID word.')
   if(!value.value||!value.validity.valid||!signed(number))
    throw Error('Enter a signed 32-bit line ID. Clear both line fields to include every line.')
   line={word:start-1,id:number}
  }
- return {word,id,line}
+ return receiver?{receiver,line}:{word,id,line}
 }
 // 2D header labels are independent of the volume grid and shot grouping.
 function lineMapping(d=D){
@@ -310,9 +329,9 @@ function lineGeometryPanel(){
  for(const id of ['lineByte2D','posByte2D','step2D'])$(id).oninput=()=>{$('lineReview').replaceChildren();warn('')}
  if(current)review(current)
 }
-function gatherLabel({word,id,line,lineOnly}){
+function gatherLabel({word,id,line,lineOnly,receiver}){
  if(lineOnly)return '2D line byte '+(word+1)+' = '+id
- return (word===20?'CDP':'Shot')+' byte '+(word+1)+' = '+id+
+ return (receiver?'Receiver XY '+receiver.join(' / ')+' (linear)':(word===20?'CDP':'Shot')+' byte '+(word+1)+' = '+id)+
   (line?' / Line byte '+(line.word+1)+' = '+line.id:' / All lines')
 }
 function openGather(origin,query){
@@ -344,7 +363,8 @@ function openGather(origin,query){
   d.mapping=origin.options.mapping
   d.gatherOnly=true
   d.lineExtract=!!query.lineOnly
-  d.region='Whole-file '+label+' · '+d.count+' matches from '+d.sourceTotal+' records'
+  const selection=d.receiverQC?label+' / '+receiverSummary(d.receiverQC):label
+  d.region='Whole-file '+selection+' · '+d.count+' matches from '+d.sourceTotal+' records'
   gatherOrigins.set(d,origin)
   closeLab();loadData(d)
   if(query.lineOnly){
@@ -352,8 +372,8 @@ function openGather(origin,query){
    if(tab!==1){sectionType=3;switchTab(1)}
    return
   }
-  const field=query.word===20?5:2
-  usePool(pool.slice().sort((a,b)=>val(a,field)-val(b,field)||a-b),label)
+  const field=query.receiver||query.word===20?5:2
+  usePool(pool.slice().sort((a,b)=>val(a,field)-val(b,field)||a-b),selection,!!query.receiver)
  }
  job.postMessage({f:origin.source,options:origin.options,overlay:true,
   lookup:{...query,total:origin.total,fixed:origin.fixed}})
@@ -419,23 +439,47 @@ function importReview(code){
  $('groupByShot').onclick=()=>applyShotGrouping(true)
  const origin=gatherOrigin()
  if(isWindow()||D.region)view.insertAdjacentHTML('beforeend','<p class=notice>Inspect gather uses only loaded records and may omit matches elsewhere in the original file.</p>')
- view.insertAdjacentHTML('beforeend','<div class=row><label>Gather '+choice('gatherKey',['Shot by channel','CDP by signed offset'],shot.count||!cdp.count?0:1)+'</label>'+
+ view.insertAdjacentHTML('beforeend','<div class=row><label>Gather '+choice('gatherKey',['Shot by channel','CDP by signed offset','Receiver XY by signed offset'],shot.count||!cdp.count?0:1)+'</label>'+
   input('gatherId','Header ID',shot.example??cdp.example??'',1)+'</div>'+
+  '<div id=receiverFields hidden><div class=row>'+input('receiverX','Scaled receiver X')+input('receiverY','Scaled receiver Y')+'</div>'+
+  '<small>Bytes 81 and 85, scalar 71. Exact pair in file units. Requires coordinate code 1. Verify the CRS and length units. A zero pair is excluded.</small>'+
+  '<p id=receiverStatus role=status></p></div>'+
   '<div class=row>'+input('lineWord','Line byte (optional)','',1)+input('lineValue','Line ID','',1)+'</div>'+
   '<small>Verify the first byte of a signed 32-bit trace header word (1–237). Blank pair includes all lines. Zero also matches unset words. Counts above cover all lines.</small>'+
   '<div class=row><button id=inspectGather>Inspect gather</button></div><small>Replaces the selection with matching loaded traces. Equal values keep file order.</small>')
- $('gatherKey').onchange=()=>{$('gatherId').value=(num('gatherKey')?cdp:shot).example??''}
+ $('gatherKey').onchange=()=>{
+  const receiver=num('gatherKey')===2
+  $('gatherId').parentElement.hidden=receiver
+  $('receiverFields').hidden=!receiver
+  warn('')
+  if(!receiver){$('gatherId').value=(num('gatherKey')?cdp:shot).example??'';return}
+  const qc={checked:0,zero:0,units:0}
+  let example=null
+  for(let j=0;j<D.count;j++){
+   const xy=receiverXY(H,j*240,D.little,qc)
+   if(xy&&(!example||j===trace))example=xy
+  }
+  $('receiverX').value=example?.[0]??''
+  $('receiverY').value=example?.[1]??''
+  $('receiverStatus').textContent='Loaded, all lines / '+receiverSummary(qc)
+ }
  function selectGather(full){
   let query
   try{query=gatherQuery()}catch(e){return warn(e.message)}
   if(full)return openGather(origin,query)
-  const {word,id,line}=query,secondary=word===20?5:2,ids=[]
+  const {word,id,line,receiver}=query,secondary=receiver||word===20?5:2,ids=[]
+  const qc={checked:0,zero:0,units:0}
   for(let j=0;j<D.count;j++){
-   if(raw(j,word+1)===id&&(!line||raw(j,line.word+1)===line.id))ids.push(j)
+   if(line&&raw(j,line.word+1)!==line.id)continue
+   if(receiver){
+    const xy=receiverXY(H,j*240,D.little,qc)
+    if(xy&&xy[0]===receiver[0]&&xy[1]===receiver[1])ids.push(j)
+   }else if(raw(j,word+1)===id)ids.push(j)
   }
+  if(receiver&&!ids.length)return warn('No matching receiver in loaded records. '+receiverSummary(qc))
   if(!ids.length)return warn('This ID or line combination is absent from the loaded records.')
   ids.sort((a,b)=>val(a,secondary)-val(b,secondary)||a-b)
-  usePool(ids,gatherLabel(query))
+  usePool(ids,gatherLabel(query)+(receiver?' / '+receiverSummary(qc):''),!!receiver)
   if(tab!==1){sectionType=3;switchTab(1)}
  }
  $('inspectGather').onclick=()=>selectGather(false)
@@ -804,7 +848,8 @@ function mapGeometry(){
  }catch(e){warn(e.message)}
 }
 function decodeJob(){
- let url=URL.createObjectURL(new Blob([$('worker').textContent],{type:'text/javascript'}))
+ const helpers=[receiverXY,receiverLineOK,receiverSummary].map(fn=>fn.toString()).join('\n')
+ let url=URL.createObjectURL(new Blob([helpers,'\n',$('worker').textContent],{type:'text/javascript'}))
  let job=new Worker(url);URL.revokeObjectURL(url);return job
 }
 // A bounded sequential pass reads headers, retaining only line numbers and file positions.
