@@ -1167,13 +1167,13 @@ function gatherProcess(){
 }
 // The coordinate scalar is common to both stations. Subtract the integer
 // words before scaling to avoid cancellation at large coordinate origins.
-function acquisitionVector(j){
- const sx=raw(j,73),sy=raw(j,77),gx=raw(j,81),gy=raw(j,85)
+function acquisitionVector(j,read=raw,demo=D.demo){
+ const sx=read(j,73),sy=read(j,77),gx=read(j,81),gy=read(j,85)
  if((!sx&&!sy)||(!gx&&!gy))return {issue:'Missing XY'}
- if(!D.demo&&raw(j,89,2)!==1)return {issue:'Nonlinear or unset units'}
+ if(!demo&&read(j,89,2)!==1)return {issue:'Nonlinear or unset units'}
  const x=gx-sx,y=gy-sy
  if(!x&&!y)return {issue:'Coincident stations',distance:0}
- const angle=Math.atan2(x,y)*180/Math.PI,s=raw(j,71,2),length=Math.hypot(x,y)
+ const angle=Math.atan2(x,y)*180/Math.PI,s=read(j,71,2),length=Math.hypot(x,y)
  return {az:angle<0?angle+360:angle,distance:s<0?length/-s:length*(s||1)}
 }
 function sectorPanel(){
@@ -1278,7 +1278,10 @@ function mapTools(){
  <div class=row>Coordinates ${choice('points',['Source','Receiver','CDP','Midpoint'],coords>=1&&coords<=3?coords-1:2)}</div>
  <div class=row>${input('leftTrace','From trace',1)} ${input('rightTrace','To trace',D.count)} <button onclick="measureDistance()">Measure</button></div>
  <div class=row>${input('originX','Origin X',0)}${input('originY','Origin Y',0)}${input('cell','Cell size',25)}
- <button id=computeFold onclick="binMap()">Compute fold</button></div><div id=mapResult></div>`)
+ <button id=computeFold onclick="binMap()">Compute fold</button></div>
+ ${gatherOrigin()?'<button id=scanFold class=primary>Scan original file</button><p><small>All original records, ignoring selections and edits. Up to 300,000 occupied cells. Opening a cell replaces unsaved work.</small></p>':''}
+ <div id=mapResult></div>`)
+ if($('scanFold'))$('scanFold').onclick=scanFoldFile
  for(const id of ['points','originX','originY','cell'])$(id).oninput=()=>{$('mapResult').replaceChildren();warn('')}
 }
 function xy(j){
@@ -1301,7 +1304,10 @@ function measureDistance(){
 // Use decimal grid ticks and the original integer words. In particular,
 // floor((0.3 - 0.1) / 0.1) must be 2, including for scaled midpoints.
 function foldGrid(){
- const fields=['originX','originY','cell'].map(id=>$(id).value)
+ const fields=['originX','originY','cell'].map(id=>$(id).value),mode=num('points')
+ return {...makeFoldGrid(fields,mode,raw,D.demo,D.su),mode,point:$('points').selectedOptions[0].text}
+}
+function makeFoldGrid(fields,mode,read,demo,su){
  if(fields.some(s=>!/^-?(?:\d+\.?\d*|\.\d+)$/.test(s)||!Number.isFinite(+s)||s.length>32)||+fields[2]<=0)
   throw Error('Use decimal origins and a positive decimal spacing without exponents.')
  const places=Math.max(...fields.map(s=>s.split('.')[1]?.length||0))
@@ -1318,15 +1324,15 @@ function foldGrid(){
   const n=BigInt(word)*mul*scale-origin*div,d=div*step
   return Number(n/d-(n%d<0n?1n:0n))
  }
- const mode=num('points'),byte=[73,81,181,73][mode]
+ const byte=[73,81,181,73][mode]
  function locate(j){
-  if((!D.demo&&raw(j,89,2)!==1)||(D.su&&mode===2))return null
-  let x=raw(j,byte),y=raw(j,byte+4)
+  if((!demo&&read(j,89,2)!==1)||(su&&mode===2))return null
+  let x=read(j,byte),y=read(j,byte+4)
   if(!x&&!y)return null
-  const s=raw(j,71,2),mul=BigInt(s>0?s:1)
+  const s=read(j,71,2),mul=BigInt(s>0?s:1)
   let div=BigInt(s<0?-s:1)
   if(mode===3){
-   const gx=raw(j,81),gy=raw(j,85)
+   const gx=read(j,81),gy=read(j,85)
    if(!gx&&!gy)return null
    x+=gx;y+=gy;div*=2n
   }
@@ -1339,32 +1345,86 @@ function foldGrid(){
  function center({x,y}){
   return [ox+BigInt(x)*step,oy+BigInt(y)*step].map(t=>decimal(10n*t+5n*step,places+1))
  }
- return {locate,bounds,center,fields,point:$('points').selectedOptions[0].text}
+ return {locate,bounds,center,fields}
 }
-function binMap(){
- const result=$('mapResult')
- result.replaceChildren();warn('')
+// Full-file scans retain endpoint IDs, never a survey-sized trace list.
+function addFold(bins,pair,j,off,az,next){
+ const [x,y]=pair
+ if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))throw Error('Increase cell size to resolve bin indices.')
+ const key=x+','+y
+ let v=bins.get(key)
+ if(!v){
+  if(bins.size>=300000)throw Error('More than 300,000 occupied cells. Increase cell size. No partial map opened.')
+  v={x,y,first:j,last:j,count:0,near:Infinity,far:0,mask:0,directions:0}
+  bins.set(key,v)
+ }else{
+  if(next)next[v.last]=j
+  v.last=j
+ }
+ if(Number.isFinite(az)){v.mask|=1<<Math.floor(az/30);v.directions++}
+ v.near=Math.min(v.near,off);v.far=Math.max(v.far,off);v.count++
+}
+function scanFoldFile(){
+ const origin=gatherOrigin(),original=D,result=$('mapResult')
  let grid
  try{grid=foldGrid()}catch(e){return warn(e.message)}
- const bins=new Map(),next=new Int32Array(D.count).fill(-1)
- let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity,max=0,excluded=0
- for(const j of pool){
-  const pair=grid.locate(j)
-  if(!pair){excluded++;continue}
-  const [x,y]=pair
-  if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))return warn('Increase cell size to resolve bin indices.')
-  const key=x+','+y
-  let v=bins.get(key)
-  if(!v){
-   v={x,y,first:j,last:j,count:0,near:Infinity,far:0,mask:0,directions:0}
-   bins.set(key,v)
-  }else{next[v.last]=j;v.last=j}
-  const off=Math.abs(val(j,5)),{az}=acquisitionVector(j)
-  if(Number.isFinite(az)){v.mask|=1<<Math.floor(az/30);v.directions++}
-  v.near=Math.min(v.near,off);v.far=Math.max(v.far,off);max=Math.max(max,++v.count)
-  xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y)
+ const controls=[...lab.querySelectorAll('input,select,button:not(.close)')]
+ const job=decodeJob()
+ warn('');result.innerHTML='<p id=foldProgress role=status>Reading original headers…</p><progress id=foldBar></progress><button id=cancelFold>Cancel scan</button>'
+ const status=$('foldProgress'),bar=$('foldBar')
+ bar.max=origin.total
+ controls.forEach(el=>el.disabled=true)
+ function stop(){
+  job.terminate()
+  lab.removeEventListener('close',stop)
+  controls.forEach(el=>el.disabled=false)
  }
- if(!bins.size)return warn('No valid linear coordinates for these bins.')
+ function fail(message){
+  stop()
+  if(result.isConnected)result.textContent='Incomplete · '+message
+ }
+ lab.addEventListener('close',stop)
+ $('cancelFold').onclick=()=>fail('Scan cancelled. Selection unchanged.')
+ job.onerror=e=>fail(e.message||'Header scan failed')
+ job.onmessage=({data:d})=>{
+  if(!lab.open||!status.isConnected||original!==D)return stop()
+  if(d.error)return fail(d.error)
+  if(d.scanned!=null){
+   bar.value=d.scanned
+   status.textContent=d.scanned+' / '+origin.total+' original records · '+d.occupied+' occupied cells'
+   return
+  }
+  stop()
+  result.replaceChildren()
+  renderFold(grid,d.bins,d.excluded,null,origin,d.conflicts)
+ }
+ job.postMessage({f:origin.source,options:origin.options,overlay:true,
+  lookup:{total:origin.total,fixed:origin.fixed,fold:{fields:grid.fields,mode:grid.mode}}})
+}
+function binMap(){
+ $('mapResult').replaceChildren();warn('')
+ const bins=new Map(),next=new Int32Array(D.count).fill(-1)
+ let grid,excluded=0
+ try{
+  grid=foldGrid()
+  for(const j of pool){
+   const pair=grid.locate(j)
+   if(!pair){excluded++;continue}
+   addFold(bins,pair,j,Math.abs(val(j,5)),acquisitionVector(j).az,next)
+  }
+ }catch(e){return warn(e.message)}
+ renderFold(grid,bins,excluded,next)
+}
+function renderFold(grid,bins,excluded,next,origin=null,conflicts=0){
+ const result=$('mapResult')
+ if(!bins.size)return warn('No valid linear coordinates for these bins. Excluded XY '+excluded)
+ let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity,max=0
+ for(const v of bins.values()){
+  xmin=Math.min(xmin,v.x);xmax=Math.max(xmax,v.x);ymin=Math.min(ymin,v.y);ymax=Math.max(ymax,v.y)
+  max=Math.max(max,v.count)
+ }
+ const scope=origin?'Original file / '+origin.total+' records / '+conflicts+' length conflicts / edits and filters excluded':
+  D.region?'Extract':isWindow()?'Loaded window':'Loaded selection'
  const cells=[...bins.values()].sort((a,b)=>b.y-a.y||a.x-b.x)
  const sectors=v=>v.mask.toString(2).replaceAll('0','').length
  function members(v){
@@ -1373,14 +1433,14 @@ function binMap(){
   return ids
  }
  const unit=(D.bin&&['','m','ft'][new DataView(D.bin).getUint16(54,D.little)])||'file units'
- result.innerHTML=`<p>${cells.length} occupied bins · max fold ${max} · excluded XY ${excluded} · +Y up · ${unit} · ${D.region?'Extract':isWindow()?'Loaded window':'Loaded selection'}</p>
+ result.innerHTML=`<p>${cells.length} occupied bins · max fold ${max} · excluded XY ${excluded} · +Y up · ${unit} · ${scope}</p>
  <div class=row><label>Color ${choice('foldLayer',['Trace fold','Occupied 30° sectors'],0)}</label>0 <span style="display:inline-block;width:110px;height:10px;background:linear-gradient(90deg,${ramps[2].join(',')})"></span><small id=foldScale></small></div>
  <canvas width=600 height=300 id=foldMap aria-label="Occupied bins. Use the cell controls below for keyboard access."></canvas>
  <div class=row><button id=foldPrev>Previous</button>${input('foldX','Index X','',1)}${input('foldY','Index Y','',1)}
  <button id=foldFind>Find cell</button><button id=foldNext>Next</button></div>
  <p id=foldReadout role=status></p>
- <div class=row><button class=primary id=foldInspect disabled>Inspect traces</button>
- <button id=foldCSV>Export cells CSV</button><button id=foldMembers>Trace membership CSV</button></div>
+ <div class=row><button class=primary id=foldInspect disabled>${origin?'Open original cell':'Inspect traces'}</button>
+ <button id=foldCSV>Export cells CSV</button>${origin?'<small>Open a cell to export its trace map. This replaces unsaved work.</small>':'<button id=foldMembers>Trace membership CSV</button>'}</div>
  <p><small>Lower edges included, upper edges excluded. Coverage counts 30° sectors clockwise from +Y. Repeated clicks cycle cells sharing a marker. Color shows the highest value there.</small></p>`
  const canvas=$('foldMap'),ctx=canvas.getContext('2d'),colors=ramp(ramps[2])
  const width=xmax-xmin+1,height=ymax-ymin+1,scale=Math.min(576/width,276/height)
@@ -1424,10 +1484,11 @@ function binMap(){
   ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke()
   const [a,b,c,d]=grid.bounds(v),group=markers.get(key(v.u,v.v))
   const preview=[]
-  for(let j=v.first;j>=0&&preview.length<6;j=next[j])preview.push(sourceId(j))
+  if(!origin)for(let j=v.first;j>=0&&preview.length<6;j=next[j])preview.push(sourceId(j))
   $('foldReadout').textContent=(group?.length>1?'Marker '+(group.indexOf(v)+1)+' of '+group.length+' · ':'')+
    'X ['+a+', '+b+') · Y ['+c+', '+d+') · Fold '+v.count+' · |Offset| '+v.near+'–'+v.far+
-   ' · Sectors '+sectors(v)+'/12 · Valid directions '+v.directions+' · Source IDs '+preview.join(', ')+(v.count>6?' …':'')
+   ' · Sectors '+sectors(v)+'/12 · Valid directions '+v.directions+
+   (origin?' · First / last source ID '+v.first+' / '+v.last:' · Source IDs '+preview.join(', ')+(v.count>6?' …':''))
  }
  canvas.onclick=e=>{
   const r=canvas.getBoundingClientRect(),u=(e.clientX-r.left)*600/r.width,v=(e.clientY-r.top)*300/r.height
@@ -1443,17 +1504,19 @@ function binMap(){
  $('foldFind').onclick=()=>select($('foldX').value&&$('foldY').value&&bins.get(num('foldX')+','+num('foldY')),'No occupied cell at these indices.')
  $('foldInspect').onclick=()=>{
   if(!current)return
+  const label=grid.point+' cell '+current.x+','+current.y+' / origin X,Y and size '+grid.fields.join(',')
+  if(origin)return openGather(origin,{fold:{fields:grid.fields,mode:grid.mode,x:current.x,y:current.y,count:current.count},label})
   const ids=members(current)
-  linkTrace(ids[0]);usePool(ids,grid.point+' cell '+current.x+','+current.y+' / origin X,Y and size '+grid.fields.join(','))
+  linkTrace(ids[0]);usePool(ids,label)
   if(tab!==1){sectionType=3;switchTab(1)}
  }
  function exportBins(detail){
   const chunks=[(detail?'Source trace,Signed offset,Azimuth deg':'CenterX,CenterY,Fold,MinAbsOffset,MaxAbsOffset,Occupied sectors,Valid directions')+
-   ',Index X,Index Y,Lower X,Upper X,Lower Y,Upper Y,Origin X,Origin Y,Cell size,Coordinates,Unit,Selection filter,File\n']
-  const suffix=[...grid.fields,grid.point,unit,csvText(gatherSelection),csvText(D.name)].join(',')
+   ',Index X,Index Y,Lower X,Upper X,Lower Y,Upper Y,Origin X,Origin Y,Cell size,Coordinates,Unit,Selection filter,File,Scope,Excluded XY,First source ID,Last source ID\n']
+  const suffix=[...grid.fields,grid.point,unit,csvText(origin?'':gatherSelection),csvText(D.name),scope,excluded].join(',')
   let rows=''
   for(const v of cells){
-   const bounds=grid.bounds(v),tail=[v.x,v.y,...bounds,suffix].join(',')
+   const bounds=grid.bounds(v),tail=[v.x,v.y,...bounds,suffix,origin?v.first:sourceId(v.first),origin?v.last:sourceId(v.last)].join(',')
    if(detail){
     for(let j=v.first;j>=0;j=next[j])rows+=[sourceId(j),val(j,5),acquisitionVector(j).az,tail].join(',')+'\n'
    }else{
@@ -1464,7 +1527,7 @@ function binMap(){
   download(new Blob([...chunks,rows],{type:'text/csv'}),detail?'bin-traces.csv':'bins.csv')
  }
  $('foldCSV').onclick=()=>exportBins(false)
- $('foldMembers').onclick=()=>exportBins(true)
+ if(!origin)$('foldMembers').onclick=()=>exportBins(true)
  draw()
 }
 
@@ -1537,7 +1600,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 2.3.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 3.0.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1877,7 +1940,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 2.3.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 3.0.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

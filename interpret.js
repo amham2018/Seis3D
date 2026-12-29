@@ -335,7 +335,7 @@ function gatherLabel({word,id,line,lineOnly,receiver}){
   (line?' / Line byte '+(line.word+1)+' = '+line.id:' / All lines')
 }
 function openGather(origin,query){
- const label=gatherLabel(query)
+ const label=query.fold?query.label:gatherLabel(query)
  const previous=D,job=decodeJob()
  panel('Search original file','<p id=gatherProgress>Reading trace headers…</p><progress max=100 value=0 id=gatherBar></progress><button id=cancelGather>Cancel</button>')
  const status=$('gatherProgress'),bar=$('gatherBar')
@@ -363,11 +363,12 @@ function openGather(origin,query){
   d.mapping=origin.options.mapping
   d.gatherOnly=true
   d.lineExtract=!!query.lineOnly
+  d.foldExtract=!!query.fold
   const selection=d.receiverQC?label+' / '+receiverSummary(d.receiverQC):label
   d.region='Whole-file '+selection+' · '+d.count+' matches from '+d.sourceTotal+' records'
   gatherOrigins.set(d,origin)
   closeLab();loadData(d)
-  if(query.lineOnly){
+  if(query.lineOnly||query.fold){
    usePool(pool,label)
    if(tab!==1){sectionType=3;switchTab(1)}
    return
@@ -382,10 +383,10 @@ function assessHeaders(code){
  const shot=gatherEvidence(1,2),cdp=gatherEvidence(3,5)
  const stacked=code===4,gather=[5,6,7].includes(code)
  const sort=['Unspecified','As recorded','CDP ensemble','Single-fold continuous','Horizontally stacked','Common source','Common receiver','Common offset','Common midpoint','Common conversion point'][code]||'Other'
- const conflict=(stacked||D.gridConfirmed)&&!!cdp.count||D.gridConfirmed&&gather||D.gatherOnly&&!D.lineExtract&&stacked
+ const conflict=(stacked||D.gridConfirmed)&&!!cdp.count||D.gridConfirmed&&gather||D.gatherOnly&&!D.lineExtract&&!D.foldExtract&&stacked
  const inference=conflict?'Conflicting evidence':stacked?'Stacked by sort code':
   cdp.count||shot.count||gather?'Likely prestack':volume?'Unique grid · stack status unknown':'Insufficient evidence'
- const mode=D.lineExtract?'Whole-file line':gatherOrigins.has(D)?'Whole-file gather':D.gridConfirmed?'User selected stacked grid':D.gatherOnly?'User selected shot gathers':'Automatic'
+ const mode=D.foldExtract?'Whole-file fold cell':D.lineExtract?'Whole-file line':gatherOrigins.has(D)?'Whole-file gather':D.gridConfirmed?'User selected stacked grid':D.gatherOnly?'User selected shot gathers':'Automatic'
  return {shot,cdp,sort,conflict,inference,mode}
 }
 // Binary header offsets are zero-based here. Keep unsigned 64-bit words exact in JSON.
@@ -848,7 +849,7 @@ function mapGeometry(){
  }catch(e){warn(e.message)}
 }
 function decodeJob(){
- const helpers=[receiverXY,receiverLineOK,receiverSummary].map(fn=>fn.toString()).join('\n')
+ const helpers=[receiverXY,receiverLineOK,receiverSummary,makeFoldGrid,addFold,acquisitionVector].map(fn=>fn.toString()).join('\n')
  let url=URL.createObjectURL(new Blob([helpers,'\n',$('worker').textContent],{type:'text/javascript'}))
  let job=new Worker(url);URL.revokeObjectURL(url);return job
 }

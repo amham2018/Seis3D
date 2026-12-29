@@ -1,8 +1,16 @@
-# Seis3D 2.3.0 · Survey workstation
+# Seis3D 3.0.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 3.0.0 · Fold across file windows
+
+A cell can contain traces on both sides of a window boundary. In **Map → Grid QC**, **Compute fold** uses the loaded selection. Choose **Scan original file** to include every original record, ignoring edits and selection filters. This option appears for windowed fixed-record SEG-Y and SU files with an exact record layout and for linked extracts that retain access to that file. Use projected source, receiver or midpoint coordinates, or SEG-Y CDP coordinates. Confirm the CRS and units before choosing a square grid.
+
+The scan reports progress and can be cancelled. It reads blocks of up to 8 MiB or one larger record. Memory for the map grows with occupied cells. Above 300,000 occupied cells the scan stops without displaying partial coverage. Increase the cell size and retry. Check excluded coordinates and conflicting length headers before interpreting fold. The original-file CSV includes scope, fold, absolute header offset range, directional coverage and the first and last one-based source IDs per cell. These endpoints may have unrelated records between them.
+
+**Save your work before opening a cell.** Use **Find cell**, then **Open original cell**. A second pass loads matching records in file order and replaces the working data. The usual trace and sample limits apply. Oversized cells are refused in full. Export the trace map from this extract to list its members, then return to the source window. The whole-file map keeps no full list of trace IDs per bin.
 
 ## 2.3.0 · Linked fold and directional coverage
 

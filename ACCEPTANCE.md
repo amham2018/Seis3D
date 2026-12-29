@@ -1,6 +1,14 @@
-# Seis3D 2.0 import and navigation acceptance
+# Seis3D 3.0 import, navigation and acquisition acceptance
 
 The first milestone checks whether a reviewer can load the supported surveys, inspect trace identity, geometry, sampling and units, and compare evidence across datasets before processing. The checks use synthetic surveys and named public reference files. They cannot certify a separate field delivery, an arbitrary vendor implementation or an interpretation.
+
+## Acquisition checks for 3.0
+
+Run the complete suite below. The acquisition workflow requires source identity and sample agreement across file windows for shot, CDP and signed offset searches (`test_gather_search.py`), line disambiguation (`test_shot_lines.py`), scaled receiver pairs (`test_receiver.py`), azimuth sectors (`test_sector.py`) and linked fold maps (`test_fold.py`).
+
+`test_fold_scan.py` builds big-endian SEG-Y and little-endian SU with 300,009 records each. NumPy supplies matching trace IDs and sector counts. Decimal floor division with explicit rounding supplies the expected grid indices. Require two excluded records, total fold 300,007 and midpoint cell (−3, 4) containing IDs 2, 300000, 300001 and 300009 in that order. Its absolute offset range is 0–90 with three occupied sectors. Verify exported scope, extracted samples, selection preservation after cancellation or capacity failures and return to the original window offline.
+
+These fixtures exercise known linear geometry and fixed records. A shared CDP number alone cannot establish a physical midpoint. Validate field header conventions independently. Sparse synthetic cells do not establish memory requirements for dense production grids.
 
 ## Tested inputs
 
@@ -30,7 +38,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 26 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 27 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
