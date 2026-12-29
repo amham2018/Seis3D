@@ -1175,9 +1175,10 @@ function score(save=false){
 }
 function axesPanel(){
  panel('Section display',`<p>A constant velocity converts two-way travel time to approximate depth in vertical sections. Traces, picks and exports keep their source sample positions.</p>
- <div class=row>${input('vDepth','Velocity m/s · 0 for time',depthVelocity)} ${input('wigSpace','Wiggle spacing px',wiggleSpace)} ${input('wigGain','Swing ×',wiggleGain)}</div>
+ <h3>Vertical coordinates and wiggles</h3><div class=fields>${input('vDepth','Velocity (m/s)',depthVelocity)} ${input('wigSpace','Spacing (px)',wiggleSpace)} ${input('wigGain','Swing (×)',wiggleGain)}</div>
+ <small>Set velocity to zero to display travel time.</small>
  <div class=row><button class=primary onclick="saveDisplay()">Apply</button><button onclick="wiggleSpace=12;wiggleGain=1;depthVelocity=0;syncAppearance();rememberAppearance();closeLab();paint()">Defaults</button></div>
- <h3>PNG redraw</h3><div class=row>${choice('imageScale',['1×','2×','3×','4×'],1)}<button onclick="saveImage(1+num('imageScale'))">Render PNG</button></div><p>Redraws the visible canvas with scaled lines and text. Source raster and GPU sampling limits still apply.</p>`)
+ <h3>PNG redraw</h3><div class=row><label>Image scale ${choice('imageScale',['1×','2×','3×','4×'],1)}</label><button onclick="saveImage(1+num('imageScale'))">Render PNG</button></div><p>Redraws the visible canvas with scaled lines and text. Source raster and GPU sampling limits still apply.</p>`)
 }
 function saveDisplay(){
  let v=num('vDepth'),g=num('wigGain'),s=num('wigSpace')
@@ -1204,10 +1205,10 @@ function horizonPanel(){
  panel('Horizon manager',`<p>Shift-click on a vertical section to pick, or enable Pick. Click an existing sample again to remove it. Visible layers appear in sections and as projected guides on intersecting slices.</p>
  ${horizons.map((h,i)=>'<div class="row strip"><input aria-label="Show horizon '+(i+1)+'" type=checkbox '+(h.visible?'checked':'')+' onchange="horizons['+i+'].visible=this.checked;paint()"><i class=swatch style="background:'+h.color+'"></i><span>'+escapeText(h.name)+'</span><small>'+Object.keys(h.values).length+' picks</small><button class="push '+(active===i?'primary':'')+'" onclick="activateHorizon('+i+');horizonPanel()">'+(active===i?'Active':'Select')+'</button></div>').join('')}
  <div class=row><input type=text id=hName maxlength=48 placeholder="Horizon name"><button onclick="nameHorizon(true)">Add</button><button onclick="nameHorizon(false)">Rename active</button></div>
- <div class=row>Snap ${choice('snapMode',['Off','Peak','Trough','Largest |amplitude|'],snap)} ${input('snapGate','± samples',snapGate,1)} <button onclick="startPicking()">Pick in section</button></div>
+ <h3>Event tracking</h3><div class=fields><label>Snap ${choice('snapMode',['Off','Peak','Trough','Largest |amplitude|'],snap)}</label> ${input('snapGate','± samples',snapGate,1)}</div><div class=row><button onclick="startPicking()">Pick in section</button></div>
  <div class=row><button onclick="fillHorizon()">Fill between picks</button><button onclick="undoPicks()">Undo</button><button onclick="clearCurrent();horizonPanel()">Clear active</button><button onclick="horizonMap()">Map active</button></div>
  <p>Fill follows linear interpolation along the displayed trace order with optional event snap. Only bounded gaps are filled. Map units are ${D.dt?'ms':'sample index'}.</p>
- <div class=row><button onclick="horizonCSV()">Export all CSV</button><label>Import CSV <input type=file accept=".csv" id=hFile onchange="importPicks(this.files[0])"></label></div>
+ <h3>Exchange</h3><div class=row><button onclick="horizonCSV()">Export all CSV</button><label>Import CSV <input type=file accept=".csv" id=hFile onchange="importPicks(this.files[0])"></label></div>
  <small>Save before opening another survey or changing regions. CSV uses one-based trace numbers and zero-based samples. Verify that source and target match.</small>`)
 }
 function activateHorizon(i){
@@ -1410,20 +1411,22 @@ function drawRuler(a,b,w,h,m,n,id){
 function segyDialog(f){
  const formats=[0,1,2,3,5,6,8,10,11,16,7,9,12,15]
  panel('Open SEG-Y',`<p>${escapeText(f.name)} · ${numberText(f.size/1e6)} MB</p>
- <div class=row><button class=primary id=readSegy>Load</button><button id=skipSegy>Skip · use defaults</button></div>
  <form id=segySettings>
- <label>Geometry ${choice('geometry',['Auto-detect','Shot gathers','3D stacked volume'],$('importMode').selectedIndex)}</label>
- <div class=row>${input('lineByte','Inline',189,1)}${input('crossByte','Crossline',193,1)}</div>
+ <h3>Geometry and trace headers</h3>
+ <label class=singleField>Geometry ${choice('geometry',['Auto-detect','Shot gathers','3D stacked volume'],$('importMode').selectedIndex)}</label>
+ <div class=fields>${input('lineByte','Inline byte',189,1)}${input('crossByte','Crossline byte',193,1)}</div>
  <small>Trace header bytes 1–240 · signed 32-bit. Try 9 / 21 for legacy grids if documented.</small>
- <div class=row><label>Revision ${choice('revision',['Auto','Rev 0','Rev 1','Rev 2','Rev 2.1'])}</label>
+ <h3>File layout</h3>
+ <div class=fields><label>Revision ${choice('revision',['Auto','Rev 0','Rev 1','Rev 2','Rev 2.1'])}</label>
  <label>Byte order ${choice('endian',['Auto','Big','Little'])}</label></div>
  <details><summary>Record layout overrides</summary>
  <p>Leave blank to read the file headers. A sample count forces fixed records.</p>
- <label>Samples ${choice('encoding',['Auto','1 IBM32','2 Int32','3 Int16','5 IEEE32','6 IEEE64','8 Int8','10 UInt32','11 UInt16','16 UInt8','7 Int24','9 Int64','12 UInt64','15 UInt24'])}</label>
- <div class=row>${input('sampleCount','Samples / trace','',1)}${input('sampleInterval','Interval (µs)')}</div>
- ${input('firstByte','First trace byte (1-based)','',1)}</details></form>
+ <label class=singleField>Sample format ${choice('encoding',['Auto','1 IBM32','2 Int32','3 Int16','5 IEEE32','6 IEEE64','8 Int8','10 UInt32','11 UInt16','16 UInt8','7 Int24','9 Int64','12 UInt64','15 UInt24'])}</label>
+ <div class=fields>${input('sampleCount','Samples / trace','',1)}${input('sampleInterval','Interval (µs)')}
+ ${input('firstByte','First trace byte (1-based)','',1)}</div></details></form>
  <p id=layoutInfo aria-live=polite></p><div id=traceExamples></div>
- <details><summary>Text header</summary><pre id=segyText style="overflow:auto;max-height:16em"></pre></details>`)
+ <details><summary>Text header</summary><pre id=segyText style="overflow:auto;max-height:16em"></pre></details>
+ <div class=actions><button id=skipSegy>Skip · use defaults</button><button class=primary id=readSegy>Load</button></div>`)
  const mode=$('importMode').selectedIndex
  let job
  const settings=$('segySettings')

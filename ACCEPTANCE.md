@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 33 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 34 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -111,3 +111,7 @@ Run `python test_spectral.py http://127.0.0.1:8173/` with the local workstation 
 ## 4.2.0 spectral phase
 
 The same spectral test now checks exported phase against a circularly shifted NumPy FFT and a 25 Hz cosine with an initial phase of 179.9°. Require less than 0.01° wrapped error, identical missing masks and correct raw and phase cursor units. Cases cover polarity reversal, gain scaling, weak coefficients, silence, DC and a gap at the start of the second output tile.
+
+## 4.3.0 interface
+
+Run `python test_interface.py http://127.0.0.1:8173/` on the local workstation server. Chromium goes offline after startup. Check preview and Escape, drag and maximize with a pending parameter, saved settings after reload, defaults, gate QC and the 8,568 traces included by inline limits 1020–1070. Verify the main forms fit 390 and 1024 px widths at 16 px with spacious controls. Browser testing does not establish native Windows behavior.

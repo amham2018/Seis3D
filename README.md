@@ -1,8 +1,18 @@
-# Seis3D 4.2.0 · Survey workstation
+# Seis3D 4.3.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.3.0 · Workstation interface and parameter windows
+
+Open **Setup → Interface** in the top bar or use **Ctrl+,** (Command+, where available). Preview the theme, interface font, 12–16 px text, numeric font, control spacing, table bands and command bar labels. **Save settings** stores these choices in the current browser profile. Escape, Cancel or leaving the page discards the preview. **Restore defaults** previews the default appearance. Save to keep it. The **App** button opens installation and offline checks.
+
+Drag a desktop title bar to move a window. Double-click the title bar or use its square button to maximize and restore. The title and validation messages stay in view as long forms scroll. Check **Process → Processing**, **Survey → Filter & sort**, **QC → Sample gate and planned grid** and the SEG-Y header preview for grouped parameters and units.
+
+Fonts fall back to locally available faces. The text controls apply to the workstation interface. Plot labels and exported graphics retain their renderer settings. Seismic and map palettes are separate. Dragging is available above 600 px viewport width.
+
+[Illustrated workstation guide](docs/feature-log/4.3.0.pdf)
 
 ## 4.2.0 · Spectral phase
 

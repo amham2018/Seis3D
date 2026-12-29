@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-29 | [4.3.0 PDF](4.3.0.pdf) | Customize the workspace and navigate parameter windows |
 | 2026-12-29 | [4.2.0 PDF](4.2.0.pdf) | Inspect center-referenced phase at 25 Hz |
 | 2026-12-29 | [4.1.0 PDF](4.1.0.pdf) | Generate and inspect a 30 Hz amplitude volume |
 | 2026-12-29 | [4.0.0 PDF](4.0.0.pdf) | Scan a sample gate across windows and export trace RMS |

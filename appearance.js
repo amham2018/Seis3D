@@ -60,6 +60,92 @@ function setTheme(i,save=true){
  $('themeToggle').title='Theme · '+name
  if(save){rememberAppearance();paint()}
 }
+// Store interface choices separately from survey, palette and rendering state.
+const uiKey='seis3d.interface.v1'
+const uiFonts=['"Segoe UI",system-ui,sans-serif','Arial,"Liberation Sans",sans-serif','Verdana,"DejaVu Sans",sans-serif','"Cascadia Mono",Consolas,"Liberation Mono",monospace']
+const uiOptions={
+ font:['System UI','Arial','Verdana','Monospace'],
+ size:['12 px','13 px','14 px','15 px','16 px'],
+ digits:['Monospace','Interface font'],
+ density:['Compact','Standard','Spacious'],
+ toolbar:['Adaptive labels','Icons only'],
+ rows:['Ruled','Alternating bands']
+}
+const uiDefaults={font:0,size:1,digits:0,density:1,toolbar:0,rows:0}
+let uiState={...uiDefaults}
+function applyInterface(values){
+ const b=document.body,s=b.style
+ s.setProperty('--ui',uiFonts[values.font])
+ s.setProperty('--type',12+values.size+'px')
+ s.setProperty('--digits',values.digits?'var(--ui)':uiFonts[3])
+ s.setProperty('--field',[24,28,34][values.density]+'px')
+ s.setProperty('--space',[4,7,10][values.density]+'px')
+ b.classList.toggle('iconTools',values.toolbar===1)
+ b.classList.toggle('banded',values.rows===1)
+}
+function loadInterface(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(uiKey))
+  for(const [key,list] of Object.entries(uiOptions)){
+   if(Number.isInteger(saved?.[key])&&list[saved[key]])uiState[key]=saved[key]
+  }
+ }catch{}
+ applyInterface(uiState)
+}
+function setupNav(interfacePage){
+ return `<div class=setupNav aria-label="Setup pages">
+ <button aria-pressed="${interfacePage}" onclick="interfacePanel()">Interface</button>
+ <button aria-pressed="${!interfacePage}" onclick="workstationPanel()">Installation &amp; offline</button></div>`
+}
+function interfacePanel(){
+ const initial=themeIndex
+ const field=(key,label)=>'<label>'+label+choice('ui_'+key,uiOptions[key],uiState[key])+'</label>'
+ panel('Workstation setup',setupNav(true)+`
+ <h3>Appearance</h3>
+ <div class=fields>
+ <label>Theme ${choice('ui_theme',themes.map(t=>t[0]),initial)}</label>
+ ${field('density','Control spacing')}
+ ${field('font','Interface font')}${field('size','Text size')}
+ ${field('digits','Numeric values')}${field('rows','Table rows')}
+ </div>
+ <h3>Workspace</h3>
+ <div class=fields>${field('toolbar','Command bar')}
+ <div class=typeSample aria-label="Type preview">Inline <b>1063</b> <span>664 ms</span></div></div>
+ <p>Changes preview immediately. Save to keep them on this device. Seismic and map palettes stay independent.</p>
+ <div class=actions><button id=uiDefaults>Restore defaults</button><button class=push onclick="closeLab()">Cancel</button><button class=primary id=uiSave>Save settings</button></div>`)
+ const body=lab.querySelector('.windowBody')
+ const draft={...uiState}
+ let saved=false
+ function preview(){
+  for(const key of Object.keys(uiOptions))draft[key]=num('ui_'+key)
+  applyInterface(draft);setTheme(num('ui_theme'),false);paint()
+ }
+ body.onchange=preview
+ $('uiDefaults').onclick=()=>{
+  for(const [key,value] of Object.entries(uiDefaults))$('ui_'+key).value=value
+  $('ui_theme').value=0;preview()
+ }
+ function revert(){
+  if(saved)return
+  saved=true
+  applyInterface(uiState);setTheme(initial,false);paint()
+ }
+ // Native Escape and programmatic closes both discard a preview.
+ lab.addEventListener('close',function finish(){
+  if(body.isConnected&&lab.open)return
+  lab.removeEventListener('close',finish)
+  revert()
+ })
+ const tabs=body.querySelectorAll('.setupNav button')
+ tabs[0].onclick=null
+ tabs[1].onclick=()=>{revert();workstationPanel()}
+ $('uiSave').onclick=()=>{
+  preview()
+  try{localStorage.setItem(uiKey,JSON.stringify(draft))}
+  catch{return warn('Preferences could not be saved. Check local storage permissions.')}
+  uiState=draft;saved=true;rememberAppearance();closeLab();say('Workstation settings saved')
+ }
+}
 function themePanel(){
  panel('App theme','<p>Choose a workspace color. Seismic amplitudes and map colors stay independent.</p><div class="samples themes">'+themes.map(([name,bg,panel,ctrl,ink,mut,accent],i)=>
  '<button aria-pressed="'+(i===themeIndex)+'" onclick="setTheme('+i+');themePanel()"><span style="background:'+bg+'"><i style="background:'+panel+';border-right:1px solid '+ctrl+'"></i><svg viewBox="0 0 100 36" aria-hidden="true"><path fill="none" stroke="'+accent+'" stroke-width="2" d="M0 19h10l4 -5 5 10 7 -20 7 27 6 -19 7 10 6 -5 8 2 6 -7 6 14 6 -20 6 17 5 -4h11"/></svg></span>'+name+'</button>').join('')+'</div>')
@@ -246,6 +332,7 @@ function drawWiggles(a,b,w,h,m,n,get){
  $('wigNote').textContent=spacing+info+(fillBoost>1?' · Display fit ×'+Number(fillBoost.toPrecision(3)):'')
 }
 function loadAppearance(){
+ loadInterface()
  let pref={}
  try{pref=JSON.parse(localStorage.getItem(prefsKey))||{}}catch{}
  const between=(k,l,h,f)=>Number.isFinite(pref[k])&&pref[k]>=l&&pref[k]<=h?pref[k]:f
@@ -372,7 +459,7 @@ const syncDesktop=(()=>{
   entry('Color palette…',()=>palettePanel(tab===4)),tool(6),entry('Save display PNG',()=>snapshot())]
  const groups={
   File:()=>[entry('Open survey…',()=>$('file').click(),'Ctrl+O'),tool(1),entry('Local cache…',library),
-   entry('Cache current survey',saveCache,'',$('save').disabled),null,tool(13),entry('Load demo survey',()=>demo()),null,entry('Workstation setup…',workstationPanel)],
+   entry('Cache current survey',saveCache,'',$('save').disabled),null,tool(13),entry('Load demo survey',()=>demo()),null,entry('Workstation setup…',interfacePanel,'Ctrl+,')],
   Survey:()=>[tool(0),tool(2),tool(3),null,tool(7),tool(14),tool(4)],
   View:()=>[...views.map((_,i)=>view(i)),null,...slices(),section(2,'Shot gather'),section(3,'All traces'),null,...modes()],
   QC:()=>[tool(8),entry('Sample gate and planned grid…',()=>{qc();reviewGate();$('gateA').focus()},'',D.preview),
@@ -381,7 +468,7 @@ const syncDesktop=(()=>{
   Process:()=>[tool(9),tool(10),tool(12),null,...[['Moveout',gatherPanel],['Velocity analysis',velocityPanel]].map(([s,f])=>entry(s,()=>{sectionType=2;switchTab(1);f()},'',!shots.length||D.preview))],
   Interpret:()=>[tool(5),tool(15),tool(4)],
   Window:()=>[entry(document.body.classList.contains('focusDisplay')?'Show survey explorer':'Hide survey explorer',toggle,'F9',narrow.matches),
-   entry('Reset pane layout',defaults),null,tool(6),entry('Theme…',themePanel),entry('Workstation setup…',workstationPanel)]
+   entry('Reset pane layout',defaults),null,tool(6),entry('Theme…',themePanel),entry('Workstation setup…',interfacePanel,'Ctrl+,')]
  }
  let owner=null
  function close(focus=false){
@@ -501,6 +588,7 @@ const syncDesktop=(()=>{
   if(e.target===split&&['ArrowLeft','ArrowRight','Home'].includes(key)){
    stop();width(key==='Home'?264:parseInt(split.getAttribute('aria-valuenow'))+(key==='ArrowLeft'?-12:12));storeDock();return
   }
+  if(key===','&&(e.ctrlKey||e.metaKey)){stop();interfacePanel();return}
   if(key==='F10'&&!e.shiftKey){stop();menus.firstChild.focus();return}
   if(e.target.matches('input,textarea,select'))return
   if(key==='F9'&&!narrow.matches){stop();toggle();stage.focus({preventScroll:true})}

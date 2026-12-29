@@ -164,23 +164,80 @@ function attribute(j,i){
  return i==28?Math.abs(val(j,5)):i==29?(sx+gx)/2:(sy+gy)/2
 }
 const lab=$('lab'),closeLab=()=>lab.close(),num=id=>Number($(id).value)
+// Keep the title and validation messages in view while tables and forms scroll.
+function windowFrame(dialog,title,html){
+ dialog.style.removeProperty('width')
+ center()
+ dialog.classList.remove('expanded')
+ dialog.setAttribute('aria-labelledby',dialog.id+'Title')
+ dialog.innerHTML=`<div class=windowBar>
+ <svg viewBox="0 0 24 20" aria-hidden="true"><path d="M0 10h4l2-5 3 13 4-16 3 12 2-4h6"/></svg>
+ <h2 id="${dialog.id}Title"></h2>
+ <button class=expandWindow aria-label="Maximize window" title="Maximize window"><i></i></button>
+ <button class=close aria-label="Close" title="Close (Esc)">×</button></div>
+ <div class=windowBody tabindex="-1">${html}</div>`+(dialog===lab?'<output role=alert id=warning></output>':'')
+ const bar=dialog.firstElementChild,expand=bar.querySelector('.expandWindow')
+ bar.querySelector('h2').textContent=title
+ bar.querySelector('.close').onclick=()=>dialog.close()
+ function center(){
+  for(const k of ['margin','left','top','right','bottom'])dialog.style.removeProperty(k)
+ }
+ expand.onclick=()=>{
+  center()
+  const full=dialog.classList.toggle('expanded')
+  expand.title=full?'Restore window':'Maximize window'
+  expand.setAttribute('aria-label',expand.title)
+ }
+ bar.ondblclick=e=>{if(!e.target.closest('button'))expand.click()}
+ let dx,dy
+ bar.onpointerdown=e=>{
+  if(e.button!==0||e.target.closest('button')||dialog.classList.contains('expanded')||innerWidth<=600)return
+  const rect=dialog.getBoundingClientRect()
+  dx=e.clientX-rect.left;dy=e.clientY-rect.top
+  bar.setPointerCapture(e.pointerId)
+ }
+ bar.onpointermove=e=>{
+  if(!bar.hasPointerCapture(e.pointerId))return
+  Object.assign(dialog.style,{margin:'0',right:'auto',bottom:'auto',
+   left:Math.max(0,Math.min(innerWidth-dialog.offsetWidth,e.clientX-dx))+'px',
+   top:Math.max(0,Math.min(innerHeight-dialog.offsetHeight,e.clientY-dy))+'px'})
+ }
+ // Recenter when the content grows past the edge or the viewport shrinks.
+ const fit=()=>{
+  if(dialog.open&&dialog.style.top){
+   const rect=dialog.getBoundingClientRect()
+   if(rect.right>innerWidth+1||rect.bottom>innerHeight+1)center()
+  }
+ }
+ dialog.stopFit?.()
+ const observer=new ResizeObserver(fit)
+ observer.observe(dialog)
+ window.addEventListener('resize',fit)
+ dialog.stopFit=()=>{observer.disconnect();window.removeEventListener('resize',fit)}
+ dialog.onclose=()=>{if(!dialog.open)dialog.stopFit()}
+ if(!dialog.open)dialog.showModal()
+ dialog.querySelector('.windowBody').focus({preventScroll:true})
+ dialog.scrollTop=0
+}
 function panel(title,html){
- lab.style.removeProperty('width')
- lab.innerHTML='<button class=close onclick="closeLab()">Close</button><h2>'+title+'</h2>'+html+'<output id=warning></output>'
- if(!lab.open)lab.showModal();lab.scrollTop=0
+ windowFrame(lab,title,html)
 }
 function warn(msg){if(lab.open)$('warning').textContent=msg;else say(msg)}
-function input(id,title,value='',step='any'){return '<label>'+title+' <input type=number id="'+id+'" value="'+value+'" step="'+step+'"></label>'}
+function input(id,title,value='',step='any'){return '<label class=parameter>'+title+' <input type=number id="'+id+'" value="'+value+'" step="'+step+'"></label>'}
 function choice(id,items,index=0){return '<select id="'+id+'">'+items.map((s,i)=>'<option value="'+i+'" '+(i==index?'selected':'')+'>'+s.replaceAll('<','&lt;')+'</option>').join('')+'</select>'}
 function listFields(id,idx){
  return '<select id="'+id+'">'+[...D.shape?[20,21,16,24,25,26,31]:fields.keys(),-1].map(i=>'<option value="'+i+'" '+(i==idx?'selected':'')+'>'+(i==-1?'Trace number':fields[i][0])+'</option>').join('')+'</select>'
 }
 const metric=(j,k)=>k<0?j+1+(D.offset||0):val(j,k)
 function queryPanel(){
- panel('Select traces',`<p>Combine inclusive ranges. Leave bounds empty to ignore them. The selection controls the table, map, All traces section, processing exports and QC.</p>
- ${[0,1,2].map(i=>'<div class=row>'+listFields('q'+i,[-1,20,21][i])+input('from'+i,'Min')+input('to'+i,'Max')+'</div>').join('')}
- <div class=row>Sort by ${listFields('sortBy',-1)} ${choice('direction',['Ascending','Descending'])}</div>
- <div class=row><button class=primary onclick="filterTraces()">Apply</button><button onclick="chooseAll()">Clear</button><button onclick="distribution()">Histogram of first field</button></div><div id=hist></div>`)
+ panel('Select traces',`<h3>Inclusive ranges</h3>
+ <div class=rangeGrid><strong>Trace field</strong><strong>Minimum</strong><strong>Maximum</strong>
+ ${[0,1,2].map(i=>listFields('q'+i,[-1,20,21][i])+'<input type=number step=any id=from'+i+' aria-label="Minimum '+(i+1)+'"><input type=number step=any id=to'+i+' aria-label="Maximum '+(i+1)+'">').join('')}</div>
+ <p>Leave a bound blank to keep that end open.</p>
+ <h3>Sort order</h3><div class=fields><label>Sort by ${listFields('sortBy',-1)}</label><label>Direction ${choice('direction',['Ascending','Descending'])}</label></div>
+ <p>Selection applies to the trace table, map, All traces section, exports and QC.</p>
+ <div id=hist></div><div class=actions><button onclick="distribution()">First field histogram</button><button class=push onclick="chooseAll()">Clear</button><button class=primary onclick="filterTraces()">Apply</button></div>`)
+ for(let i=0;i<3;i++)$('q'+i).setAttribute('aria-label','Trace field '+(i+1))
 }
 function distribution(){
  let k=num('q0'),data=pool.map(j=>metric(j,k)).filter(Number.isFinite).sort((a,b)=>a-b)
@@ -263,7 +320,7 @@ function qc(){
  ${headerMode(D)==='Acquisition'?'<button onclick="shotReview()">Shot gather QC</button><button id=sectorQC onclick="sectorPanel()">Offset &amp; azimuth</button>':''}
  ${D.format==='ZGY'?'<button onclick="surveyPanel()">Grid footprint</button>':''}
  ${selectionCoverage?.render()||''}
- <table>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
+ <h3>Screening results</h3><table class=screening>${Object.entries(issues).map(([key,v],i)=>'<tr><th>'+key+'</th><td>'+v.length+'</td><td><button '+(!v.length?'disabled':'')+' onclick="usePool(Object.values(issues)['+i+'])">Inspect</button></td></tr>').join('')}</table>
  <p>Flags are screening checks. Repeated bins use the entire loaded window and can be expected in prestack data. Empty bins exclude wholly absent lines.</p>
  <div class=row><button onclick="reviewGate()">Sample gate & planned grid</button><button onclick="surveyLocation()">Earth map</button></div><div id=extraStats></div>
  <details><summary>Client report · printable HTML</summary>
@@ -298,8 +355,10 @@ function report(){
 function editPanel(){
  if(D.shape)return say('This array has no SEG-Y headers')
  panel('Trace header editor',`<p>Define the custom field or replace its raw value across ${pool.length} selected traces. Geometry and timing fields are protected. Export a copy to retain changes.</p>
- <div class=row>${input('byte','Byte',custom,1)} ${choice('typ',types,types.indexOf(dtype))} ${input('mult','Scale',factor)}</div>
+ <h3>Field definition</h3>
+ <div class=fields>${input('byte','Start byte',custom,1)}<label>Data type ${choice('typ',types,types.indexOf(dtype))}</label>${input('mult','Scale',factor)}</div>
  <div class=row><button onclick="defineField()">Set field</button><button onclick="saveTemplate()">Save template</button><button onclick="useTemplate()">Load template</button></div>
+ <h3>Selected headers</h3>
  <div class=row>${input('replacement','Raw value')}<button onclick="editValues()">Replace selected</button><button onclick="undoEdit()">Undo</button></div>`)
 }
 function definition(){
@@ -529,20 +588,23 @@ function transform(values,n,dt,opt){
 }
 let processor=null,originalClip=1,newClip=1
 function processPanel(attributes=false){
- panel(attributes?'Generate attributes':'Trace processing',`<p>Recompute the entire loaded window from original samples. Toggle original with B. Export the active result from Export.</p>
- <div class=row><label>Output ${choice('attr',attributeNames,attributes?7:0)}</label></div>
- <div id=windowTools>${input('windowRadius','Radius in samples',Math.min(8,D.n-1),1)}<p id=attributeHelp></p></div>
- <div id=spectralTools hidden>
- <div class=row>${input('spectralRadius','Radius (samples)',Math.min(25,Math.floor((D.n-1)/2)),1)} ${input('spectralBin','Frequency bin',Math.max(1,Math.min(6,Math.floor((D.n-1)/2)-1)),1)}</div>
+ panel(attributes?'Generate attributes':'Trace processing',`
+ <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window</div>
+ <label class=singleField>Output ${choice('attr',attributeNames,attributes?7:0)}</label>
+ <div id=windowTools><h3>Analysis window</h3><div class=fields>${input('windowRadius','Radius (samples)',Math.min(8,D.n-1),1)}</div><p id=attributeHelp></p></div>
+ <div id=spectralTools hidden><h3>Spectral window</h3>
+ <div class=fields>${input('spectralRadius','Radius (samples)',Math.min(25,Math.floor((D.n-1)/2)),1)} ${input('spectralBin','Frequency bin',Math.max(1,Math.min(6,Math.floor((D.n-1)/2)-1)),1)}</div>
  <p><strong id=spectralInfo aria-live=polite></strong></p>
  <small id=spectralHelp></small></div>
- <div id=filterTools><small>FFT cutoffs in Hz. Zero means off. AGC takes precedence over full-trace RMS.</small>
- <div class=row>${input('dtp','Interval ms',D.dt||1)} ${input('agc','AGC ms',0)} ${input('tg','Gain (1+t)ⁿ',0)}</div>
- <div class=row><label><input type=checkbox id=dc> Remove DC</label><label><input type=checkbox id=rms> RMS normalize</label></div>
- <div class=row>${input('low','Low Hz',0)} ${input('high','High Hz',0)} ${input('notch','Notch Hz',0)} ${input('band','Width Hz',4)}</div>
- <div class=row>${input('phase','Phase °',0)}</div></div>
- <div id=clipTools class=row>${input('percent','Clip percentile',99)}<button onclick="clip=percentClip(processed||D.values,num('percent'));paint();closeLab()">Set clip only</button></div>
- <div class=row><button class=primary onclick="applyProcess()">Apply</button><button onclick="toggleProcess()">Compare A / B</button><button onclick="clearProcess()">Restore original</button></div>`)
+ <div id=filterTools><h3>Sampling and gain</h3>
+ <div class=fields>${input('dtp','Interval (ms)',D.dt||1)}${input('agc','AGC (ms)',0)}${input('tg','Gain (1+t)ⁿ',0)}${input('phase','Phase (°)',0)}
+ <label><input type=checkbox id=dc> Remove DC</label><label><input type=checkbox id=rms> Normalize RMS</label></div>
+ <small>AGC takes precedence over full-trace RMS normalization.</small>
+ <h3>Frequency filter</h3><div class=fields>${input('low','Low cut (Hz)',0)}${input('high','High cut (Hz)',0)}${input('notch','Notch (Hz)',0)}${input('band','Width (Hz)',4)}</div>
+ <small>Set a cutoff or notch frequency to zero to disable it.</small></div>
+ <div id=clipTools><h3>Display</h3><div class=fields>${input('percent','Clip percentile',99)}<div class=row><button onclick="clip=percentClip(processed||D.values,num('percent'));paint();closeLab()">Set clip only</button></div></div></div>
+ <p>Press B to compare with the original. Export uses the active result.</p>
+ <div class=actions><button onclick="clearProcess()">Restore original</button><button class=push onclick="toggleProcess()">Compare A / B</button><button class=primary onclick="applyProcess()">Apply</button></div>`)
  $('spectralTools').oninput=spectralSettings
  $('attr').onchange=attributeControls
  attributeControls()
@@ -851,13 +913,16 @@ function traceMap(){
  download(new Blob([rows.join('\n')],{type:'text/csv'}),'trace-map.csv')
 }
 function exportPanel(){
- panel('Export & cache',`<p>${pool.length} traces in selection order. Sample indices start at zero and include the final sample. Exported samples · ${processed?escapeText(pipeline):'original amplitudes'}. Rectangular ordered 3D selections retain cube shape in NumPy. Other selections use trace and sample axes. Download the trace map for source IDs.</p>
- <div class=row>${input('begin','From',0,1)} ${input('end','Through',D.n-1,1)} ${input('exportDt','Interval µs',Number((D.dt*1000).toPrecision(12)),'any')}</div>
+ panel('Export & cache',`<div class=scopeLine><strong>${pool.length.toLocaleString('en-US')} traces</strong> Selection order · ${processed?escapeText(pipeline):'Original amplitudes'}</div>
+ <h3>Sample range</h3><div class=fields>${input('begin','First sample',0,1)}${input('end','Last sample',D.n-1,1)}${input('exportDt','Interval (µs)',Number((D.dt*1000).toPrecision(12)),'any')}</div>
+ <p>Indices start at zero and include both endpoints.</p>
+ <h3>Trace data</h3>
  <div class=row><button onclick="exportData('sgy')">SEG-Y IEEE</button><button onclick="exportData('ibm')">SEG-Y IBM</button><button onclick="exportData('npy')">NumPy</button><button onclick="csv()">Header CSV</button><button onclick="traceMap()">Trace map</button></div>
+ <small>Rectangular ordered 3D selections retain cube shape in NumPy. Other selections use trace and sample axes. Download the trace map for source IDs.</small>
  <section><h3>NumPy with survey axes</h3>
  <p>Save a regular line or grid in loaded order. The pair uses the survey sampling and selected sample bounds. Extract the ZIP and open both files together. Acquisition headers and world coordinates are excluded.</p>
  <button class=primary id=savePair onclick="exportData('pair')">Download NPY + axes (.zip)</button> <output id=pairDetails aria-live=polite></output></section>
- <div class=row><button onclick="geo()">GeoJSON points</button><button onclick="portable()">Save .s3dc</button></div>
+ <h3>Locations and portable cache</h3><div class=row><button onclick="geo()">GeoJSON points</button><button onclick="portable()">Save .s3dc</button></div>
  <p>SEG-Y writes a new rev 1 file with standard 240-byte trace headers, ${D.shape||!D.little?"big":"little"}-endian byte order and a regenerated text header. Extended metadata is excluded. ${D.su?'SU bytes 181–240 are omitted except for explicitly mapped grid values.':''} Verify output before use.</p>
  <p>Portable cache includes the loaded window, current headers and original amplitudes, independent of selection. Use Open file to restore.</p>`)
 }
@@ -997,7 +1062,22 @@ function syncSliceCursor(){
  const j=at(B,A)
  for(const k of [2,5])$('tabs').children[k].disabled=j<0
  if(j>=0)trace=j
- $('linkedReadout').textContent=describeSample(B,A,Z)
+ const readout=$('linkedReadout')
+ const summary=describeSample(B,A,Z)
+ if(readout.dataset.summary!==summary){
+  readout.dataset.summary=summary
+  const position=document.createElement('span')
+  position.textContent=slicePosition(Z)+(D.depthStep||D.dt?' · Sample '+Z:'')
+  readout.replaceChildren(position)
+  function row(label,value){
+   const line=document.createElement('span'),number=document.createElement('b')
+   const key=document.createElement('span')
+   key.textContent=label;number.textContent=value
+   line.append(key,' ',number);readout.append(line)
+  }
+  if(j<0)row('Missing bin','—')
+  else{row('Source trace',sourceId(j));row(sampleQuantity(),sliceAmplitude(j,Z))}
+ }
  return j
 }
 // Invert the same affine basis used to draw a face. Skip edge-on faces.
@@ -1183,10 +1263,10 @@ function playShots(){
 function gatherPanel(){
  if(D.shape||timingIssue||!D.dt||D.variable)return say('Gather processing requires consistent SEG-Y / SU timing')
  panel('Gather processing',`<p>Preview one shot with header offsets in distance units. Use velocity in the same units per second. Each operation starts from original samples. Out-of-range samples are muted.</p>
- <div class=row>${choice('move',['Linear moveout','Normal moveout','Early linear mute','F–K fan pass','Linear Radon preview'])}</div>
- <div class=row>${input('vel','Velocity',1500)} ${input('intercept','Intercept ms',0)} ${input('space','Spacing',12.5)}</div>
+ <label class=singleField>Operation ${choice('move',['Linear moveout','Normal moveout','Early linear mute','F–K fan pass','Linear Radon preview'])}</label>
+ <h3>Gather parameters</h3><div class=fields>${input('vel','Velocity',1500)} ${input('intercept','Intercept ms',0)} ${input('space','Spacing',12.5)}</div>
  <p>F–K passes apparent speeds at or above the velocity cutoff. Requires evenly spaced traces in displayed order. Radon uses signed offset and 101 trial slopes between ±1/velocity.</p>
- <button class=primary onclick="gatherProcess()">Calculate</button> <button onclick="clearProcess()">Restore</button><div id=radon></div>`)
+ <div id=radon></div><div class=actions><button onclick="clearProcess()">Restore</button><button class=primary onclick="gatherProcess()">Calculate</button></div>`)
 }
 function gatherProcess(){
  const ids=gather(),vel=num('vel'),t0=num('intercept'),dx=num('space'),kind=num('move'),n=D.n,dt=D.dt
@@ -1342,10 +1422,10 @@ function drawRose(all,selected){
 
 function mapTools(){
  panel('Map analysis',`<p>Grid statistics use the current selection. XY measurements assume projected linear coordinates. No automatic CRS conversion.</p>
- <div class=row>Coordinates ${choice('points',['Source','Receiver','CDP','Midpoint'],coords>=1&&coords<=3?coords-1:2)}</div>
- <div class=row>${input('leftTrace','From trace',1)} ${input('rightTrace','To trace',D.count)} <button onclick="measureDistance()">Measure</button></div>
- <div class=row>${input('originX','Origin X',0)}${input('originY','Origin Y',0)}${input('cell','Cell size',25)}
- <button id=computeFold onclick="binMap()">Compute fold</button></div>
+ <label class=singleField>Coordinates ${choice('points',['Source','Receiver','CDP','Midpoint'],coords>=1&&coords<=3?coords-1:2)}</label>
+ <h3>Distance</h3><div class=fields>${input('leftTrace','From trace',1)} ${input('rightTrace','To trace',D.count)}</div><div class=row><button onclick="measureDistance()">Measure</button></div>
+ <h3>Fold grid</h3><div class=fields>${input('originX','Origin X',0)}${input('originY','Origin Y',0)}${input('cell','Cell size',25)}
+ </div><div class=row><button id=computeFold onclick="binMap()">Compute fold</button></div>
  ${gatherOrigin()?'<button id=scanFold class=primary>Scan original file</button><p><small>All original records, ignoring selections and edits. Up to 300,000 occupied cells. Opening a cell replaces unsaved work.</small></p>':''}
  <div id=mapResult></div>`)
  if($('scanFold'))$('scanFold').onclick=scanFoldFile
@@ -1708,7 +1788,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.2.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.3.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -2048,7 +2128,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.2.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.3.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -2251,9 +2331,9 @@ function scanOriginalGate(){
 function reviewGate(){
  const area=$('extraStats')
  if($('planY'))return $('planY').focus()
- area.innerHTML='<label>First sample <input id=gateA type=number value=0></label> '+input('gateB','Last sample',D.n-1,1)+
-  '<div class=row>'+input('minGate','Minimum RMS','','any')+input('maxGate','Maximum RMS','','any')+'</div><small>Zero-based samples and inclusive RMS limits. Non-finite samples are omitted. Empty gates are flagged. Scan entire file uses all samples without these limits.</small>'+
-  '<p>Optional planned grid. Enter first, last and positive step, separated by commas. Measure checks the selection. Scan entire file uses the same grid across all original records. Array axes without annotations use index positions.</p><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label> <details id=boundaryTools><summary>Boundary and exclusions · optional CSV</summary>' +boundaryControls()+'<input id=boundaryFile type=file accept=".csv,.txt"><textarea id=boundaryText aria-label="Boundary vertices" style="width:100%;font:13px monospace" rows=6 placeholder="ring,inline,crossline&#10;boundary,100,900&#10;boundary,200,900&#10;boundary,150,1100"></textarea><button id=clearBoundary>Clear boundary</button></details><button id=checkGate>Measure selection</button>'+(D.source&&isWindow()||regionSources.has(D)?'<button class=primary id=scanPlan>Scan entire file</button>':'')+'<div id=gateResult></div>'
+ area.innerHTML='<h3>Sample gate</h3><div class=fields>'+input('gateA','First sample',0,1)+input('gateB','Last sample',D.n-1,1)+
+  input('minGate','Minimum RMS','','any')+input('maxGate','Maximum RMS','','any')+'</div><small>Zero-based samples and inclusive RMS limits. Non-finite samples are omitted. Empty gates are flagged. Scan entire file uses all samples without these limits.</small>'+
+  '<h3>Planned grid (optional)</h3><p>Enter first, last and positive step, separated by commas. Measure checks the selection. Scan entire file uses the same grid across all original records. Array axes without annotations use index positions.</p><div class=fields><label>Inline <input id=planY placeholder="100,200,2"></label> <label>Crossline <input id=planX placeholder="10,50,1"></label></div> <details id=boundaryTools><summary>Boundary and exclusions · optional CSV</summary>' +boundaryControls()+'<input id=boundaryFile type=file accept=".csv,.txt"><textarea id=boundaryText aria-label="Boundary vertices" style="width:100%;font:13px monospace" rows=6 placeholder="ring,inline,crossline&#10;boundary,100,900&#10;boundary,200,900&#10;boundary,150,1100"></textarea><button id=clearBoundary>Clear boundary</button></details><button id=checkGate>Measure selection</button>'+(D.source&&isWindow()||regionSources.has(D)?'<button class=primary id=scanPlan>Scan entire file</button>':'')+'<div id=gateResult></div>'
  if($('scanPlan'))$('scanPlan').onclick=scanEntireFile
  if(D.source&&isWindow()&&!D.variable){
   $('checkGate').insertAdjacentHTML('afterend',' <button id=scanGate>Scan gate across file</button> ')

@@ -204,8 +204,181 @@ footer{padding:0 9px;height:27px}
 #dock .unit span{width:20px}
 #dock #resetAmplitude{width:auto;padding:1px 5px;min-height:20px;font:11px system-ui}
 @media(pointer:coarse){#dock .property{min-height:36px}#dock .stepper button,#dock .property input,#dock .property select{min-height:32px}}
+/* Workstation typography and density */
+body{--ui:"Segoe UI",system-ui,sans-serif;--digits:monospace;--type:13px;--field:28px;--space:7px;--minor:max(12px,calc(var(--type) - 1px));font:var(--type)/1.4 var(--ui)}
+body button,body select,body input,body textarea,body input::file-selector-button,
+#lab .samples button,#lab h3,#dock h3,#dockTitle,#dock .property,#dock .property select,
+#dock .polarity,#dock #wigControls label:has(input[type=checkbox]),#dock #resetAmplitude,#wigControls h3 button,
+#bench .grid button,#tree button,#documents #tabs button,#docName,#popup kbd,body small,body footer,
+#projectScroll table,#projectScroll td,#projectScroll th,#projectScroll button,.factGrid dl{
+ font-family:var(--ui);font-size:var(--minor);line-height:1.35}
+#dock .property input,#dataset #summary,#dock #linkedInfo,#dock #lo,#dock #hi,#panel table,#popup strong,
+body input[type=number],#lab table,#lab pre,#lab code,.typeSample b,.typeSample span{
+ font:var(--minor)/1.4 var(--digits);font-variant-numeric:tabular-nums}
+body header>svg{stroke:var(--a)}
+#menus button{padding-inline:clamp(5px,.6vw,10px)}
+#bench .grid button{height:calc(100% - 6px);border-radius:0}
+#bench .glyph{width:17px;height:17px;color:var(--mut)}
+#bench .grid button:hover .glyph{color:var(--a)}
+body.iconTools #bench button span{display:none}
+#bench{scrollbar-width:thin}
+#bench .grid{min-height:30px}
+#dock section{padding:8px 10px 10px}
+#dock h3{margin:-8px -10px 8px;padding:5px 10px;letter-spacing:0;border-block:1px solid var(--line)}
+#dock .property{min-height:calc(var(--field) + 2px)}
+#dock .property :is(button,input,select){min-height:calc(var(--field) - 4px)}
+#dock #tree button{min-height:calc(var(--field) - 3px)}
+#dock #tree{margin-left:0}
+#dock #summary{font-size:var(--minor);text-wrap:balance}
+#dock #name{font-size:var(--type)}
+#dock #linkedInfo{display:block;line-height:1.5}
+#dock select{min-height:var(--field)}
+#dock .property select{min-height:calc(var(--field) - 4px)}
+#panel td,#panel th{padding-block:calc(var(--space) - 1px)}
+.banded :is(#panel,#lab) tbody tr:nth-child(even):not(:hover) td{background:color-mix(in srgb,var(--control) 55%,var(--panel))}
+#popup{padding:3px;border-color:var(--edge);box-shadow:0 5px 16px #0004}
+#popup button{min-height:var(--field);padding:4px 10px}
+#popup kbd{font-variant-numeric:tabular-nums}
+#popup hr{margin:3px 5px}
+#popup button:focus-visible{outline-offset:-2px}
+#settingsBtn{display:flex;align-items:center;gap:5px;padding-inline:7px}
+#settingsBtn svg{width:16px;height:16px;color:var(--a)}
+@media(max-width:1120px){#settingsBtn span{display:none}}
+@media(max-width:700px){#settingsBtn{margin-left:auto}#docName{display:none}}
+@media screen{
+ dialog::backdrop{background:rgb(3 11 21 / .38)}
+ #lab,#dlg{padding:0;max-width:calc(100vw - 32px);max-height:calc(100dvh - 36px);overflow:hidden;
+  border:1px solid var(--edge);border-radius:4px;box-shadow:0 12px 40px #0005,0 2px 6px #0003;
+  font:var(--type)/1.45 var(--ui);color:var(--ink)}
+ dialog[open]{display:flex;flex-direction:column}
+ #lab{width:52em}
+ #lab:has(#ui_theme),#lab:has(#shellStatus){width:49em}
+ #lab:has(#sp),#lab:has(#segySettings){width:62em}
+ #lab.expanded,#dlg.expanded{width:calc(100vw - 16px)!important;height:calc(100dvh - 16px);max-width:none;max-height:none}
+ .windowBar{display:flex;align-items:center;gap:0;flex:none;min-height:36px;background:var(--control);color:var(--ink);
+  border-bottom:1px solid var(--edge);cursor:move;touch-action:none;user-select:none}
+ .windowBar svg{width:21px;height:18px;fill:none;stroke:var(--a);stroke-width:1.9;margin-inline:12px 9px}
+ dialog .windowBar h2,#lab .windowBar h2{font:600 calc(var(--type) + 1px)/1.3 var(--ui);margin:0 auto 0 0}
+ dialog .windowBar button,#lab .windowBar button{align-self:stretch;display:grid;place-items:center;border:none;border-radius:0;background:transparent;
+  min-width:38px;color:var(--ink);font:21px/1 var(--ui);padding:0}
+ .windowBar .expandWindow i{display:block;border:1px solid currentColor;width:11px;height:11px}
+ .expanded .expandWindow i{box-shadow:2px -2px var(--control),3px -3px currentColor;transform:translate(-1px,1px)}
+ dialog .windowBar button:hover,#lab .windowBar button:hover{background:var(--hover)}
+ dialog .windowBar button.close:hover,#lab .windowBar button.close:hover{background:#b91c2b;color:white}
+ .windowBody{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-width:0;overflow-wrap:anywhere;
+  padding:var(--space) 16px calc(var(--space) + 5px);scroll-padding:12px 0 55px}
+ #lab .windowBody p{margin:var(--space) 0;line-height:1.48}
+ #lab .windowBody h3{font:600 var(--type)/1.4 var(--ui);color:var(--ink);margin:calc(var(--space) + 8px) 0 var(--space);padding-bottom:4px;
+  border-bottom:1px solid var(--edge);letter-spacing:0;text-transform:none}
+ #lab .windowBody h3:first-child{margin-top:var(--space)}
+ #lab .windowBody section{padding:0 0 var(--space);border:0}
+ #lab .row,#dlg .row{gap:var(--space) 10px;margin:var(--space) 0}
+ #lab .row label{line-height:1.35}
+ #lab button,#dlg button,#lab select,#lab input:not([type=checkbox],[type=radio],[type=range],[type=color]){
+  min-height:var(--field);max-width:100%;font-size:var(--type);padding:3px 8px}
+ #lab button,#dlg button{font-weight:500;line-height:1.35}
+ #lab .primary{font-weight:600}
+ #lab button:disabled{opacity:.6}
+ #lab select,#lab input:not([type=checkbox],[type=radio],[type=range],[type=color]),#lab textarea{
+  min-width:0;background:var(--bg);border:1px solid var(--edge)}
+ #lab input[type=number]{font-family:var(--digits);font-variant-numeric:tabular-nums;width:8em}
+ #lab input:is([type=checkbox],[type=radio]){margin:0 5px 0 0;vertical-align:middle;width:1em;height:1em}
+ #lab :is(label,select,input,button){min-width:0;max-width:100%}
+ #lab .row>label:has(>input[type=number],>select),#lab .parameter{
+  display:inline-flex;align-items:center;gap:8px;justify-content:space-between;flex:1 1 15em}
+ #lab .row>label>select{max-width:68%}
+ #lab .row>label>input[type=number]{max-width:55%}
+ #lab .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+ #lab .fields>label,#lab .singleField{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,52%);gap:8px;align-items:center;
+  padding-block:calc(var(--space) * .55);border-bottom:1px solid var(--line);line-height:1.35}
+ #lab .fields>label>:is(input,select),#lab .singleField>:is(input,select){width:100%;max-width:100%}
+ #lab .fields label:focus-within,#lab .singleField:focus-within{color:var(--a)}
+ #lab .singleField{grid-template-columns:minmax(8em,30%) minmax(0,1fr)}
+ #lab .fields>label:has(input[type=checkbox]){display:flex;justify-content:flex-start;min-height:var(--field)}
+ #lab .fields label>input[type=checkbox]{width:1em}
+ #lab .fields label>input[type=number]{padding-right:5px}
+ #lab .typeSample{display:flex;align-items:center;justify-content:space-between;padding:0 9px;background:var(--bg);margin:4px 0;gap:5px}
+ .typeSample b{color:var(--a)}
+ #lab .actions{position:sticky;bottom:calc(-1 * var(--space) - 5px);z-index:2;display:flex;align-items:center;justify-content:flex-end;
+  gap:6px;flex-wrap:wrap;border-top:1px solid var(--edge);background:var(--panel);padding:calc(var(--space) + 3px) 16px;
+  margin:calc(var(--space) + 6px) -16px calc(-1 * var(--space) - 5px)}
+ #lab .actions button{min-width:6.5em}
+ #lab #warning{flex:none;max-height:25dvh;overflow:auto;overflow-wrap:anywhere}
+ #lab #warning:not(:empty){display:block;background:var(--control);padding:8px 16px;border-top:1px solid var(--edge)}
+ #lab .setupNav{display:flex;border-bottom:1px solid var(--edge);margin:calc(-1 * var(--space)) -16px 12px;padding:0 12px;background:var(--bg)}
+ #lab .setupNav button{border:0;border-radius:0;background:none;padding:8px 12px;color:var(--mut)}
+ #lab .setupNav button[aria-pressed=true]{color:var(--ink);box-shadow:inset 0 -2px var(--a);font-weight:600}
+ #lab .setupNav button:hover{background:var(--hover)}
+ #lab summary{cursor:pointer;padding:var(--space) 8px;background:var(--control);color:var(--ink);font-weight:500}
+ #lab details{margin:var(--space) 0}
+ #lab summary::marker{color:var(--a)}
+ #lab table{border:1px solid var(--line);overflow-wrap:normal}
+ #lab td,#lab th{padding:var(--space) 9px;border-right:1px solid var(--line);font-variant-numeric:tabular-nums}
+ #lab th{font:600 var(--minor)/1.4 var(--ui);color:var(--ink)}
+ #lab tbody th{position:static}
+ #lab .numbers{gap:1px;background:var(--line);border:1px solid var(--line)}
+ #lab .numbers>div{padding:var(--space) 10px;border-radius:0;background:var(--bg)}
+ #lab .numbers em{font:600 var(--type)/1.5 var(--digits);margin-top:1px}
+ #lab .samples{grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr));gap:5px}
+ #lab .samples button{display:flex;align-items:center;gap:7px;text-align:left;background:var(--panel);font-size:var(--minor)}
+ #lab .samples button:hover{background:var(--hover)}
+ #lab .samples button[aria-pressed=true]{background:var(--tint)}
+ #lab .samples span{width:3.3em;height:1.5em;flex:none;margin:0;border-radius:0}
+ #lab .samples button:after{margin-left:auto}
+ #lab .scopeLine{display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;padding:var(--space) 0;color:var(--mut)}
+ #lab .scopeLine strong,#lab #surveyName{color:var(--ink);font-weight:600}
+ #lab #spectralInfo{font:600 var(--type)/1.5 var(--digits);color:var(--a)}
+ #lab .rangeGrid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:var(--space);align-items:center}
+ #lab .rangeGrid :is(input,select){width:100%}
+ #lab .rangeGrid strong{font-size:var(--minor);font-weight:600}
+ #lab .rangeGrid input{text-align:right}
+ #lab .rangeGrid select{max-width:100%}
+ #lab .rangeGrid strong:not(:first-child){text-align:right}
+ #lab .rangeGrid #sortBy{grid-column:span 2}
+ #lab .windowBody>button+button,#lab #extraStats>button+button{margin-left:5px}
+ #lab .windowBody>button,#lab #extraStats>button{margin-block:3px}
+ #dlg #list .row button:first-child{flex:1;text-align:left;overflow-wrap:anywhere}
+ #dlg #list{padding-top:8px}
+}
+@media screen and (max-width:680px){
+ #lab,#dlg{max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px)}
+ .windowBody{padding-inline:12px}
+ #lab .setupNav,#lab .actions{margin-inline:-12px;padding-inline:12px}
+ #lab .fields{grid-template-columns:1fr}
+ #lab .rangeGrid{grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr));gap:4px}
+ #lab .rangeGrid :is(select,input){padding-inline:3px}
+ #lab .actions button{min-width:0;flex:auto}
+ #lab .actions{position:static}
+ #lab .numbers{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #lab td,#lab th{padding:4px}
+}
+@media print{.windowBar svg,.windowBar button{display:none}.windowBody{overflow:visible}}
+#linkedReadout>span{display:block;overflow:auto}
+#linkedReadout>span>span{display:inline-block;width:52%;vertical-align:top}
+#linkedReadout b{display:inline-block;width:calc(48% - .5em);text-align:right;vertical-align:top;font-weight:500;color:var(--ink)}
+#linkedReadout>span+span{font-family:var(--ui)}
+#linkedReadout>span+span b{font-family:var(--digits)}
+#dock summary{cursor:pointer;color:var(--a);margin-bottom:8px}
+#dock #tree button{width:100%;overflow:hidden;text-overflow:ellipsis}
+#dock #tree .glyph{margin-right:1px}
+#traceExamples{overflow-x:auto}
+#lab .screening td{padding-block:3px}
+#lab .screening td:last-child{width:7em;white-space:nowrap}
+#lab .screening td:nth-child(2){width:18%}
+#lab .screening th{padding-block:4px}
+#lab .screening button{white-space:nowrap;min-height:calc(var(--field) - 4px)}
+#lab .windowBody .scopeLine + .singleField{padding-bottom:var(--space)}
+#lab .windowBody input:focus-visible,#lab select:focus-visible{outline-offset:0}
+.windowBody:focus{outline:none}
+#lab .windowBar:focus-within .expandWindow:focus-visible{outline:1px solid var(--a);outline-offset:-3px}
+#lab .windowBody>p:first-child{margin-top:4px}
+@media screen and (max-width:950px){
+ #lab .row>label>input:not([type=checkbox],[type=radio]){max-width:100%}
+ #lab .row>label:has(>input[type=number]) input{max-width:55%}
+}
+@media(pointer:coarse){#dock .property{min-height:36px}#dock .property :is(button,input,select){min-height:32px}}
 </style>
-<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><div id=menus role=menubar aria-label="Main menu"></div><span id=docName></span><button id=themeToggle onclick="themePanel()"><i></i>Theme</button><button id=cacheButton onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet"></header><div id=bench aria-label="Workstation commands" role=toolbar><div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool id=projectList onclick="projectReview()">Project (<span id=projectCount>0</span>)</button><button id=surveyInfo onclick="surveyPanel(true)">Survey info</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="processPanel(true)">Attributes</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div></div>
+<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><div id=menus role=menubar aria-label="Main menu"></div><span id=docName></span><button id=settingsBtn title="Workstation setup (Ctrl+,)" aria-label="Workstation setup" onclick="interfacePanel()"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 4h4m4 0h10M1 10h11m4 0h3M1 16h6m4 0h8"/><circle cx="7" cy="4" r="2"/><circle cx="14" cy="10" r="2"/><circle cx="9" cy="16" r="2"/></svg><span>Setup</span></button><button id=themeToggle onclick="themePanel()"><i></i>Theme</button><button id=cacheButton onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet"></header><div id=bench aria-label="Workstation commands" role=toolbar><div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool id=projectList onclick="projectReview()">Project (<span id=projectCount>0</span>)</button><button id=surveyInfo onclick="surveyPanel(true)">Survey info</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="processPanel(true)">Attributes</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div></div>
 <div id=popup hidden role=menu></div>
 <main><aside id=dock aria-label="Survey explorer">
 <div id=dockTitle>Survey explorer<button title="Hide survey explorer" aria-label="Hide survey explorer" id=hideDock>‹</button></div><div id=status></div>
@@ -239,11 +412,11 @@ footer{padding:0 9px;height:27px}
 <input type=hidden id=vert value=100>
 <div class=property hidden id=customScale><label for=scaleValue>Scale (%)</label><input id=scaleValue type=number min=25 max=250 value=100></div>
 <label class=polarity><input type=checkbox id=flip> Reverse polarity</label></section>
-<section><h3>Import mode</h3><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button id=save onclick="saveCache()">Cache locally</button><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v4.2.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+<section><h3>Import mode</h3><details><summary>Supported formats</summary><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ or raw data. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p></details><label for="importMode">SEG-Y and SU geometry</label><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button id=save onclick="saveCache()">Cache locally</button><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v4.3.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div id=splitter tabindex=0 role=separator aria-label="Survey explorer width" aria-orientation=vertical aria-valuemin=224 aria-valuemax=420 title="Drag to resize · double-click to reset"></div>
 <div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article></main>
-<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App</button><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg><button style="float:right" onclick="$('dlg').close()">Close</button><h2>Local cache</h2><small>Stored in this browser profile. Keep your originals.</small><div id=list></div></dialog>
+<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App</button><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
 onmessage=async({data:{f,offset=0,overlay=false,options={},probe=false,lookup=null,region=null,gate=null}})=>{
 try{
@@ -941,8 +1114,8 @@ window.addEventListener('beforeinstallprompt',event=>{
 window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;installState()})
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
- panel('Workstation setup',`
- <div class=row><strong>Seis3D · 4.2.0</strong><em class=push id=windowMode></em></div>
+ panel('Workstation setup',setupNav(false)+`
+ <div class=row><strong>Seis3D · 4.3.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
@@ -974,7 +1147,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'4.2.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'4.3.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response
@@ -1005,11 +1178,13 @@ t.oncomplete=()=>{db.close();resolve(q.result)};t.onabort=()=>reject(t.error)}})
 async function saveCache(){
 try{say('Saving decoded traces…');await cache('put',D.name+' • '+new Date().toISOString(),{...D,source:null});say('Saved locally • Open Cache to reload')}catch(e){say('Cache unavailable • '+e.message)}}
 async function library(){
-try{let keys=await cache('getAllKeys'),list=$('list');list.textContent=keys.length?'':'No saved surveys.'
+try{let keys=await cache('getAllKeys')
+windowFrame($('dlg'),'Local cache','<small>Stored in this browser profile. Keep your originals.</small><div id=list></div>')
+const list=$('list');list.textContent=keys.length?'':'No saved surveys.'
 for(let k of keys){
 let r=document.createElement('div');r.className='row'
 let b=document.createElement('button');b.textContent=k;b.onclick=async()=>{try{$('dlg').close();worker?.terminate();let token=worker={terminate(){}};let d=await cache('get',k);if(worker===token)loadData(d)}catch(e){say(e.message)}}
 let del=document.createElement('button');del.textContent='Delete';del.onclick=async()=>{if(confirm('Delete this cached copy?')){await cache('delete',k);r.remove()}}
 r.append(b,del);list.append(r)}
-$('dlg').showModal()}catch(e){say(e.message)}}
+}catch(e){say(e.message)}}
 </script><script src="proj4.js"></script><script src="coordinates.js"></script><script src="earth.js"></script><script src="location.js"></script><script src="studio.js"></script><script src="interpret.js"></script><script src="appearance.js"></script><script>demo()</script></html>
