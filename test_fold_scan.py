@@ -56,6 +56,22 @@ with tempfile.TemporaryDirectory() as folder,sync_playwright() as p:
     page.reload()
     wait('D.demo')
 
+    # Navigation must preserve integers beyond 32 bits and descending Y order.
+    points = [(2**45, -3), (-7, 1), (8, 1), (-2**46, -3), (0, 9)]
+    ordered = sorted(points, key=lambda xy: (-xy[1], xy[0]))
+    result = ev("""points=>{
+        const bins=new Map()
+        points.forEach((pair,i)=>addFold(bins,pair,2**35+i,2**31,330))
+        const cells=packedFoldCells(packFold(bins))
+        return [[...cells].map(v=>[v.x,v.y]),points.map(([x,y])=>{
+            const v=cells.find(x,y)
+            return [v.i,v.first,v.last,v.far,v.mask]
+        }),!!cells.find(0,0),!!cells.find(8.5,1)]
+    }""", points)
+    assert result == [[list(pair) for pair in ordered],
+                      [[ordered.index(pair), 2**35+i, 2**35+i, 2**31, 2048]
+                       for i, pair in enumerate(points)], False, False]
+
     def grid():
         ev('switchTab(4);mapTools()')
         for k,v in [('originX','0.1'),('originY','-0.1'),('cell','0.1')]:

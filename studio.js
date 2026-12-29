@@ -1364,6 +1364,36 @@ function addFold(bins,pair,j,off,az,next){
  if(Number.isFinite(az)){v.mask|=1<<Math.floor(az/30);v.directions++}
  v.near=Math.min(v.near,off);v.far=Math.max(v.far,off);v.count++
 }
+// Sort off the UI thread. Float64 preserves safe integer grid indices and source IDs.
+function packFold(bins){
+ const rows=[...bins.values()].sort((a,b)=>b.y-a.y||a.x-b.x)
+ const data=new Float64Array(rows.length*9)
+ let p=0
+ for(const v of rows){
+  data[p++]=v.x;data[p++]=v.y;data[p++]=v.first;data[p++]=v.last
+  data[p++]=v.count;data[p++]=v.near;data[p++]=v.far;data[p++]=v.mask;data[p++]=v.directions
+ }
+ return data
+}
+function packedFoldCells(data){
+ const length=data.length/9
+ function at(i){
+  const p=i*9
+  return {i,x:data[p],y:data[p+1],first:data[p+2],last:data[p+3],count:data[p+4],
+   near:data[p+5],far:data[p+6],mask:data[p+7],directions:data[p+8]}
+ }
+ function find(x,y){
+  if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))return
+  let lo=0,hi=length
+  while(lo<hi){
+   const i=Math.floor((lo+hi)/2),cmp=y-data[9*i+1]||data[9*i]-x
+   if(!cmp)return at(i)
+   if(cmp<0)lo=i+1
+   else hi=i
+  }
+ }
+ return {length,at,find,*[Symbol.iterator](){for(let i=0;i<length;i++)yield at(i)}}
+}
 function scanFoldFile(){
  const origin=gatherOrigin(),original=D,result=$('mapResult')
  let grid
@@ -1374,16 +1404,17 @@ function scanFoldFile(){
  const status=$('foldProgress'),bar=$('foldBar')
  bar.max=origin.total
  controls.forEach(el=>el.disabled=true)
+ function onClose(){if(!lab.open||!status.isConnected)stop()}
  function stop(){
   job.terminate()
-  lab.removeEventListener('close',stop)
+  lab.removeEventListener('close',onClose)
   controls.forEach(el=>el.disabled=false)
  }
  function fail(message){
   stop()
   if(result.isConnected)result.textContent='Incomplete · '+message
  }
- lab.addEventListener('close',stop)
+ lab.addEventListener('close',onClose)
  $('cancelFold').onclick=()=>fail('Scan cancelled. Selection unchanged.')
  job.onerror=e=>fail(e.message||'Header scan failed')
  job.onmessage=({data:d})=>{
@@ -1396,7 +1427,7 @@ function scanFoldFile(){
   }
   stop()
   result.replaceChildren()
-  renderFold(grid,d.bins,d.excluded,null,origin,d.conflicts)
+  renderFold(grid,packedFoldCells(d.packed),d.excluded,null,origin,d.conflicts)
  }
  job.postMessage({f:origin.source,options:origin.options,overlay:true,
   lookup:{total:origin.total,fixed:origin.fixed,fold:{fields:grid.fields,mode:grid.mode}}})
@@ -1413,19 +1444,20 @@ function binMap(){
    addFold(bins,pair,j,Math.abs(val(j,5)),acquisitionVector(j).az,next)
   }
  }catch(e){return warn(e.message)}
- renderFold(grid,bins,excluded,next)
+ const cells=[...bins.values()].sort((a,b)=>b.y-a.y||a.x-b.x)
+ cells.forEach((v,i)=>v.i=i)
+ renderFold(grid,cells,excluded,next,null,0,(x,y)=>bins.get(x+','+y))
 }
-function renderFold(grid,bins,excluded,next,origin=null,conflicts=0){
+function renderFold(grid,cells,excluded,next,origin=null,conflicts=0,find=cells.find){
  const result=$('mapResult')
- if(!bins.size)return warn('No valid linear coordinates for these bins. Excluded XY '+excluded)
+ if(!cells.length)return warn('No valid linear coordinates for these bins. Excluded XY '+excluded)
  let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity,max=0
- for(const v of bins.values()){
+ for(const v of cells){
   xmin=Math.min(xmin,v.x);xmax=Math.max(xmax,v.x);ymin=Math.min(ymin,v.y);ymax=Math.max(ymax,v.y)
   max=Math.max(max,v.count)
  }
  const scope=origin?'Original file / '+origin.total+' records / '+conflicts+' length conflicts / edits and filters excluded':
   D.region?'Extract':isWindow()?'Loaded window':'Loaded selection'
- const cells=[...bins.values()].sort((a,b)=>b.y-a.y||a.x-b.x)
  const sectors=v=>v.mask.toString(2).replaceAll('0','').length
  function members(v){
   const ids=[]
@@ -1447,15 +1479,24 @@ function renderFold(grid,bins,excluded,next,origin=null,conflicts=0){
  const left=(600-width*scale)/2,top=(300-height*scale)/2
  const dense=scale<6,markers=new Map()
  const key=(u,v)=>Math.floor(u/6)+100*Math.floor(v/6)
- cells.forEach((v,i)=>{
-  v.i=i;v.u=left+(v.x-xmin+.5)*scale;v.v=top+(ymax-v.y+.5)*scale
+ function position(v){
+  if(!v)return
+  v.u=left+(v.x-xmin+.5)*scale;v.v=top+(ymax-v.y+.5)*scale
   if(dense){
-   const k=key(v.u,v.v)
-   if(!markers.has(k))markers.set(k,[])
-   markers.get(k).push(v)
    v.u=Math.floor(v.u/6)*6+3;v.v=Math.floor(v.v/6)*6+3
   }
- })
+  return v
+ }
+ // Keep numeric indices and both maxima so changing layers touches only visible markers.
+ if(dense)for(const v of cells){
+  position(v)
+  const k=key(v.u,v.v)
+  if(!markers.has(k))markers.set(k,{ids:[],fold:0,coverage:0})
+  const group=markers.get(k)
+  group.ids.push(v.i)
+  group.fold=Math.max(group.fold,v.count)
+  group.coverage=Math.max(group.coverage,sectors(v))
+ }
  let current=null,background
  function draw(){
   const coverage=num('foldLayer')===1,peak=coverage?12:max
@@ -1468,13 +1509,13 @@ function renderFold(grid,bins,excluded,next,origin=null,conflicts=0){
    ctx.fillRect(v.u-size/2,v.v-size/2,size,size)
   }
   if(dense){
-   for(const group of markers.values())paintCell(group[0],group.reduce((m,v)=>Math.max(m,metric(v)),0))
-  }else for(const v of cells)paintCell(v,metric(v))
+   for(const group of markers.values())paintCell(position(cells.at(group.ids[0])),coverage?group.coverage:group.fold)
+  }else for(const v of cells)paintCell(position(v),metric(v))
   background=ctx.getImageData(0,0,600,300)
   select(current)
  }
  function select(v,message='Select a cell or use Next.'){
-  current=v||null
+  current=position(v)||null
   ctx.putImageData(background,0,0)
   $('foldInspect').disabled=!v
   if(!v){$('foldReadout').textContent=message;return}
@@ -1482,10 +1523,10 @@ function renderFold(grid,bins,excluded,next,origin=null,conflicts=0){
   ctx.beginPath();ctx.arc(v.u,v.v,8,0,2*Math.PI)
   ctx.strokeStyle='#101924';ctx.lineWidth=5;ctx.stroke()
   ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke()
-  const [a,b,c,d]=grid.bounds(v),group=markers.get(key(v.u,v.v))
+  const [a,b,c,d]=grid.bounds(v),group=markers.get(key(v.u,v.v))?.ids
   const preview=[]
   if(!origin)for(let j=v.first;j>=0&&preview.length<6;j=next[j])preview.push(sourceId(j))
-  $('foldReadout').textContent=(group?.length>1?'Marker '+(group.indexOf(v)+1)+' of '+group.length+' · ':'')+
+  $('foldReadout').textContent=(group?.length>1?'Marker '+(group.indexOf(v.i)+1)+' of '+group.length+' · ':'')+
    'X ['+a+', '+b+') · Y ['+c+', '+d+') · Fold '+v.count+' · |Offset| '+v.near+'–'+v.far+
    ' · Sectors '+sectors(v)+'/12 · Valid directions '+v.directions+
    (origin?' · First / last source ID '+v.first+' / '+v.last:' · Source IDs '+preview.join(', ')+(v.count>6?' …':''))
@@ -1493,15 +1534,15 @@ function renderFold(grid,bins,excluded,next,origin=null,conflicts=0){
  canvas.onclick=e=>{
   const r=canvas.getBoundingClientRect(),u=(e.clientX-r.left)*600/r.width,v=(e.clientY-r.top)*300/r.height
   if(dense){
-   const group=markers.get(key(u,v))
-   select(group?.[(group.indexOf(current)+1)%group.length],'Empty marker.')
-  }else select(bins.get((xmin+Math.floor((u-left)/scale))+','+(ymax-Math.floor((v-top)/scale))),'Empty cell.')
+   const group=markers.get(key(u,v))?.ids
+   select(group&&cells.at(group[(group.indexOf(current?.i)+1)%group.length]),'Empty marker.')
+  }else select(find(xmin+Math.floor((u-left)/scale),ymax-Math.floor((v-top)/scale)),'Empty cell.')
  }
  $('foldLayer').onchange=draw
- $('foldNext').onclick=()=>select(cells[((current?.i??-1)+1)%cells.length])
- $('foldPrev').onclick=()=>select(cells[((current?.i??0)+cells.length-1)%cells.length])
+ $('foldNext').onclick=()=>select(cells.at(((current?.i??-1)+1)%cells.length))
+ $('foldPrev').onclick=()=>select(cells.at(((current?.i??0)+cells.length-1)%cells.length))
  $('foldX').oninput=$('foldY').oninput=()=>select(null,'Choose Find cell to check the indices.')
- $('foldFind').onclick=()=>select($('foldX').value&&$('foldY').value&&bins.get(num('foldX')+','+num('foldY')),'No occupied cell at these indices.')
+ $('foldFind').onclick=()=>select($('foldX').value&&$('foldY').value&&find(num('foldX'),num('foldY')),'No occupied cell at these indices.')
  $('foldInspect').onclick=()=>{
   if(!current)return
   const label=grid.point+' cell '+current.x+','+current.y+' / origin X,Y and size '+grid.fields.join(',')
@@ -1600,7 +1641,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 3.0.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 3.1.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1940,7 +1981,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 3.0.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 3.1.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

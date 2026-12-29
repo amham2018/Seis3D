@@ -1,8 +1,14 @@
-# Seis3D 3.0.0 · Survey workstation
+# Seis3D 3.1.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 3.1.0 · Dense fold maps
+
+**Map → Grid QC → Scan original file** now sorts cells in a background worker and transfers a compact table to the viewer. **Find cell** searches that table directly. Switching between fold and directional coverage uses cached maxima for grouped markers. Each maximum is independent, so the two layers may highlight different cells within one marker. Use repeated clicks to inspect individual cells or enter exact indices.
+
+The 300,000 occupied cell limit still applies. The transferred table needs 72 bytes per occupied cell, about 20.6 MiB at the limit. Scanning, grouping, rendering, decoded traces and CSV export need additional memory. See [acceptance checks](ACCEPTANCE.md) for a repeatable local benchmark.
 
 ## 3.0.0 · Fold across file windows
 

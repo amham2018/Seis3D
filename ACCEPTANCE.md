@@ -1,6 +1,12 @@
-# Seis3D 3.0 import, navigation and acquisition acceptance
+# Seis3D 3.1 import, navigation and acquisition acceptance
 
 The first milestone checks whether a reviewer can load the supported surveys, inspect trace identity, geometry, sampling and units, and compare evidence across datasets before processing. The checks use synthetic surveys and named public reference files. They cannot certify a separate field delivery, an arbitrary vendor implementation or an interpretation.
+
+## Dense map benchmark for 3.1
+
+With the dependencies below, run `python benchmark_fold.py` separately from acceptance. It generates 300,009 temporary SU records and uses Chromium on loopback. The final nine records repeat the first nine source positions. Cell sizes of 30, 3 and 1 produce 10,000, 100,000 and 300,000 occupied cells. Each case cancels after progress, checks the prior selection, restarts and verifies cell navigation and IDs. The final extraction must reproduce traces 1 and 300001 and their first samples.
+
+Record CPU, Chromium version and concurrent workload. Compare the same fixture and browser across revisions. Time includes the restart through availability of CSV controls. Cancellation measures the click through the next animation frame. It does not time worker memory reclamation. RSS sums Python and descendants at roughly 50 ms intervals and can double count shared memory or miss short peaks. Baseline follows cancellation. Retained RSS is sampled after navigation and a 500 ms pause with the map still open. Timing and memory are observations, with no hardware-independent thresholds. This one-row synthetic test does not cover arbitrary field distributions, CSV export costs or 3D regional reads.
 
 ## Acquisition checks for 3.0
 
