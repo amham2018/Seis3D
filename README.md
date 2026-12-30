@@ -1,9 +1,14 @@
-# Seis3D 4.15.0 · Survey workstation
+# Seis3D 4.16.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
+## 4.16.0 · Check time and depth coverage in 3D semblance
+
+In **Process → Attributes → 3D semblance**, set **Minimum complete (%)** from 0 to 100. A sample position counts only if every occupied bin in the loaded 3 × 3 neighborhood has a finite value there. For radius 2, two complete positions out of five pass at 40% and fail at 41%. Trace ends use the shorter available gate. Zero preserves the existing rule requiring at least one complete position. [Illustrated walkthrough](docs/feature-log/4.16.0.pdf)
+
+Inspect **3D volume → Intersecting slices** for the complete and required sample counts. If a result is blank, the inspector identifies the first applicable cause among insufficient bins, missing center, sample gaps and zero energy. A missing bin reduces the spatial count. A loaded trace with all samples missing still counts as occupied and prevents complete samples. The CPU calculation uses the loaded region only, without dip correction.
 ## 4.15.0 · Check spatial coverage for 3D semblance
 
 In **Process → Attributes → 3D semblance**, set **Minimum bins** from 2 to 9. The default of 2 preserves the existing calculation. Choose 9 to mask neighborhoods at survey edges, beside missing traces and along loaded region boundaries. In **3D volume → Intersecting slices**, select a bin to compare the loaded bin count with the chosen minimum. [Illustrated walkthrough](docs/feature-log/4.15.0.pdf)

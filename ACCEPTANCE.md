@@ -163,3 +163,7 @@ Run `python test_stream_rms.py` and `python test_compute.py` against the local s
 ## 4.15.0 · Semblance coverage
 
 Run `python test_semblance.py` and `python test_attributes.py` against the local server. The offline test compares thresholds 2, 8 and 9 on 524 reverse-ordered SEG-Y traces × 96 samples to independent double-precision NumPy convolution (rtol 1e−6, atol 1e−7). Eight equal traces and one polarity reversal give 49/81. Check missing bins, nonfinite sample gaps, zero energy, corners, invalid thresholds, cursor counts and A/B switching. This synthetic fixture exercises loaded grid boundaries. Field surveys and automatic read margins outside a selected region remain unverified.
+
+## 4.16.0 · Semblance gate coverage
+
+Run `python test_semblance.py`, `python test_attributes.py` and `python test_stream_rms.py`. Compare sparse SEG-Y results at 0%, 40%, 41% and 100% to independent double-precision NumPy convolution (rtol 1e−6, atol 1e−7). Check staggered gaps, missing centers, zero energy, end truncation and spatial rejection. Verify a depth NPY with an all-missing trace reports nine occupied bins and zero complete samples in its neighborhood. Confirm the separate RMS threshold and export still work.
