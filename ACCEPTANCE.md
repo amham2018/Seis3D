@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 42 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 43 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -159,3 +159,7 @@ Run `python test_inline_window.py` and `python test_interpret.py`. Verify that s
 ## 4.14.0 · RMS valid-sample threshold
 
 Run `python test_stream_rms.py` and `python test_compute.py` against the local server. For 80% coverage, compare the cropped eight samples of 300,600 synthetic traces to Float64 NumPy (rtol 1e−5, atol 0). Require identical interactive and streamed CPU values and masks on the first 300,000 traces. Fixtures include adjacent gaps, a Float32 maximum spike and 1e−30 near decoder boundaries. For 100% coverage, check software WebGPU against CPU across two tiles and NumPy at the boundary (rtol 1e−5, atol 1e−6). Verify truncated trace ends, missing centers, cancellation and CPU fallback. These checks do not measure hardware acceleration.
+
+## 4.15.0 · Semblance coverage
+
+Run `python test_semblance.py` and `python test_attributes.py` against the local server. The offline test compares thresholds 2, 8 and 9 on 524 reverse-ordered SEG-Y traces × 96 samples to independent double-precision NumPy convolution (rtol 1e−6, atol 1e−7). Eight equal traces and one polarity reversal give 49/81. Check missing bins, nonfinite sample gaps, zero energy, corners, invalid thresholds, cursor counts and A/B switching. This synthetic fixture exercises loaded grid boundaries. Field surveys and automatic read margins outside a selected region remain unverified.

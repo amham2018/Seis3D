@@ -849,7 +849,7 @@ function mapGeometry(){
  }catch(e){warn(e.message)}
 }
 function decodeJob(){
- const helpers=[rmsGridTracker,windowAttribute,receiverXY,receiverLineOK,receiverSummary,makeFoldGrid,addFold,packFold,acquisitionVector].map(fn=>fn.toString()).join('\n')
+ const helpers=[rmsGridTracker,semblanceBins,windowAttribute,receiverXY,receiverLineOK,receiverSummary,makeFoldGrid,addFold,packFold,acquisitionVector].map(fn=>fn.toString()).join('\n')
  let url=URL.createObjectURL(new Blob([helpers,'\n',$('worker').textContent],{type:'text/javascript'}))
  let job=new Worker(url);URL.revokeObjectURL(url);return job
 }

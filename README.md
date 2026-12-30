@@ -1,9 +1,14 @@
-# Seis3D 4.14.0 · Survey workstation
+# Seis3D 4.15.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
+## 4.15.0 · Check spatial coverage for 3D semblance
+
+In **Process → Attributes → 3D semblance**, set **Minimum bins** from 2 to 9. The default of 2 preserves the existing calculation. Choose 9 to mask neighborhoods at survey edges, beside missing traces and along loaded region boundaries. In **3D volume → Intersecting slices**, select a bin to compare the loaded bin count with the chosen minimum. [Illustrated walkthrough](docs/feature-log/4.15.0.pdf)
+
+Each 3 × 3 neighborhood includes the center. Only occupied bins in the loaded regular grid count. Each contributing sample position must be finite in every occupied bin. Missing centers, zero energy and insufficient coverage give blank results. A finite zero counts as data. This CPU calculation uses no dip correction or traces outside the loaded region. The bin count measures spatial coverage, not the number of usable samples in the vertical gate.
 ## 4.14.0 · Minimum valid samples for moving RMS
 
 In **Process → Attributes → Window RMS**, set **Minimum valid (%)** to a whole percentage from 0 to 100. Radius 2 and 80% require four finite samples out of five. A gate clipped to three samples at the trace end requires all three. Invalid centers and underfilled gates stay blank. RMS divides the energy by the number of finite samples. Zero amplitude counts as valid. The default of 0 preserves the original behavior. [Illustrated walkthrough](docs/feature-log/4.14.0.pdf)
