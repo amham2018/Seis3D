@@ -501,24 +501,67 @@ function fft(r,i,inverse=false){
 const attributeNames=['Amplitude','Derivative','Integral','Hilbert','Envelope','Instantaneous phase °','Instantaneous frequency Hz',
  'Window RMS','Mean absolute amplitude','Window energy','Amplitude standard deviation','3D semblance','Spectral amplitude · Hann','Spectral phase · Hann (°)',
  'Inline slope (samples/bin)','Crossline slope (samples/bin)']
-let processLabel='',spatialResult=false,semblanceSettings=null
+let processLabel='',spatialResult=false
+const semblanceResults=new WeakMap()
 // Fixed spatial aperture per central trace. Skip empty bins, never cross a row boundary.
-function semblanceBins(grid,width,cell,n){
+// Read only the rows needed by the 3 × 3 stencil. Keep source order in
+// memory and use the sorted grid to translate displayed crosslines.
+function inlineMargins(d){
+ if(!d.inlineCount||!inlinePlan()||d.count!==G.length||d.shape[1]!==X.length)return null
+ const {source,start,stride,offset,count,total,fmt,little}=d
+ const rows=[]
+ if(offset>0)rows.push(offset-X.length)
+ if(offset+count<total)rows.push(offset+count)
+ const bytes=rows.length*X.length*d.n*4
+ return {source,start,stride,offset,total,fmt,little,rows,bytes,descending:d.options.axes.inline[1]<0}
+}
+async function readMargins(plan,width,n,traceCount){
+ const {source,start,stride,offset,total,fmt,little,rows,bytes,descending}=plan
+ const method={f4:'getFloat32',f8:'getFloat64',i4:'getInt32',i2:'getInt16',i1:'getInt8',
+  u4:'getUint32',u2:'getUint16',u1:'getUint8'}[fmt]
+ const size=Number(fmt[1])
+ if(!method||stride!==n*size||source.size!==start+total*stride||
+    bytes!==rows.length*width*n*4||bytes>16777216)throw Error('Invalid inline margin layout or size')
+ const samples=new Float32Array(bytes/4),margin={samples}
+ let dest=0
+ for(const row of rows){
+  if(row<0||row+width>total)throw Error('Invalid adjoining inline')
+  margin[(row<offset)!==descending?'low':'high']=traceCount+dest/n
+  const first=start+row*stride,last=first+width*stride
+  for(let p=first;p<last;p+=1048576){
+   const end=Math.min(p+1048576,last)
+   const view=new DataView(await source.slice(p,end).arrayBuffer())
+   if(view.byteLength!==end-p)throw Error('Incomplete adjoining inline')
+   for(let k=0;k<view.byteLength;k+=size){
+    const value=Math.fround(view[method](k,little))
+    samples[dest++]=Number.isFinite(value)?value:NaN
+   }
+  }
+ }
+ return margin
+}
+function semblanceBins(grid,width,cell,n,margin){
  const offsets=[]
  for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
-  const col=cell%width+x,k=grid[cell+y*width+x]
-  if(col>=0&&col<width&&k>=0)offsets.push(k*n)
+  const col=cell%width+x,index=cell+y*width+x
+  if(col<0||col>=width)continue
+  let k=grid[index]
+  if(margin&&(index<0||index>=grid.length)){
+   const row=index<0?margin.low:margin.high
+   if(row!==undefined)k=row+grid[col]%width
+  }
+  if(k>=0)offsets.push(k*n)
  }
  return offsets
 }
-function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2}){
+function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,margin}){
  const out=new Float32Array(values.length).fill(NaN)
  const span=2*radius+1
  const top=new Float64Array(span),bottom=new Float64Array(span),count=new Uint32Array(span)
  for(let cell=0;cell<(grid?grid.length:values.length/n);cell++){
   const j=grid?grid[cell]:cell
   if(j<0)continue
-  const neighbors=grid?semblanceBins(grid,width,cell,n):null
+  const neighbors=grid?semblanceBins(grid,width,cell,n,margin):null
   if(grid&&neighbors.length<minBins)continue
   // Each gate straddles one block boundary. Combine suffixes on the left
   // with a growing prefix on the right, avoiding subtraction of a large
@@ -531,7 +574,7 @@ function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2})
    if(grid){
     let sum=0,sq=0
     for(const base of neighbors){
-     const x=values[base+z]
+     const x=base<values.length?values[base+z]:margin.samples[base-values.length+z]
      if(!Number.isFinite(x))return
      sum+=x;sq+=x*x
     }
@@ -682,6 +725,7 @@ function attributeControls(){
  const kind=num('attr'),windowed=kind>=7
  $('windowTools').hidden=!windowed||kind>=12
  if([binError,coverageError].includes($('warning').textContent))warn('')
+ if($('marginField'))$('marginField').hidden=kind!==11
  $('completeField').hidden=$('binField').hidden=kind!==11
  $('coverageField').hidden=$('rmsEngine').hidden=kind!==7
  $('coverageNote').hidden=kind!==7&&kind!==11
@@ -838,8 +882,11 @@ async function runTransform({data}){
     postMessage({fallback:error.message})
    }
   }
+  if(opt.margins)opt.margin=await readMargins(opt.margins,opt.width,n,values.length/n)
   if(!result)result=transform(values,n,dt,opt)
-  postMessage({result,engine},[result.buffer])
+  const transfer=[result.buffer]
+  if(opt.margin)transfer.push(opt.margin.samples.buffer)
+  postMessage({result,engine,margin:opt.margin},transfer)
  }catch(error){postMessage({failure:error.message})}
 }
 function stopProcessor(){
@@ -1039,10 +1086,13 @@ function rmsFilePanel(){
  }
 }
 function processPanel(attributes=false){
+ const margins=inlineMargins(D)
  panel(attributes?'Generate attributes':'Trace processing',`
  <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window</div>
  <label class=singleField>Output ${choice('attr',attributeNames,attributes?7:0)}</label>
  <div id=windowTools><h3>Analysis window</h3><div class=fields>${input('windowRadius','Radius (samples)',Math.min(8,D.n-1),1)}<label class=parameter id=binField hidden>Minimum bins (2–9)<input id=minBins type=number min=2 max=9 step=1 value=2></label><label class=parameter id=completeField hidden>Minimum complete (%)<input id=minComplete type=number value=0 min=0 max=100 step=1></label><label class=parameter id=coverageField>Minimum valid (%)<input type=number id=rmsCoverage value=0 min=0 max=100 step=1></label></div><p id=attributeHelp></p></div>
+ ${margins?`<div id=marginField hidden><label><input type=checkbox id=useMargins ${margins.bytes<=16777216?'checked':'disabled'}> Include adjacent source inlines</label>
+ <p>${margins.bytes<=16777216?margins.rows.length+(margins.rows.length===1?' extra inline':' extra inlines')+' for calculation only. Output stays within this group.':'Adjacent samples exceed the 16 MiB limit. Only this group will be used.'}</p></div>`:''}
  <p id=coverageNote role=status hidden></p><div id=rmsEngine hidden>
  <label class=singleField>Compute engine ${choice('computeMode',['CPU · Reference','WebGPU · Experimental'])}</label>
  <small>WebGPU processes whole traces in tiles. Radius up to 64 samples. If unavailable or outside numeric limits, the CPU recomputes the full result. Software adapters may be slower.</small>
@@ -1112,6 +1162,7 @@ function applyProcess(){
    opt.minBins=num('minBins')
    if(!Number.isInteger(opt.minBins)||opt.minBins<2||opt.minBins>9)return warn(binError)
    opt.grid=G;opt.width=X.length
+   if($('useMargins')?.checked)opt.margins=inlineMargins(D)
   }
  }
  if(D.depthStep&&([1,2].includes(opt.attr)||opt.agc||opt.timeGain||opt.low||opt.high||opt.notch||opt.attr===6))return warn('Time processing is unavailable for depth data')
@@ -1119,7 +1170,7 @@ function applyProcess(){
  if(opt.attr<7&&(dt<=0||num('agc')<0||opt.low<0||opt.high>500/dt||opt.low>500/dt||opt.high&&opt.low>=opt.high||opt.notch<0||opt.notch>500/dt||opt.band<=0||Math.abs(opt.timeGain)>6))return warn('Check interval, filter limits, Nyquist and gain exponent (±6)')
  const d=D,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[opt.attr])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
- const code=[computeRMS,runTransform,slopeVolume,spectralVolume,fft,semblanceBins,windowAttribute,transform].join('\n')
+ const code=[readMargins,computeRMS,runTransform,slopeVolume,spectralVolume,fft,semblanceBins,windowAttribute,transform].join('\n')
  const url=URL.createObjectURL(new Blob([code,'\nonmessage=runTransform']))
  const worker=processor=new Worker(url)
  URL.revokeObjectURL(url)
@@ -1133,9 +1184,9 @@ function applyProcess(){
   if(!backup)originalClip=clip
   processed=backup=data.result
   newClip=clip=opt.attr===13?180:percentClip(processed,p)
-  semblanceSettings=opt.minBins?{radius:opt.radius,minBins:opt.minBins,minValid:opt.minValid}:null
+  if(opt.minBins)semblanceResults.set(processed,{radius:opt.radius,minBins:opt.minBins,minValid:opt.minValid,margin:data.margin})
   delete $('linkedReadout').dataset.summary
-  pipeline=processLabel=label+(opt.minBins?' · ≥'+opt.minBins+' bins':'')+(opt.minValid?' · ≥'+opt.minValid+(opt.minBins?'% complete':'% valid'):'')+(opt.webgpu?' · '+data.engine:'')
+  pipeline=processLabel=label+(opt.margins?' · adjacent IL':'')+(opt.minBins?' · ≥'+opt.minBins+' bins':'')+(opt.minValid?' · ≥'+opt.minValid+(opt.minBins?'% complete':'% valid'):'')+(opt.webgpu?' · '+data.engine:'')
   spatialResult=!!opt.grid;summary();paint()
   say(data.engine+' complete'+(fallback?' · '+fallback:'')+' · B toggles original')
  }
@@ -1558,7 +1609,7 @@ function syncSliceCursor(){
  for(const k of [2,5])$('tabs').children[k].disabled=j<0
  if(j>=0)trace=j
  const readout=$('linkedReadout')
- const qc=processed&&pipeline.startsWith('3D semblance · ')&&j>=0?semblanceSettings:null
+ const qc=processed&&j>=0?semblanceResults.get(processed):null
  const summary=describeSample(B,A,Z)+(qc?' · '+pipeline:'')
  if(readout.dataset.summary!==summary){
   readout.dataset.summary=summary
@@ -1575,14 +1626,15 @@ function syncSliceCursor(){
   else{row('Source trace',sourceId(j));row(sampleQuantity(),sliceAmplitude(j,Z))}
   if(qc){
    // Inspect only the selected gate, without allocating another volume.
-   const offsets=semblanceBins(G,X.length,A*X.length+B,D.n)
+   const offsets=semblanceBins(G,X.length,A*X.length+B,D.n,qc.margin)
    const start=Math.max(0,Z-qc.radius),end=Math.min(D.n,Z+qc.radius+1)
    let complete=0
    for(let z=start;z<end;z++){
-    if(offsets.every(base=>Number.isFinite(D.values[base+z])))complete++
+    if(offsets.every(base=>Number.isFinite(base<D.values.length?D.values[base+z]:qc.margin.samples[base-D.values.length+z])))complete++
    }
    const required=Math.max(1,Math.ceil((end-start)*qc.minValid/100))
    row('Loaded bins',offsets.length+' / 9')
+   if(qc.margin)row('Outside group',offsets.filter(base=>base>=D.values.length).length)
    row('Minimum bins',qc.minBins)
    row('Complete',complete+' / '+(end-start))
    row('Required',required+(required===1?' sample':' samples'))
@@ -2302,7 +2354,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.16.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.17.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -2753,7 +2805,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.16.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.17.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

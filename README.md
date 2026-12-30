@@ -1,9 +1,14 @@
-# Seis3D 4.16.0 · Survey workstation
+# Seis3D 4.17.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
+## 4.17.0 · Use neighboring inlines for 3D semblance
+
+Open a large annotated NPY and choose **Survey explorer → View complete inlines in 3D**. Under **Process → Attributes → 3D semblance**, leave **Include adjacent source inlines** checked. The worker reads one additional inline on each available side so an internal group boundary has the same neighborhood as the original survey. In intersecting slices, **Outside group** counts the additional bins used at the cursor. The displayed and exported result covers the current group. [Illustrated walkthrough](docs/feature-log/4.17.0.pdf)
+
+Clear the checkbox to reproduce group-only processing. When the additional Float32 samples exceed 16 MiB, the control is disabled and only the current group is processed. Real survey edges remain truncated. This option requires attached source data and regular complete NPY inline groups. It does not extend indexed regions or other attributes.
 ## 4.16.0 · Check time and depth coverage in 3D semblance
 
 In **Process → Attributes → 3D semblance**, set **Minimum complete (%)** from 0 to 100. A sample position counts only if every occupied bin in the loaded 3 × 3 neighborhood has a finite value there. For radius 2, two complete positions out of five pass at 40% and fail at 41%. Trace ends use the shorter available gate. Zero preserves the existing rule requiring at least one complete position. [Illustrated walkthrough](docs/feature-log/4.16.0.pdf)

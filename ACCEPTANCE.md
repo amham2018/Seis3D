@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 43 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 44 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -167,3 +167,7 @@ Run `python test_semblance.py` and `python test_attributes.py` against the local
 ## 4.16.0 · Semblance gate coverage
 
 Run `python test_semblance.py`, `python test_attributes.py` and `python test_stream_rms.py`. Compare sparse SEG-Y results at 0%, 40%, 41% and 100% to independent double-precision NumPy convolution (rtol 1e−6, atol 1e−7). Check staggered gaps, missing centers, zero energy, end truncation and spatial rejection. Verify a depth NPY with an all-missing trace reports nine occupied bins and zero complete samples in its neighborhood. Confirm the separate RMS threshold and export still work.
+
+## 4.17.0 · NPY inline group boundaries
+
+Run `python test_margins.py` and `python test_semblance.py`. The offline synthetic big-endian NPY has 1,200 descending inlines × 501 descending crosslines × 12 samples. For the first, second and final row of each group, compare all samples to full-survey Float64 NumPy neighborhoods (rtol 1e−6, atol 1e−7). Verify true survey edges, both sides of each internal boundary, gaps, logical source IDs, result length, the group-only option and the limit on extra decoded samples. The limit excludes the original volume, result and runtime overhead.
