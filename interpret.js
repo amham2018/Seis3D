@@ -842,7 +842,7 @@ function mapGeometry(){
   if(timingIssue||D.variable)throw Error('Uniform timing and length are required for a 3D grid.')
   if(D.region)throw Error('Choose the mapping when indexing the original file.')
   // A different set of neighboring bins invalidates spatial attributes.
-  processor?.terminate()
+  stopProcessor()
   if(backup&&spatialResult)clearProcess()
   D.mapping=m;D.gridConfirmed=$('stacked').checked;closeLab();loadData(D,true)
   if(!volume)say('Mapping set • check survey warnings or index the entire file')

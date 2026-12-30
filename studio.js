@@ -15,7 +15,7 @@ function intervalConflict(j){
 }
 function prepare(d){
  gatherSelection='';receiverSelection=false
- processor?.terminate();clearInterval(shotTimer);shotTimer=null;if(gpu){gpu.source=null;gpu.mask=null}
+ stopProcessor();clearInterval(shotTimer);shotTimer=null;if(gpu){gpu.source=null;gpu.mask=null}
  processed=overlayData=stats=fold=backup=null;pipeline='';undo=[];picks=horizons[0].values;pathIds=[];order=0;showProcessed=true
  pool=Array.from({length:d.count},(_,i)=>i)
  H=new DataView(d.headers.buffer)
@@ -589,6 +589,7 @@ function slopeVolume(values,n,{grid,width,attr,radius:r,lag}){
 function attributeControls(){
  const kind=num('attr'),windowed=kind>=7
  $('windowTools').hidden=!windowed||kind>=12
+ $('rmsEngine').hidden=kind!==7
  $('spectralTools').hidden=kind<12||kind>=14
  $('slopeTools').hidden=kind<14
  if(kind>=14)$('slopeAxis').textContent='Positive slope means later samples toward increasing '+(kind===14?'inline':'crossline')+' numbers.'
@@ -598,7 +599,8 @@ function attributeControls(){
   'Peak amplitude at the selected bin. A centered Hann window must fit inside the trace. Edges and windows containing missing samples stay blank.'
  if(kind===12||kind===13)spectralSettings()
  $('filterTools').hidden=windowed
- $('attributeHelp').textContent=kind===11?
+ $('attributeHelp').textContent=kind===7?
+  'RMS uses the square root of mean squared amplitude. Gates shorten at trace ends. Missing samples are skipped and missing centers stay blank.':kind===11?
   '3 × 3 loaded bins, no dip correction. Empty bins are skipped. Requires two traces and nonzero energy. Only complete time slices contribute.':
   'Centered windows shorten at the ends. Missing samples are omitted and missing centers stay blank. Energy is the sum of squares.'
 }
@@ -642,12 +644,119 @@ function transform(values,n,dt,opt){
  }
  return out
 }
+// Worker-only RMS. Whole traces per tile keep window edges independent of transfers.
+async function computeRMS(values,n,radius,progress){
+ const tile=262144
+ if(n>tile||radius>64)throw Error('window or trace exceeds WebGPU limits')
+ if(!navigator.gpu)throw Error('WebGPU unavailable')
+ const adapter=await navigator.gpu.requestAdapter()
+ if(!adapter)throw Error('no WebGPU adapter')
+ const info=adapter.info||{}
+ const software=info.isFallbackAdapter||/swiftshader|llvmpipe|software|warp/i.test([info.architecture,info.description].join(' '))
+ const engine=software?'WebGPU software':'WebGPU · hardware unverified'
+ const device=await adapter.requestDevice()
+ let lost=false
+ device.lost.then(()=>{lost=true})
+ try{
+  const capacity=Math.min(values.length,Math.floor(tile/n)*n)
+  const bytes=capacity*4,usage=GPUBufferUsage
+  device.pushErrorScope('validation')
+  const input=device.createBuffer({size:bytes,usage:usage.STORAGE|usage.COPY_DST})
+  const output=device.createBuffer({size:bytes,usage:usage.STORAGE|usage.COPY_SRC})
+  const staging=device.createBuffer({size:bytes,usage:usage.MAP_READ|usage.COPY_DST})
+  // Inspect IEEE bits before conversion. WGSL arithmetic can assume finite operands.
+  const module=device.createShaderModule({code:`
+   @group(0) @binding(0) var<storage, read> src: array<u32>;
+   @group(0) @binding(1) var<storage, read_write> dst: array<u32>;
+   @compute @workgroup_size(128)
+   fn rms(@builtin(global_invocation_id) id: vec3<u32>){
+    let i=id.x;
+    if(i>=arrayLength(&src)){return;}
+    if((src[i]&0x7fffffffu)>=0x7f800000u){dst[i]=0x7fc00000u;return;}
+    let z=i%${n}u;
+    let start=i-min(z,${radius}u);
+    let stop=i+min(${n}u-z,${radius+1}u);
+    var power=0.0;
+    var count=0u;
+    for(var k=start;k<stop;k++){
+     let word=src[k];
+     if((word&0x7fffffffu)<0x7f800000u){
+      let v=bitcast<f32>(word);
+      power+=v*v;
+      count++;
+     }
+    }
+    dst[i]=bitcast<u32>(sqrt(power/f32(count)));
+   }`})
+  const pipeline=await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'rms'}})
+  const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+   {binding:0,resource:{buffer:input}},{binding:1,resource:{buffer:output}}]})
+  if(await device.popErrorScope())throw Error('WebGPU setup failed')
+  const result=new Float32Array(values.length)
+  for(let offset=0;offset<values.length;offset+=capacity){
+   const data=values.subarray(offset,offset+capacity)
+   for(let k=0;k<data.length;k++){
+    const a=Math.abs(data[k])
+    if(Number.isFinite(a)&&a!==0&&(a<1e-16||a>1e16))throw Error('amplitude outside safe GPU range')
+   }
+   device.pushErrorScope('validation')
+   device.queue.writeBuffer(input,0,data)
+   const encoder=device.createCommandEncoder(),pass=encoder.beginComputePass()
+   pass.setPipeline(pipeline);pass.setBindGroup(0,group)
+   pass.dispatchWorkgroups(Math.ceil(data.length/128));pass.end()
+   encoder.copyBufferToBuffer(output,0,staging,0,data.byteLength)
+   device.queue.submit([encoder.finish()])
+   await staging.mapAsync(GPUMapMode.READ,0,data.byteLength)
+   result.set(new Float32Array(staging.getMappedRange(0,data.byteLength)),offset)
+   staging.unmap()
+   if(await device.popErrorScope()||lost)throw Error('WebGPU dispatch failed')
+   // Compare both trace ends and interior samples before accepting a tile.
+   for(let j=0;j<=16;j++){
+    const i=offset+Math.floor((data.length-1)*j/16),z=i%n
+    let energy=0,count=0
+    for(let k=i-Math.min(z,radius);k<=i+Math.min(n-z-1,radius);k++){
+     if(Number.isFinite(values[k])){energy+=values[k]**2;count++}
+    }
+    const ref=Math.sqrt(energy/count)
+    if(Number.isFinite(values[i])?!(Math.abs(result[i]-ref)<=1e-5*ref):!Number.isNaN(result[i]))
+     throw Error('WebGPU reference check failed')
+   }
+   progress(Math.floor(100*(offset+data.length)/values.length))
+  }
+  return {result,engine}
+ }finally{device.destroy()}
+}
+async function runTransform({data}){
+ try{
+  const [values,n,dt,opt]=data
+  let engine='CPU',result
+  if(opt.webgpu){
+   try{
+    const out=await computeRMS(values,n,opt.radius,percent=>postMessage({percent}))
+    result=out.result;engine=out.engine
+   }catch(error){
+    engine='CPU fallback'
+    postMessage({fallback:error.message})
+   }
+  }
+  if(!result)result=transform(values,n,dt,opt)
+  postMessage({result,engine},[result.buffer])
+ }catch(error){postMessage({failure:error.message})}
+}
+function stopProcessor(){
+ processor?.terminate()
+ processor=null
+ $('cancelProcessing').hidden=true
+}
 let processor=null,originalClip=1,newClip=1
 function processPanel(attributes=false){
  panel(attributes?'Generate attributes':'Trace processing',`
  <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window</div>
  <label class=singleField>Output ${choice('attr',attributeNames,attributes?7:0)}</label>
  <div id=windowTools><h3>Analysis window</h3><div class=fields>${input('windowRadius','Radius (samples)',Math.min(8,D.n-1),1)}</div><p id=attributeHelp></p></div>
+ <div id=rmsEngine hidden>
+ <label class=singleField>Compute engine ${choice('computeMode',['CPU · Reference','WebGPU · Experimental'])}</label>
+ <small>WebGPU processes whole traces in tiles. Radius up to 64 samples. If unavailable or outside numeric limits, the CPU recomputes the full result. Software adapters may be slower.</small></div>
  <div id=slopeTools hidden><h3>Reflector tracking · Three adjacent bins</h3>
  <div class=fields>${input('slopeRadius','Window radius (samples)',8,1)}${input('slopeLag','Search ± (samples/bin)',4,1)}</div>
  <p id=slopeAxis></p>
@@ -699,7 +808,7 @@ function applyProcess(){
   const radius=num('windowRadius')
   if(!$('windowRadius').value||!Number.isInteger(radius)||radius<0||radius>=D.n)return warn('Radius must be a whole number from 0 to '+(D.n-1))
   if(radius>2000000)return warn('Window workspace exceeds 80 MB. Choose a smaller radius.')
-  opt={attr:opt.attr,radius}
+  opt={attr:opt.attr,radius,webgpu:opt.attr===7&&num('computeMode')===1}
   dt=1
   if(opt.attr===11){
    const regular=axis=>axis.every((v,i)=>i<2||Math.abs(v-axis[i-1]-(axis[1]-axis[0]))<1e-6)
@@ -711,22 +820,35 @@ function applyProcess(){
  if(timingIssue||D.variable)return warn('Requires uniform trace lengths and timing')
  if(opt.attr<7&&(dt<=0||num('agc')<0||opt.low<0||opt.high>500/dt||opt.low>500/dt||opt.high&&opt.low>=opt.high||opt.notch<0||opt.notch>500/dt||opt.band<=0||Math.abs(opt.timeGain)>6))return warn('Check interval, filter limits, Nyquist and gain exponent (±6)')
  const d=D,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[opt.attr])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
- processor?.terminate()
- let url=URL.createObjectURL(new Blob([slopeVolume.toString(),'\n',spectralVolume.toString(),'\n',fft.toString(),'\n',windowAttribute.toString(),'\n',transform.toString(),'\nonmessage=e=>{let a=transform(...e.data);postMessage(a,[a.buffer])}']))
- processor=new Worker(url);URL.revokeObjectURL(url)
- processor.onmessage=e=>{
-  if(D!==d)return
+ stopProcessor()
+ const code=[computeRMS,runTransform,slopeVolume,spectralVolume,fft,windowAttribute,transform].join('\n')
+ const url=URL.createObjectURL(new Blob([code,'\nonmessage=runTransform']))
+ const worker=processor=new Worker(url)
+ URL.revokeObjectURL(url)
+ let fallback=''
+ worker.onmessage=({data})=>{
+  if(worker!==processor||D!==d)return
+  if(data.failure!=null){stopProcessor();return say('Processing stopped · '+data.failure)}
+  if(data.percent!=null)return say('WebGPU RMS · '+data.percent+'%')
+  if(data.fallback!=null){fallback=data.fallback;return say('Retrying on CPU · '+fallback)}
+  stopProcessor()
   if(!backup)originalClip=clip
-  processed=backup=e.data;newClip=clip=opt.attr===13?180:percentClip(processed,p);pipeline=processLabel=label;spatialResult=!!opt.grid;summary();paint();say('Processing complete • B toggles original')
+  processed=backup=data.result
+  newClip=clip=opt.attr===13?180:percentClip(processed,p)
+  pipeline=processLabel=label+(opt.webgpu?' · '+data.engine:'')
+  spatialResult=!!opt.grid;summary();paint()
+  say(data.engine+' complete'+(fallback?' · '+fallback:'')+' · B toggles original')
  }
- processor.onerror=e=>say(e.message)
- processor.postMessage([D.values,D.n,dt,opt]);closeLab();say('Processing traces…')
+ worker.onerror=e=>{if(processor===worker){stopProcessor();say(e.message)}}
+ worker.postMessage([D.values,D.n,dt,opt]);closeLab()
+ $('cancelProcessing').hidden=false
+ say(opt.webgpu?'Checking WebGPU…':'Processing traces…')
 }
 function toggleProcess(){
  if(!backup)return warn('Apply processing first')
  processed=processed?null:backup;clip=processed?newClip:originalClip;pipeline=processed?processLabel:'Original';summary();paint();closeLab()
 }
-function clearProcess(){processor?.terminate();if(backup)clip=originalClip;backup=processed=null;pipeline='';summary();paint();closeLab()}
+function clearProcess(){stopProcessor();if(backup)clip=originalClip;backup=processed=null;pipeline='';summary();paint();closeLab()}
 function spectrum(){
  if(timingIssue||D.variable)return warn('Resolve conflicting timing or trace lengths before spectral analysis.')
  const spatial=!!D.depthStep, indexed=!spatial&&!D.dt
@@ -1117,6 +1239,7 @@ function slicePosition(z){
 function sampleQuantity(){
  if(!processed)return 'Raw amplitude'
  if(/^(Inline|Crossline) slope/.test(pipeline))return pipeline.split(' · ')[0]
+ if(pipeline.startsWith('Window RMS · '))return 'Window RMS'
  return pipeline.startsWith('Phase ° · ')?'Spectral phase (°)':'Processed amplitude'
 }
 function sliceAmplitude(id,z){
@@ -1380,7 +1503,7 @@ function gatherProcess(){
   }
  }
  if(!backup)originalClip=clip
- processor?.terminate();spatialResult=false
+ stopProcessor();spatialResult=false
  processed=backup=out;newClip=clip=percentClip(out,99);pipeline=processLabel=shotCaption()+' processed';summary();closeLab();paint()
 }
 // The coordinate scalar is common to both stations. Subtract the integer
@@ -1859,7 +1982,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.7.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.8.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -2310,7 +2433,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.7.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.8.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

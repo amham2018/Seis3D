@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-30 | [4.8.0 PDF](4.8.0.pdf) | Compare CPU and experimental WebGPU RMS and cancel a running job |
 | 2026-12-30 | [4.7.0 PDF](4.7.0.pdf) | Choose Combined, A, B or C and search menu commands |
 | 2026-12-30 | [4.6.0 PDF](4.6.0.pdf) | Generate inline and crossline reflector slope volumes |
 | 2026-12-30 | [4.5.0 PDF](4.5.0.pdf) | Arrange the survey explorer, display properties and installed title bar |

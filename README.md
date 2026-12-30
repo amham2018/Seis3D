@@ -1,8 +1,16 @@
-# Seis3D 4.7.0 · Survey workstation
+# Seis3D 4.8.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.8.0 · Optional WebGPU window RMS
+
+Choose **Process → Attributes → Window RMS**. Leave **CPU · Reference** selected for normal work. To try the compute path, choose **WebGPU · Experimental** and **Apply**. An 8-sample radius uses up to 17 samples per gate. Read the engine in Survey explorer and the completion status at the bottom. **Cancel processing** stops the current worker and retains the previous result. **B** compares the completed attribute with the original samples. [Illustrated guide](docs/feature-log/4.8.0.pdf)
+
+The worker processes whole traces in tiles of up to 262,144 samples. Three reusable GPU buffers hold at most 3 MiB of sample data. The worker still needs a full input copy and a full output volume in host memory. WebGPU requires a secure context and a supported adapter. Missing or failed devices, radii above 64, traces over 262,144 samples, and finite nonzero magnitudes outside 1e−16 to 1e16 trigger a complete CPU retry. The shader omits nonfinite samples, retains missing centers as NaN and shortens windows at trace ends.
+
+Each tile includes 17 CPU spot checks with a relative tolerance of 1e−5 and matching missing values. The automated software-adapter comparison uses 1e−5 relative plus 1e−6 absolute tolerance. Spot checks cannot rule out every hardware-specific discrepancy. A software fallback adapter is labeled WebGPU software. Other adapters are labeled hardware unverified. Physical GPU performance, device loss under load and field-scale reliability still need validation. Software WebGPU can take longer than the CPU.
 
 ## 4.7.0 · Four desktop workspaces
 
