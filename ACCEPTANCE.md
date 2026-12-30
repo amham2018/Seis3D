@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 41 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 42 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -143,3 +143,7 @@ Run `python test_stream_rms.py` against the local server. Offline Chromium uses 
 ## 4.10.0 · RMS grid round trip
 
 Run `python test_rms_grid.py` and `python test_stream_rms.py` against the local server. The first checks signed line increments and depths after reopening two synthetic big-endian arrays offline. NumPy compares selected rows using five-sample windows with missing centers retained (rtol 1e−5, atol 1e−6). Aggregate process-tree RSS sampled every 50 ms includes Python and browser processes, can double-count shared pages and can miss short peaks. The second checks signed SEG-Y and SU grid reconstruction, scaled delays and rejection of offset, timing and bin conflicts in the decoder. Native save dialogs and field surveys still require separate checks.
+
+## 4.11.0 · Inline groups
+
+Run `python test_inline_window.py` and `python test_numpy_axes.py` against the local server. Verify an offline 601 × 501 × 48 synthetic volume splits into 300 and 301 complete rows. Compare six traces, including a missing sample, to NumPy exactly. Check descending inline labels, depth, source IDs, navigation from a partial row and restoration of trace mode. The axis test also covers planned-grid QC and indexed extraction.

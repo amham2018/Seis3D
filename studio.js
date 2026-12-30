@@ -36,7 +36,17 @@ function updateStatus(uncertain){
  let msg=(segyLayout(D)?.notices||[]).map(escapeText)
  if(D.lengthConflicts)msg.push(D.lengthConflicts+' trace sample counts conflict with the fixed layout. Using '+D.n+' samples from '+(D.options?.n?'the fixed record override.':'the binary header.'))
  if(D.preview)msg.push('Preview only • validating input')
- if(isWindow())msg.push((volume?'3D':'2D')+' window • '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+'. Use Survey QC for a full file scan. Exports use this window.'+(D.source?'<div class=row>Start <input id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div><div class=row><button onclick="jump(-1)">Previous</button><button onclick="jump(1)">Next</button></div>':''))
+ if(isWindow()){
+  const plan=inlinePlan()
+  const active=plan&&D.inlineCount
+  const title=active?'Inline group '+(plan.page+1)+' / '+plan.pages:(volume?'3D':'2D')+' window'
+  const extent=active?'IL '+val(0,20)+' → '+val(D.count-1,20)+' · XL '+val(0,21)+' → '+val(D.count-1,21)+'<br>':''
+  msg.push('<strong>'+title+'</strong><br>'+extent+'Traces '+(D.offset+1)+'–'+(D.offset+D.count)+' of '+D.total+
+   '<br>Use Survey QC for a full file scan. Exports use this window.'+(D.source?
+   (plan?'<div class=row><button id=inlineWindow onclick="toggleInlineWindow()">'+(active?'Return to trace window':'View complete inlines in 3D')+'</button></div>':'')+
+   (active?'':'<div class=row>Start <input aria-label="First trace" id=firstTrace type=number min=1 max="'+D.total+'" value="'+(D.offset+1)+'"><button onclick="jump()">Go</button></div>')+
+   '<div class=row><button onclick="jump(-1)" '+(!D.offset?'disabled':'')+'>Previous</button><button onclick="jump(1)" '+(D.offset+D.count>=D.total?'disabled':'')+'>Next</button></div>':''))
+ }
  if(D.gridConfirmed&&!volume&&!D.preview)msg.push('Cannot build 3D here. Check inline and crossline bytes, repeated bins and timing in Survey scan.'+(isWindow()?' Try Index whole file.':''))
  if(uncertain)msg.push('Possible gathers. Verify shot and channel headers. For stacked data choose Confirmed stacked grid under Import mode and reopen.')
  if(D.indexAxes)msg.push('ZGY annotation step missing. Using index positions for the affected axis. Check Headers.')
@@ -48,7 +58,30 @@ function updateStatus(uncertain){
  $('status').innerHTML=msg.join('<br>')
  $('bench').inert=!!D.preview
 }
+// Split at row boundaries. Balance groups so a short tail still has two inlines.
+function inlinePlan(){
+ if(!D.source||D.shape?.length!==3||!D.options?.axes||D.preview||D.region)return
+ const [rows,cols]=D.shape
+ const pages=Math.ceil(rows/Math.floor(D.capacity/cols))
+ if(cols<2||rows*cols!==D.total||!(pages>=2&&rows>=2*pages))return
+ const boundary=i=>Math.floor(i*rows/pages)*cols
+ const page=Math.ceil((Math.floor(D.offset/cols)+1)*pages/rows)-1
+ return {page,pages,boundary}
+}
+function openInlineGroup(plan,i){
+ if(i<0||i>=plan.pages)return
+ const start=plan.boundary(i)
+ openFile(D.source,start,false,D.options,plan.boundary(i+1)-start)
+}
+function toggleInlineWindow(){
+ const plan=inlinePlan()
+ if(!plan)return
+ if(D.inlineCount)return openFile(D.source,D.offset,false,D.options)
+ openInlineGroup(plan,plan.page)
+}
 function jump(dir=0){
+ const plan=inlinePlan()
+ if(plan&&D.inlineCount)return openInlineGroup(plan,plan.page+dir)
  let offset=dir?D.offset+dir*D.capacity:Math.round(+$('firstTrace').value)-1
  if(offset>=D.total)return say('Already at last window')
  openFile(D.source,Math.max(0,offset),false,{...D.options,mapping:D.mapping,mode:D.gridConfirmed?2:D.gatherOnly?1:0})
@@ -2158,7 +2191,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.10.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.11.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -2609,7 +2642,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.10.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.11.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

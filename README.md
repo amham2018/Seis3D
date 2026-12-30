@@ -1,8 +1,14 @@
-# Seis3D 4.10.0 · Survey workstation
+# Seis3D 4.11.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.11.0 · Inspect complete inlines in a large NumPy survey
+
+Open a windowed three-dimensional NPY with its matching axes JSON. In **Survey explorer**, choose **View complete inlines in 3D**. The group contains the first trace of the current window. Use **Previous** and **Next** to step through disjoint groups in file order. The explorer shows the source trace range and signed line extents. **Return to trace window** starts at the first trace of the group. [Illustrated walkthrough](docs/feature-log/4.11.0.pdf)
+
+The control requires at least two crosslines and enough memory for at least two complete inlines per group. Save work before changing windows. Each change reloads the source and resets local processing and interpretation. The displayed volume covers only the current subset. Use Survey QC for file-wide checks.
 
 ## 4.10.0 · Reopen moving RMS with survey axes
 
