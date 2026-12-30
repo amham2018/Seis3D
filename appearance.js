@@ -210,7 +210,7 @@ function setStyle(i){
 }
 function syncAppearance(){
  const vertical=tab===1&&sectionType!==4
- if(vertical&&style&&$('wigControls').hidden)document.querySelector('aside').scrollTop=0
+ if(vertical&&style&&$('wigControls').hidden)$('wigControls').closest('aside').scrollTop=0
  $('wigControls').hidden=!(vertical&&style)
  $('quickWig').setAttribute('aria-pressed',String(!!(vertical&&style)))
  $('quickWig').hidden=![0,1,5].includes(tab)
@@ -432,7 +432,51 @@ const syncDesktop=(()=>{
   storeDock()
  }
  function toggle(){hide(!document.body.classList.contains('focusDisplay'))}
- function defaults(){width(264);hide(false)}
+ const wide=matchMedia('(min-width:1280px)'),right=$('rightSplit')
+ const inspect=$('inspectToggle'),fields=$('displayFields')
+ $('toggleDock').innerHTML='<svg class="glyph" aria-hidden="true" viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 2h18v14H1zM7 2v14"/></svg>'
+ inspect.innerHTML=$('toggleDock').innerHTML.replace('M7','M13')
+ function placeFields(){
+  const active=document.activeElement
+  if(wide.matches)$('inspector').append(fields)
+  else $('importFields').before(fields)
+  if(fields.contains(active)){
+   if(active.offsetWidth)active.focus({preventScroll:true})
+   else stage.focus()
+  }
+ }
+ wide.addEventListener('change',placeFields)
+ placeFields()
+ function properties(w,hidden){
+  w=Math.min(360,Math.max(232,Math.round(w)))
+  document.documentElement.style.setProperty('--inspect',w+'px')
+  right.setAttribute('aria-valuenow',w)
+  document.body.classList.toggle('hideInspector',hidden)
+  inspect.setAttribute('aria-expanded',!hidden)
+ }
+ function saveProperties(){
+  try{localStorage.setItem('seis3d.inspector',JSON.stringify([+right.getAttribute('aria-valuenow'),inspect.getAttribute('aria-expanded')==='false']))}catch{}
+ }
+ function showProperties(){
+  properties(+right.getAttribute('aria-valuenow'),inspect.getAttribute('aria-expanded')==='true')
+  saveProperties()
+ }
+ properties(252,false)
+ try{
+  const [w,h]=JSON.parse(localStorage.getItem('seis3d.inspector'))
+  if(Number.isFinite(w))properties(w,h===true)
+ }catch{}
+ inspect.onclick=showProperties
+ $('inspectClose').onclick=()=>{showProperties();inspect.focus()}
+ right.onpointerdown=e=>{
+  if(e.button===0){right.setPointerCapture(e.pointerId);right.classList.add('resizing')}
+ }
+ right.onpointermove=e=>{
+  if(right.hasPointerCapture(e.pointerId))properties(document.documentElement.clientWidth-e.clientX,false)
+ }
+ right.onlostpointercapture=()=>{right.classList.remove('resizing');saveProperties()}
+ right.ondblclick=()=>{properties(252,false);saveProperties()}
+ function defaults(){width(264);hide(false);properties(252,false);saveProperties()}
  width(264)
  try{
   const [w,hidden]=JSON.parse(localStorage.getItem('seis3d.dock')||'[264,false]')
@@ -468,6 +512,7 @@ const syncDesktop=(()=>{
   Process:()=>[tool(9),tool(10),tool(12),null,...[['Moveout',gatherPanel],['Velocity analysis',velocityPanel]].map(([s,f])=>entry(s,()=>{sectionType=2;switchTab(1);f()},'',!shots.length||D.preview))],
   Interpret:()=>[tool(5),tool(15),tool(4)],
   Window:()=>[entry(document.body.classList.contains('focusDisplay')?'Show survey explorer':'Hide survey explorer',toggle,'F9',narrow.matches),
+   entry(inspect.getAttribute('aria-expanded')==='true'?'Hide display properties':'Show display properties',showProperties,'F8',!wide.matches),
    entry('Reset pane layout',defaults),null,tool(6),entry('Theme…',themePanel),entry('Workstation setup…',interfacePanel,'Ctrl+,')]
  }
  let owner=null
@@ -585,19 +630,23 @@ const syncDesktop=(()=>{
     e.stopImmediatePropagation();return
    }
   }
+  if(e.target===right&&['ArrowLeft','ArrowRight','Home'].includes(key)){
+   stop();properties(key==='Home'?252:+right.getAttribute('aria-valuenow')+(key==='ArrowLeft'?12:-12),false);saveProperties();return
+  }
   if(e.target===split&&['ArrowLeft','ArrowRight','Home'].includes(key)){
    stop();width(key==='Home'?264:parseInt(split.getAttribute('aria-valuenow'))+(key==='ArrowLeft'?-12:12));storeDock();return
   }
   if(key===','&&(e.ctrlKey||e.metaKey)){stop();interfacePanel();return}
   if(key==='F10'&&!e.shiftKey){stop();menus.firstChild.focus();return}
   if(e.target.matches('input,textarea,select'))return
+  if(key==='F8'&&wide.matches){stop();showProperties();stage.focus({preventScroll:true})}
   if(key==='F9'&&!narrow.matches){stop();toggle();stage.focus({preventScroll:true})}
   if((key==='F10'&&e.shiftKey)||key==='ContextMenu'){stop();displayMenu()}
   if(key.toLowerCase()==='o'&&(e.ctrlKey||e.metaKey)){stop();$('file').click()}
  },true)
  return function(){
   close()
-  $('docName').textContent=D.name
+  $('captionFile').textContent=$('docName').textContent=D.name
   if(!D.preview)say([$('mode').selectedIndex===2?'Linked sections · Click to position':'3D grid · Drag to orbit · Shift-drag to pan','Section · Drag to pan · Scroll to zoom','Headers · Select text to copy','Trace table · Click a row to inspect','Map · Click a point to inspect','Trace plot · Click to set sample'][tab]+' · Right-click for commands')
   Array.from($('tabs').children).forEach((b,i)=>{
    if(!b.querySelector('svg'))b.insertAdjacentHTML('afterbegin',icon(views[i]))

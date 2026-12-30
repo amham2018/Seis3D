@@ -128,20 +128,20 @@ b.logo{font-size:16px;margin:0 12px 0 0;letter-spacing:-.5px}
 article{position:relative}
 .bar{min-height:34px;padding:3px 8px}
 .bar button,.bar select{min-height:24px}
-#dock{scrollbar-width:thin}
+:is(#dock,#inspector){scrollbar-width:thin}
 #dockTitle{height:33px;justify-content:space-between;background:var(--control);padding-left:10px;font-size:12px;font-weight:600;border-bottom:1px solid var(--edge)}
 #hideDock{width:32px;font-size:20px;text-align:center;line-height:17px}
-#dock section{padding:9px 12px 11px}
-#dock h3,#lab h3{letter-spacing:.25px;font-size:12px;text-transform:none;font-weight:600}
-#dock h3{margin:-9px -12px 11px;padding:6px 12px;background:var(--control);color:var(--ink)}
+:is(#dock,#inspector) section{padding:9px 12px 11px}
+:is(#dock,#inspector) h3,#lab h3{letter-spacing:.25px;font-size:12px;text-transform:none;font-weight:600}
+:is(#dock,#inspector) h3{margin:-9px -12px 11px;padding:6px 12px;background:var(--control);color:var(--ink)}
 #dataset #name{margin:7px 0 3px;font-size:14px}
 #dataset #info{line-height:1.5}
 #dataset #summary{margin:0 0 0 auto;text-align:right;font:11px ui-monospace,monospace;overflow-wrap:anywhere}
 #tree{margin:8px 0 0 6px;border-left:1px solid var(--edge)}
 #tree button{padding:3px 8px;min-height:24px}
 #tree button[aria-current=true]{background:var(--tint);color:var(--a);box-shadow:inset 2px 0 var(--a)}
-#dock #split{margin:9px 0 13px}
-#dock #save{margin:0 0 6px}
+:is(#dock,#inspector) #split{margin:9px 0 13px}
+:is(#dock,#inspector) #save{margin:0 0 6px}
 #splitter{position:absolute;left:-3px;width:6px;top:0;bottom:0;cursor:col-resize;touch-action:none;z-index:4}
 #splitter:hover,#splitter:focus-visible,#splitter.resizing{background:var(--a)}
 #stage:focus-visible,button:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
@@ -182,37 +182,37 @@ footer{padding:0 9px;height:27px}
 #stage{overflow:hidden}
 @media(max-width:700px){#popup button{min-height:34px}}
 /* Survey properties use one aligned value column across the inspector. */
-#dock .property{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,53%);align-items:center;min-height:29px;gap:5px;font-size:12px;border-bottom:1px solid var(--line)}
-#dock .stepper{display:grid;grid-template-columns:24px minmax(0,1fr) 24px;align-items:center}
-#dock .property input{width:100%;font:12px ui-monospace,monospace;font-variant-numeric:tabular-nums;border-radius:0;min-height:23px;padding:3px 4px}
-#dock .stepper input{appearance:textfield}
-#dock .stepper input::-webkit-inner-spin-button,#dock .stepper input::-webkit-outer-spin-button{appearance:none;margin:0}
-#dock .stepper button{padding:0;border-radius:0;min-height:23px;font:16px/1 system-ui}
-#dock .stepper button:first-child{border-right:0}
-#dock .stepper button:last-child{border-left:0}
-#dock .stepper button:hover:enabled{background:var(--tint);color:var(--a)}
-#dock .property select{margin:0;min-height:23px;padding:2px 3px;font-size:12px}
-#dock .property label{line-height:1.2;overflow-wrap:anywhere}
-#dock .property input:focus{outline:1px solid var(--a);outline-offset:-1px}
-#dock #legend{min-height:10px;height:10px;margin:8px 0 2px;border-radius:0}
-#dock #mode{margin-top:6px}
-#dock #linkedInfo{font:11px/1.55 ui-monospace,monospace;color:var(--mut);margin-top:6px;overflow-wrap:anywhere}
-#dock #lo,#dock #hi{font:11px ui-monospace,monospace}
-#dock #wigControls label:has(input[type=checkbox]),#dock .polarity{display:flex;align-items:center;gap:5px;margin-top:6px;font-size:12px}
-#dock .property .unit{display:flex;align-items:center;gap:5px;color:var(--mut)}
-#dock .unit input{flex:1}
-#dock .unit span{width:20px}
-#dock #resetAmplitude{width:auto;padding:1px 5px;min-height:20px;font:11px system-ui}
-@media(pointer:coarse){#dock .property{min-height:36px}#dock .stepper button,#dock .property input,#dock .property select{min-height:32px}}
+:is(#dock,#inspector) .property{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,53%);align-items:center;min-height:29px;gap:5px;font-size:12px;border-bottom:1px solid var(--line)}
+:is(#dock,#inspector) .stepper{display:grid;grid-template-columns:24px minmax(0,1fr) 24px;align-items:center}
+:is(#dock,#inspector) .property input{width:100%;font:12px ui-monospace,monospace;font-variant-numeric:tabular-nums;border-radius:0;min-height:23px;padding:3px 4px}
+:is(#dock,#inspector) .stepper input{appearance:textfield}
+:is(#dock,#inspector) .stepper input::-webkit-inner-spin-button,:is(#dock,#inspector) .stepper input::-webkit-outer-spin-button{appearance:none;margin:0}
+:is(#dock,#inspector) .stepper button{padding:0;border-radius:0;min-height:23px;font:16px/1 system-ui}
+:is(#dock,#inspector) .stepper button:first-child{border-right:0}
+:is(#dock,#inspector) .stepper button:last-child{border-left:0}
+:is(#dock,#inspector) .stepper button:hover:enabled{background:var(--tint);color:var(--a)}
+:is(#dock,#inspector) .property select{margin:0;min-height:23px;padding:2px 3px;font-size:12px}
+:is(#dock,#inspector) .property label{line-height:1.2;overflow-wrap:anywhere}
+:is(#dock,#inspector) .property input:focus{outline:1px solid var(--a);outline-offset:-1px}
+:is(#dock,#inspector) #legend{min-height:10px;height:10px;margin:8px 0 2px;border-radius:0}
+:is(#dock,#inspector) #mode{margin-top:6px}
+:is(#dock,#inspector) #linkedInfo{font:11px/1.55 ui-monospace,monospace;color:var(--mut);margin-top:6px;overflow-wrap:anywhere}
+:is(#dock,#inspector) #lo,:is(#dock,#inspector) #hi{font:11px ui-monospace,monospace}
+:is(#dock,#inspector) #wigControls label:has(input[type=checkbox]),:is(#dock,#inspector) .polarity{display:flex;align-items:center;gap:5px;margin-top:6px;font-size:12px}
+:is(#dock,#inspector) .property .unit{display:flex;align-items:center;gap:5px;color:var(--mut)}
+:is(#dock,#inspector) .unit input{flex:1}
+:is(#dock,#inspector) .unit span{width:20px}
+:is(#dock,#inspector) #resetAmplitude{width:auto;padding:1px 5px;min-height:20px;font:11px system-ui}
+@media(pointer:coarse){:is(#dock,#inspector) .property{min-height:36px}:is(#dock,#inspector) .stepper button,:is(#dock,#inspector) .property input,:is(#dock,#inspector) .property select{min-height:32px}}
 /* Workstation typography and density */
 body{--ui:"Segoe UI",system-ui,sans-serif;--digits:monospace;--type:13px;--field:28px;--space:7px;--minor:max(12px,calc(var(--type) - 1px));font:var(--type)/1.4 var(--ui)}
 body button,body select,body input,body textarea,body input::file-selector-button,
-#lab .samples button,#lab h3,#dock h3,#dockTitle,#dock .property,#dock .property select,
-#dock .polarity,#dock #wigControls label:has(input[type=checkbox]),#dock #resetAmplitude,#wigControls h3 button,
+#lab .samples button,#lab h3,:is(#dock,#inspector) h3,#dockTitle,:is(#dock,#inspector) .property,:is(#dock,#inspector) .property select,
+:is(#dock,#inspector) .polarity,:is(#dock,#inspector) #wigControls label:has(input[type=checkbox]),:is(#dock,#inspector) #resetAmplitude,#wigControls h3 button,
 #bench .grid button,#tree button,#documents #tabs button,#docName,#popup kbd,body small,body footer,
 #projectScroll table,#projectScroll td,#projectScroll th,#projectScroll button,.factGrid dl{
  font-family:var(--ui);font-size:var(--minor);line-height:1.35}
-#dock .property input,#dataset #summary,#dock #linkedInfo,#dock #lo,#dock #hi,#panel table,#popup strong,
+:is(#dock,#inspector) .property input,#dataset #summary,:is(#dock,#inspector) #linkedInfo,:is(#dock,#inspector) #lo,:is(#dock,#inspector) #hi,#panel table,#popup strong,
 body input[type=number],#lab table,#lab pre,#lab code,.typeSample b,.typeSample span{
  font:var(--minor)/1.4 var(--digits);font-variant-numeric:tabular-nums}
 body header>svg{stroke:var(--a)}
@@ -223,17 +223,17 @@ body header>svg{stroke:var(--a)}
 body.iconTools #bench button span{display:none}
 #bench{scrollbar-width:thin}
 #bench .grid{min-height:30px}
-#dock section{padding:8px 10px 10px}
-#dock h3{margin:-8px -10px 8px;padding:5px 10px;letter-spacing:0;border-block:1px solid var(--line)}
-#dock .property{min-height:calc(var(--field) + 2px)}
-#dock .property :is(button,input,select){min-height:calc(var(--field) - 4px)}
-#dock #tree button{min-height:calc(var(--field) - 3px)}
-#dock #tree{margin-left:0}
-#dock #summary{font-size:var(--minor);text-wrap:balance}
-#dock #name{font-size:var(--type)}
-#dock #linkedInfo{display:block;line-height:1.5}
-#dock select{min-height:var(--field)}
-#dock .property select{min-height:calc(var(--field) - 4px)}
+:is(#dock,#inspector) section{padding:8px 10px 10px}
+:is(#dock,#inspector) h3{margin:-8px -10px 8px;padding:5px 10px;letter-spacing:0;border-block:1px solid var(--line)}
+:is(#dock,#inspector) .property{min-height:calc(var(--field) + 2px)}
+:is(#dock,#inspector) .property :is(button,input,select){min-height:calc(var(--field) - 4px)}
+:is(#dock,#inspector) #tree button{min-height:calc(var(--field) - 3px)}
+:is(#dock,#inspector) #tree{margin-left:0}
+:is(#dock,#inspector) #summary{font-size:var(--minor);text-wrap:balance}
+:is(#dock,#inspector) #name{font-size:var(--type)}
+:is(#dock,#inspector) #linkedInfo{display:block;line-height:1.5}
+:is(#dock,#inspector) select{min-height:var(--field)}
+:is(#dock,#inspector) .property select{min-height:calc(var(--field) - 4px)}
 #panel td,#panel th{padding-block:calc(var(--space) - 1px)}
 .banded :is(#panel,#lab) tbody tr:nth-child(even):not(:hover) td{background:color-mix(in srgb,var(--control) 55%,var(--panel))}
 #popup{padding:3px;border-color:var(--edge);box-shadow:0 5px 16px #0004}
@@ -358,9 +358,9 @@ body.iconTools #bench button span{display:none}
 #linkedReadout b{display:inline-block;width:calc(48% - .5em);text-align:right;vertical-align:top;font-weight:500;color:var(--ink)}
 #linkedReadout>span+span{font-family:var(--ui)}
 #linkedReadout>span+span b{font-family:var(--digits)}
-#dock summary{cursor:pointer;color:var(--a);margin-bottom:8px}
-#dock #tree button{width:100%;overflow:hidden;text-overflow:ellipsis}
-#dock #tree .glyph{margin-right:1px}
+:is(#dock,#inspector) summary{cursor:pointer;color:var(--a);margin-bottom:8px}
+:is(#dock,#inspector) #tree button{width:100%;overflow:hidden;text-overflow:ellipsis}
+:is(#dock,#inspector) #tree .glyph{margin-right:1px}
 #traceExamples{overflow-x:auto}
 #lab .screening td{padding-block:3px}
 #lab .screening td:last-child{width:7em;white-space:nowrap}
@@ -376,8 +376,43 @@ body.iconTools #bench button span{display:none}
  #lab .row>label>input:not([type=checkbox],[type=radio]){max-width:100%}
  #lab .row>label:has(>input[type=number]) input{max-width:55%}
 }
-@media(pointer:coarse){#dock .property{min-height:36px}#dock .property :is(button,input,select){min-height:32px}}
+@media(pointer:coarse){:is(#dock,#inspector) .property{min-height:36px}:is(#dock,#inspector) .property :is(button,input,select){min-height:32px}}
+
+#documents #inspectToggle,#inspector,#rightSplit,#caption{display:none}
+#dockTitle,#inspectTitle{position:sticky;top:0;z-index:2;background:var(--panel);border-bottom:1px solid var(--edge)}
+#dockTitle,#inspectTitle,#documents{height:34px}
+#dockTitle,#inspectTitle{box-shadow:inset 3px 0 var(--a);padding-left:12px}
+#documents #toggleDock,#documents #inspectToggle{padding-inline:9px}
+#documents button[aria-expanded=false] .glyph{color:var(--mut)}
+#documents #tabs button.on{color:var(--a);font-weight:600}
+#dock #tree button.on{background:var(--tint);box-shadow:inset 2px 0 var(--a)}
+#dock #tree button{padding-left:12px}
+@media(min-width:1280px){
+ main{--left:var(--dock);--right:var(--inspect,252px)}
+ body main,body.focusDisplay main{grid-template-columns:var(--left) minmax(0,1fr) var(--right)}
+ body.focusDisplay main{--left:0px}
+ body.hideInspector main{--right:0px}
+ article{grid-column:2;grid-row:1}
+ #dock{grid-column:1;grid-row:1}
+ #inspector{display:block;grid-column:3;grid-row:1;border-left:1px solid var(--edge);border-right:0}
+ #inspectTitle{display:flex;align-items:center;justify-content:space-between;font-size:var(--type);font-weight:600}
+ #inspectClose{width:32px;border:0;background:none;font-size:20px}
+ #inspectClose:hover{background:var(--hover);color:var(--a)}
+ #documents #inspectToggle{display:flex}
+ #rightSplit{display:block;position:absolute;right:-3px;top:0;bottom:0;width:6px;cursor:col-resize;touch-action:none;z-index:4}
+ #rightSplit:is(:hover,:focus-visible,.resizing){background:var(--a)}
+ body.hideInspector :is(#inspector,#rightSplit){display:none}
+}
+@media(display-mode:window-controls-overlay){
+ body{--captionHeight:env(titlebar-area-height,32px);padding-top:var(--captionHeight)}
+ #caption{display:flex;align-items:center;gap:12px;position:fixed;top:env(titlebar-area-y,0px);left:env(titlebar-area-x,0px);width:env(titlebar-area-width,100%);height:var(--captionHeight);padding-inline:12px;background:var(--panel);border-bottom:1px solid var(--line);app-region:drag;-webkit-app-region:drag;user-select:none}
+ #caption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
+ header :is(.logo,#docName),header>svg{display:none}
+ #menus{margin-right:auto}
+ @media(min-width:701px){body main{height:calc(100dvh - 99px - var(--captionHeight))}}
+}
 </style>
+<div id=caption><strong>Seis3D</strong><span id=captionFile></span></div>
 <header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><div id=menus role=menubar aria-label="Main menu"></div><span id=docName></span><button id=settingsBtn title="Workstation setup (Ctrl+,)" aria-label="Workstation setup" onclick="interfacePanel()"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 4h4m4 0h10M1 10h11m4 0h3M1 16h6m4 0h8"/><circle cx="7" cy="4" r="2"/><circle cx="14" cy="10" r="2"/><circle cx="9" cy="16" r="2"/></svg><span>Setup</span></button><button id=themeToggle onclick="themePanel()"><i></i>Theme</button><button id=cacheButton onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet,.segd,.sgd,.cbvs,.vds,.dlis,.las,.h5,.hdf5,.nc,.nc4,.cdf,.mat,.zip,.epc"></header><div id=bench aria-label="Workstation commands" role=toolbar><div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool id=projectList onclick="projectReview()">Project (<span id=projectCount>0</span>)</button><button id=surveyInfo onclick="surveyPanel(true)">Survey info</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="processPanel(true)">Attributes</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div></div>
 <div id=popup hidden role=menu></div>
 <main><aside id=dock aria-label="Survey explorer">
@@ -385,7 +420,7 @@ body.iconTools #bench button span{display:none}
 <section id=dataset><div class=row><span id=kind class=tag></span><small id=summary></small></div>
 <div id=name></div><small id=info></small>
 <div id=tree></div></section>
-<section id=wigControls hidden><h3 class=row>Wiggle traces <button class=push onclick="wigDefaults()">Reset</button></h3>
+<div id=displayFields><section id=wigControls hidden><h3 class=row>Wiggle traces <button class=push onclick="wigDefaults()">Reset</button></h3>
 <div class=property><label for=swing>Swing</label><div class=unit><input id=swing aria-label="Wiggle swing" type=number min=.05 max=4 step=.05><span>×</span></div></div>
 <div class=property><label for=spacing>Spacing</label><div class=unit><input aria-label="Wiggle spacing" id=spacing type=number min=1 max=60 step=1><span>px</span></div></div>
 <div class=property><label for=stroke>Line width</label><div class=unit><input aria-label="Wiggle line width" id=stroke type=number min=.25 max=3 step=.25><span>px</span></div></div>
@@ -412,10 +447,12 @@ body.iconTools #bench button span{display:none}
 <input type=hidden id=vert value=100>
 <div class=property hidden id=customScale><label for=scaleValue>Scale (%)</label><input id=scaleValue type=number min=25 max=250 value=100></div>
 <label class=polarity><input type=checkbox id=flip> Reverse polarity</label></section>
-<section><h3>Import mode</h3><details><summary>Supported formats</summary><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ, SEG-D 8058, CBVS, VDS, LAS and DLIS logs, HDF5, MAT, NetCDF, Zarr v2 ZIP or raw data. Pair RESQML EPC with its HDF5 file. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p></details><label for="importMode">SEG-Y and SU geometry</label><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button id=save onclick="saveCache()">Cache locally</button><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v4.4.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
+</div><section id=importFields><h3>Import mode</h3><details><summary>Supported formats</summary><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ, SEG-D 8058, CBVS, VDS, LAS and DLIS logs, HDF5, MAT, NetCDF, Zarr v2 ZIP or raw data. Pair RESQML EPC with its HDF5 file. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p></details><label for="importMode">SEG-Y and SU geometry</label><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button id=save onclick="saveCache()">Cache locally</button><button onclick="demo()">Load demo survey</button><p><small>Local processing only · v4.5.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p></section></aside>
 <article><div id=splitter tabindex=0 role=separator aria-label="Survey explorer width" aria-orientation=vertical aria-valuemin=224 aria-valuemax=420 title="Drag to resize · double-click to reset"></div>
-<div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article></main>
+<div id=rightSplit tabindex=0 role=separator aria-label="Display properties width" aria-orientation=vertical aria-valuemin=232 aria-valuemax=360 title="Drag or use arrow keys · Double-click to reset"></div>
+<div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button><button id=inspectToggle aria-label="Toggle display properties" title="Toggle display properties (F8)" aria-controls=inspector></button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article>
+<aside id=inspector aria-label="Display properties"><div id=inspectTitle>Display properties<button id=inspectClose aria-label="Hide display properties" title="Hide display properties (F8)">›</button></div></aside></main>
 <footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App</button><em>●</em><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
 onmessage=async({data:{f,offset=0,overlay=false,options={},probe=false,lookup=null,region=null,gate=null}})=>{
@@ -1101,7 +1138,7 @@ for(const el of document.querySelectorAll('#gain,#scaleValue,#gpuSettings input'
 for(let id of ['mode','palette','flip'])$(id).oninput=paint
 $('mode').oninput=()=>switchTab(0)
 let installRequest,installed=false
-const appWindow=matchMedia('(display-mode: standalone)')
+const appWindow=matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)')
 function installState(){
  const button=$('installApp')
  if(!button)return
@@ -1119,7 +1156,7 @@ window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;i
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
  panel('Workstation setup',setupNav(false)+`
- <div class=row><strong>Seis3D · 4.4.0</strong><em class=push id=windowMode></em></div>
+ <div class=row><strong>Seis3D · 4.5.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
@@ -1151,7 +1188,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'4.4.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'4.5.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response

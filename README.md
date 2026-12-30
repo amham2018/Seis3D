@@ -1,8 +1,14 @@
-# Seis3D 4.4.0 · Survey workstation
+# Seis3D 4.5.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.5.0 · Desktop panes and installed window layout
+
+On displays at least 1280 CSS pixels wide, **Window → Hide display properties** (F8) and **Hide survey explorer** (F9) control opposite panes. Drag a pane edge or focus it and use the arrow keys. Double-click the right divider to restore its width. The left divider resets both panes. **Window → Reset pane layout** restores both panes. Pane settings stay in the browser profile. Narrower windows keep display controls with the survey explorer.
+
+Open **App** to check installation and offline readiness. Installed browsers supporting Window Controls Overlay can show the active survey beside the application name in a draggable title bar. The regular standalone window remains available on other hosts. [Illustrated desktop guide](docs/feature-log/4.5.0.pdf) includes simulated title-bar examples. Native Windows controls and display scaling await device validation.
 
 ## 4.4.0 · Browser import guide
 
