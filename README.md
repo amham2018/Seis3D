@@ -1,8 +1,14 @@
-# Seis3D 4.9.0 · Survey workstation
+# Seis3D 4.10.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.10.0 · Reopen moving RMS with survey axes
+
+In **Process → Attributes → Window RMS → Export original file RMS**, select **Preserve survey grid and vertical axis** for an eligible windowed source. Write a new NPY, then choose **Save axes JSON**. Keep the pair together, e.g. `result.npy` and `result.npy.json`. Select both in **Open file**. Signed line increments are retained and time or depth starts at the first exported sample. [Illustrated walkthrough](docs/feature-log/4.10.0.pdf)
+
+Use an NPY with Seis3D axes or a regular stacked SEG-Y or mapped SU file with consistent timing. For header data, confirm stacking in Survey QC unless identified by stack sorting code 4. Crosslines must vary fastest with at least two per row. Nonzero offsets, gaps within the inferred grid, irregular rows and timing changes stop grid export. Check the header mapping and increments against survey records. Uniform subsampling cannot be distinguished from a coarser grid. No CRS, XY coordinates or original trace headers are copied. Flat trace order remains the default.
 
 ## 4.9.0 · Moving RMS across the original file
 

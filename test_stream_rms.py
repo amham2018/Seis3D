@@ -102,8 +102,13 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         }
         for(let j=0;j<total;j++){
           const pos=start+stride*j
-          d.setUint16(pos+114,conflict&&j===258?4:n,su)
+          d.setUint16(pos+114,conflict===true&&j===258?4:n,su)
           d.setUint16(pos+116,2000,su)
+          d.setInt32(pos+188,100+Math.floor(j/7)*2,su)
+          d.setInt32(pos+192,500-j%7*3+(conflict==='gap'&&j===258?1:0),su)
+          d.setInt16(pos+108,conflict==='time'&&j===256?1:-8,su)
+          if(!su)d.setInt16(pos+214,-2)
+          if(conflict==='offset'&&j===258)d.setInt32(pos+36,100,su)
           for(let k=0;k<n;k++)d.setFloat32(pos+240+k*4,j+k,su)
         }
         const job=decodeJob(),rows=[]
@@ -112,21 +117,25 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
             job.onerror=e=>reject(Error(e.message))
             job.onmessage=({data:m})=>{
               if(m.error)return resolve(m.error)
-              if(m.finished)return resolve(rows)
+              if(m.finished)return resolve([rows,rmsOutputAxes(m.grid,1,3)])
               if(m.rmsBlock){rows.push(...m.rmsBlock);job.postMessage('next')}
             }
             job.postMessage({f:new File([raw],su?'synthetic.su':'synthetic.sgy'),options:{little:su},
-              stream:{a:0,b:n-1,n,start,total,stride,radius:1}})
+              stream:{a:0,b:n-1,n,start,total,stride,radius:1,mapping:[189,193]}})
           })
         }finally{job.terminate()}
       }
-      return [await read(false,false),await read(true,false),await read(false,true)]
+      return [await read(false,false),await read(true,false),await read(false,true),
+              await read(false,'gap'),await read(true,'time'),await read(false,'offset')]
     }""")
     a=np.arange(259)[:,None]+np.arange(5)
     ref=np.stack([np.sqrt(np.mean(a[:,max(0,i-1):i+2]**2,axis=1)) for i in range(5)],axis=1)
-    for block in out[:2]:
+    for (block,grid),origin in zip(out[:2],[-2,-6]):
+        assert grid['shape']==[37,7,3] and grid['vertical']==[origin,2,'ms']
+        assert grid['inline']==[100,2] and grid['crossline']==[500,-3]
         np.testing.assert_allclose(block,ref.ravel(),rtol=1e-5,atol=1e-6)
     assert 'length conflict' in out[2]
+    assert 'Irregular grid' in out[3] and 'timing' in out[4] and 'offset' in out[5]
     ev('closeLab();window.showSaveFilePicker=undefined;processPanel(true)')
     page.fill('#windowRadius','0')
     page.click('#rmsFile')

@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 40 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 41 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -139,3 +139,7 @@ Run `python test_compute.py` against the local app server. This test requests a 
 ## Original-file RMS for 4.9
 
 Run `python test_stream_rms.py` against the local server. Offline Chromium uses a browser-private file handle in place of the native picker. The test checks 300,600 NPY traces with NumPy (rtol 1e−5, atol 1e−6), source order, missing values, cancellation, existing data protection and bounded writes. Separate decoder cases cover fixed SEG-Y, little-endian SU and conflicting lengths. Check native picker permissions, free space and platform-specific storage limits on the target device.
+
+## 4.10.0 · RMS grid round trip
+
+Run `python test_rms_grid.py` and `python test_stream_rms.py` against the local server. The first checks signed line increments and depths after reopening two synthetic big-endian arrays offline. NumPy compares selected rows using five-sample windows with missing centers retained (rtol 1e−5, atol 1e−6). Aggregate process-tree RSS sampled every 50 ms includes Python and browser processes, can double-count shared pages and can miss short peaks. The second checks signed SEG-Y and SU grid reconstruction, scaled delays and rejection of offset, timing and bin conflicts in the decoder. Native save dialogs and field surveys still require separate checks.
