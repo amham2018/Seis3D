@@ -1,8 +1,17 @@
-# Seis3D 4.8.0 · Survey workstation
+# Seis3D 4.9.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.9.0 · Moving RMS across the original file
+
+For a windowed fixed-record survey with the original file attached, open **Process → Attributes → Window RMS**. Set the radius and choose **Export original file RMS**. Enter zero-based first and last output samples, both inclusive. Choose a new empty NPY file. Save the optional JSON separately to record the source filename, size, range, radius and row mapping. [Illustrated walkthrough](docs/feature-log/4.9.0.pdf)
+
+- Each row corresponds to source trace number (row index + 1). Each column corresponds to source sample (first sample + column index). The two-dimensional Float32 array omits physical axes, headers, edits, filters and display processing. The JSON is a provenance record, separate from the NumPy axes format. Keep the original file.
+- CPU computation uses whole traces, including samples outside the output range. Windows truncate at trace ends, skip nonfinite values and preserve missing centers. This export runs independently of the interactive WebGPU choice.
+- The decoder waits for each write before sending another block. Blocks cover up to 8,192 traces and 262,144 decoded samples. File writing requires a secure context and a browser with a local save picker. Without the picker, downloads buffer at most 32 MiB of output. Cancel before finalization to discard pending writes. A new empty file may remain.
+- The control is available for windowed inputs up to 262,144 samples per trace and radii up to 65,535 below the trace length. Synthetic checks cover fixed SEG-Y, SU and C-order NPY. Variable records, inconsistent trace lengths and detached regions are outside this workflow. Check free disk space before writing. The browser may need temporary storage for the entire output.
 
 ## 4.8.0 · Optional WebGPU window RMS
 

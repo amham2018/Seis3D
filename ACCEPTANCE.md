@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 39 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 40 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -135,3 +135,7 @@ Run `python test_layouts.py` against the local server. Verify four layouts, reta
 ## WebGPU window RMS for 4.8
 
 Run `python test_compute.py` against the local app server. This test requests a software Vulkan adapter in a disposable Chromium process for synthetic data only. The test flags are not browser setup instructions for workstation users. The script checks an offline reload, CPU and SwiftShader output, repeated execution, cancellation, numeric fallback and a NumPy reference across a partial final tile. A missing software adapter fails this test. Record physical hardware and timings separately before making speed claims.
+
+## Original-file RMS for 4.9
+
+Run `python test_stream_rms.py` against the local server. Offline Chromium uses a browser-private file handle in place of the native picker. The test checks 300,600 NPY traces with NumPy (rtol 1e−5, atol 1e−6), source order, missing values, cancellation, existing data protection and bounded writes. Separate decoder cases cover fixed SEG-Y, little-endian SU and conflicting lengths. Check native picker permissions, free space and platform-specific storage limits on the target device.

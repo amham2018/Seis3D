@@ -749,6 +749,114 @@ function stopProcessor(){
  $('cancelProcessing').hidden=true
 }
 let processor=null,originalClip=1,newClip=1
+// Export by original record, independently of display filters, gain and processing.
+function rmsFilePanel(){
+ const d=D,radius=num('windowRadius')
+ if(!Number.isInteger(radius)||radius<0||radius>=d.n||radius>65535||!$('windowRadius').value)
+  return warn('Check the RMS radius. File export supports 0 to '+Math.min(65535,d.n-1)+' samples.')
+ const direct=typeof window.showSaveFilePicker==='function'
+ panel('Original file · Window RMS',`
+ <div class=scopeLine><strong>${d.total.toLocaleString('en-US')} source traces</strong> All original records · CPU · Float32</div>
+ <h3>Output samples</h3>
+ <div class=fields>${input('rmsFirst','First sample',0,1)}${input('rmsLast','Last sample',d.n-1,1)}</div>
+ <p>Zero-based, inclusive. Radius ${radius} samples. Windows can use samples outside the output range but stop at trace ends. Missing centers stay blank.</p>
+ <p id=rmsSize></p>
+ <small>NPY rows follow source trace order. Filters, edits and display processing are excluded. No trace headers or physical axes. Save the companion JSON to retain the sample range and trace mapping.</small>
+ <p>${direct?'Choose a new, empty NPY file. Existing data files are protected.':'This browser supports downloads up to 32 MiB here. For larger outputs use a desktop browser with local file writing.'}</p>
+ <progress hidden id=rmsProgress max="${d.total}" style="width:100%"></progress>
+ <p role=status id=rmsStatus></p>
+ <div class=actions><button id=rmsCancel hidden>Cancel export</button><button id=rmsMeta hidden>Save JSON</button><button id=rmsWrite class=primary>${direct?'Write NPY…':'Download NPY'}</button></div>`)
+ const first=$('rmsFirst'),last=$('rmsLast'),button=$('rmsWrite'),bar=$('rmsProgress'),status=$('rmsStatus'),cancel=$('rmsCancel'),meta=$('rmsMeta')
+ const current=()=>lab.open&&status.isConnected&&D===d
+ function settings(){
+  meta.hidden=true;button.disabled=true;status.textContent=''
+  const a=first.valueAsNumber,b=last.valueAsNumber
+  if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<a||b>=d.n){
+   $('rmsSize').textContent='Enter ordered sample indices from 0 to '+(d.n-1);return
+  }
+  const shape=[d.total,b-a+1],header=npHeader(shape),size=header.length+4*d.total*shape[1]
+  $('rmsSize').textContent=shape.join(' × ')+' · '+(size/1048576).toFixed(2)+' MiB'
+  if(!Number.isSafeInteger(size)||!direct&&size>33554432)return
+  button.disabled=false
+  return {a,b,shape,header,size}
+ }
+ first.oninput=last.oninput=settings
+ settings()
+ button.onclick=async()=>{
+  const spec=settings()
+  if(!spec)return
+  const {a,b,shape,header,size}=spec
+  const name='rms-r'+radius+'-samples-'+a+'-'+b+'.npy'
+  let sink,job,canceled=false,rejectJob,completed=0,bytes=0,finalizing=false
+  const chunks=[]
+  const check=()=>{if(!current()||canceled)throw Error('Export canceled')}
+  const abort=()=>{
+   if(finalizing)return
+   canceled=true;job?.terminate();rejectJob?.(Error('Export canceled'))
+  }
+  const closed=()=>{if(!current())abort()}
+  const write=async data=>{
+   check()
+   if(sink)await sink.write(data)
+   else chunks.push(new Blob([data]))
+   bytes+=data.byteLength
+   check()
+  }
+  button.disabled=first.disabled=last.disabled=true
+  lab.addEventListener('close',closed)
+  try{
+   if(direct){
+    const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'NumPy',accept:{'application/octet-stream':['.npy']}}]})
+    check()
+    if((await handle.getFile()).size)throw Error('Choose a new empty file. Existing data was left unchanged.')
+    check()
+    sink=await handle.createWritable()
+   }
+   await write(header)
+   cancel.hidden=bar.hidden=false;bar.value=0;cancel.onclick=abort
+   status.textContent='Reading original traces…'
+   job=decodeJob()
+   await new Promise((resolve,reject)=>{
+    rejectJob=reject
+    job.onerror=e=>reject(Error(e.message||'Reader stopped'))
+    job.onmessage=async({data})=>{
+     try{
+      check()
+      if(data.error)throw Error(data.error)
+      if(data.finished)return resolve()
+      if(!data.rmsBlock)return
+      if(data.base!==completed||data.rmsBlock.length!==(data.end-completed)*shape[1])throw Error('Unexpected RMS block')
+      await write(data.rmsBlock)
+      completed=data.end;bar.value=completed
+      status.textContent=completed.toLocaleString('en-US')+' of '+d.total.toLocaleString('en-US')+' traces'
+      job.postMessage('next')
+     }catch(e){reject(e)}
+    }
+    job.postMessage({f:d.source,options:d.options,stream:{a,b,radius,n:d.n,start:d.start,stride:d.stride,total:d.total}})
+   })
+   check()
+   if(completed!==d.total||bytes!==size)throw Error('Incomplete RMS output')
+   finalizing=true;cancel.hidden=true;status.textContent='Finalizing…'
+   if(sink)await sink.close()
+   else download(new Blob(chunks),name)
+   sink=null
+   status.textContent=(direct?'Written':'Download prepared')+' · '+completed.toLocaleString('en-US')+' traces · '+bytes.toLocaleString('en-US')+' bytes'
+   meta.hidden=false
+   meta.onclick=()=>download(new Blob([JSON.stringify({
+    schema:'seis3d.rms.v1',source:d.source.name,sourceBytes:d.source.size,shape,dtype:'<f4',
+    firstSourceTrace:1,traceStep:1,firstSample:a,lastSample:b,sampleStep:1,radius,
+    edges:'truncate at trace boundaries',missing:'omit nonfinite samples, preserve missing centers'
+   },null,2)],{type:'application/json'}),name+'.rms.json')
+  }catch(e){
+   if(sink)await sink.abort().catch(()=>{})
+   status.textContent=canceled||e.name==='AbortError'?'Export canceled. No result committed.':'Export stopped · '+e.message
+  }finally{
+   job?.terminate();lab.removeEventListener('close',closed)
+   cancel.hidden=bar.hidden=true
+   button.disabled=first.disabled=last.disabled=false
+  }
+ }
+}
 function processPanel(attributes=false){
  panel(attributes?'Generate attributes':'Trace processing',`
  <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window</div>
@@ -756,7 +864,8 @@ function processPanel(attributes=false){
  <div id=windowTools><h3>Analysis window</h3><div class=fields>${input('windowRadius','Radius (samples)',Math.min(8,D.n-1),1)}</div><p id=attributeHelp></p></div>
  <div id=rmsEngine hidden>
  <label class=singleField>Compute engine ${choice('computeMode',['CPU · Reference','WebGPU · Experimental'])}</label>
- <small>WebGPU processes whole traces in tiles. Radius up to 64 samples. If unavailable or outside numeric limits, the CPU recomputes the full result. Software adapters may be slower.</small></div>
+ <small>WebGPU processes whole traces in tiles. Radius up to 64 samples. If unavailable or outside numeric limits, the CPU recomputes the full result. Software adapters may be slower.</small>
+ ${D.source&&isWindow()&&!D.variable&&D.n<=262144?'<div class=row><button id=rmsFile onclick="rmsFilePanel()">Export original file RMS…</button><small>CPU · All traces</small></div>':''}</div>
  <div id=slopeTools hidden><h3>Reflector tracking · Three adjacent bins</h3>
  <div class=fields>${input('slopeRadius','Window radius (samples)',8,1)}${input('slopeLag','Search ± (samples/bin)',4,1)}</div>
  <p id=slopeAxis></p>
@@ -1982,7 +2091,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.8.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.9.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -2433,7 +2542,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.8.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.9.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
