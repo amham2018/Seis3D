@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-30 | [4.4.0 PDF](4.4.0.pdf) | Open local arrays, seismic records and well logs in the browser |
 | 2026-12-29 | [4.3.0 PDF](4.3.0.pdf) | Customize the workspace and navigate parameter windows |
 | 2026-12-29 | [4.2.0 PDF](4.2.0.pdf) | Inspect center-referenced phase at 25 Hz |
 | 2026-12-29 | [4.1.0 PDF](4.1.0.pdf) | Generate and inspect a 30 Hz amplitude volume |

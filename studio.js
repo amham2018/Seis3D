@@ -1788,7 +1788,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.3.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.4.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -1818,9 +1818,120 @@ function arrayBin(d,j,i){
  const [origin,step]=i===20?d.options.axes.inline:d.options.axes.crossline
  return origin+step*(i===20?Math.floor(k/width):k%width)
 }
+function curvePanel(file,curves,data){
+ panel('Well log',`<div class=scopeLine><strong>${escapeText(file.name)}</strong>${data.length/curves.length} rows · ${escapeText(curves[0])}</div>
+ <label class=singleField>Curve ${choice('wellCurve',curves.slice(1))}</label><p id=curveStats></p>
+ <canvas id=logPlot width=1000 height=450></canvas><output id=logPick></output>`)
+ const cv=$('logPlot'),g=cv.getContext('2d'),n=curves.length
+ const fmt=x=>Number(x.toPrecision(7))
+ function draw(){
+  const j=num('wellCurve')+1
+  let lo=Infinity,hi=-Infinity,a=Infinity,b=-Infinity,count=0,last=false
+  for(let i=0;i<data.length;i+=n){
+   a=Math.min(a,data[i]);b=Math.max(b,data[i])
+   const v=data[i+j]
+   if(Number.isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);count++}
+  }
+  $('curveStats').textContent=count?fmt(lo)+' to '+fmt(hi)+' · '+count+' valid · '+(data.length/n-count)+' missing':'No valid samples'
+  $('logPick').textContent=''
+  g.clearRect(0,0,1000,450);g.font='18px monospace';g.fillStyle=theme[4]
+  g.strokeStyle=gridInk
+  for(let k=0;k<=5;k++){
+   g.beginPath();g.moveTo(125,26+80*k);g.lineTo(975,26+80*k);g.stroke()
+   g.fillText(+(a+(b-a)*k/5).toPrecision(7),6,32+80*k)
+  }
+  if(count){
+   g.fillText(fmt(lo),125,18)
+   g.textAlign='right';g.fillText(fmt(hi),975,18);g.textAlign='left'
+  }
+  g.strokeStyle=theme[6];g.lineWidth=2;g.beginPath()
+  for(let i=0;i<data.length;i+=n){
+   const v=data[i+j],x=125+850*(v-lo)/(hi-lo||1),y=26+400*(data[i]-a)/(b-a||1)
+   if(!Number.isFinite(v)){last=false;continue}
+   if(last)g.lineTo(x,y)
+   else{g.moveTo(x,y);g.fillRect(x-2,y-2,4,4)}
+   last=true
+  }
+  g.stroke()
+  cv.onclick=e=>{
+   const pos=a+(e.offsetY/cv.clientHeight*450-26)*(b-a)/400
+   let row=0
+   for(let i=n;i<data.length;i+=n)if(Math.abs(data[i]-pos)<Math.abs(data[row]-pos))row=i
+   $('logPick').textContent=curves[0]+' '+data[row]+' · '+curves[j]+' '+(Number.isFinite(data[row+j])?fmt(data[row+j]):'missing')
+  }
+ }
+ $('wellCurve').onchange=draw;draw()
+}
+function exchangePanel(file,epc){
+ panel('Import data','<p id=importState>Inspecting local file…</p><div id=exchangeFields></div>')
+ const marker=$('importState'),job=new Worker('exchange.js')
+ function stop(){job.terminate();lab.removeEventListener('close',closed)}
+ function closed(){if(!lab.open||!marker.isConnected)stop()}
+ function fail(message){stop();if(marker.isConnected){marker.textContent='Import stopped';warn(message);$('exchangeFields').replaceChildren()}}
+ lab.addEventListener('close',closed)
+ job.onerror=e=>fail(e.message||'Reader unavailable')
+ let item,sidecar
+ job.onmessage=({data:d})=>{
+  if(!marker.isConnected||!lab.open)return stop()
+  if(d.error)return fail(d.error)
+  if(d.xml){
+   const paths=[]
+   for(const xml of d.xml){
+    if(/<!DOCTYPE/i.test(xml))return fail('EPC declarations unsupported')
+    const doc=new DOMParser().parseFromString(xml,'application/xml')
+    if(doc.documentElement.localName.endsWith('ContinuousProperty'))
+     for(const node of doc.getElementsByTagNameNS('*','PathInHdfFile'))paths.push(node.textContent.trim())
+   }
+   if(!paths.length)return fail('No RESQML continuous property paths in EPC')
+   return job.postMessage({file,paths})
+  }
+  if(d.curves){stop();return curvePanel(file,d.curves,d.data)}
+  if(d.values){
+   stop();closeLab()
+   const array=new File([npHeader(item.shape),d.values],file.name+'.npy')
+   const exchange={name:file.name,dataset:item.name,kind:epc?'RESQML':file.name.toLowerCase().endsWith('.zip')?'Zarr':file.name.split('.').pop().toUpperCase()}
+   openFile(array,0,false,{sidecar,exchange})
+   return
+  }
+  marker.textContent=file.name+' · '+d.catalog.length+(d.catalog.length===1?' available array':' available arrays')
+  $('exchangeFields').innerHTML=`<label class=singleField>Dataset ${choice('exchangeKey',d.catalog.map(v=>v.name+'  ['+v.shape.join(' × ')+']'))}</label>
+   <p id=exchangeShape></p><h3>Survey axes</h3>
+   <label class=singleField>Vertical units ${choice('exchangeUnit',['Index only','Time (ms)','Depth (m)','Time (s)'])}</label>
+   <div class=fields id=exchangeAxes>${input('exIL','First inline',1,1)+input('exDI','Inline step',1,1)+input('exXL','First crossline',1,1)+input('exDX','Crossline step',1,1)+input('exZ','First sample coordinate',0)+input('exDZ','Sample interval',1)}</div>
+   <p>Verify array order, physical units and null values. Samples convert to Float32. Array import omits acquisition headers, world coordinates and external masks.</p>
+   <div class=actions><button onclick="closeLab()">Cancel</button><button class=primary id=exchangeLoad>Load array</button></div>`
+  function units(){$('exchangeAxes').hidden=!num('exchangeUnit')}
+  function select(){
+   item=d.catalog[num('exchangeKey')]
+   const a=item.axes
+   $('exchangeShape').textContent=(item.shape.length===3?'Inline × crossline × sample':'Trace × sample')+' · '+item.shape.join(' × ')
+   $('exchangeUnit').value=a?.vertical[2]==='ms'?1:a?.vertical[2]==='m'?2:0
+   const vals=a?[...a.inline,...a.crossline,...a.vertical]:[1,1,1,1,0,1]
+   ;['exIL','exDI','exXL','exDX','exZ','exDZ'].forEach((id,i)=>$(id).value=vals[i])
+   units()
+  }
+  $('exchangeKey').onchange=select;$('exchangeUnit').onchange=units;select()
+  $('exchangeLoad').onclick=()=>{
+   const unit=num('exchangeUnit'),scale=unit===3?1000:1
+   if(unit){
+    if([...$('exchangeAxes').querySelectorAll('input')].some(e=>!e.value||!e.validity.valid)||!num('exDI')||!num('exDX')||num('exDZ')<=0)return warn('Check axes and sample interval')
+    const axes={schema:'seis3d.axes.v1',shape:item.shape,inline:[num('exIL'),num('exDI')],crossline:[num('exXL'),num('exDX')],vertical:[num('exZ')*scale,num('exDZ')*scale,unit===2?'m':'ms']}
+    sidecar=new File([JSON.stringify(axes)],file.name+'.npy.json')
+   }
+   const index=num('exchangeKey')
+   $('exchangeFields').replaceChildren();marker.textContent='Decoding '+item.name+'…';warn('')
+   job.postMessage({index})
+  }
+ }
+ job.postMessage({file:epc||file,epc:!!epc})
+}
 function openSurveyFiles(files){
  const all=Array.from(files)
  if(!all.length)return
+ const epc=all.find(f=>/\.epc$/i.test(f.name)),hdf=all.find(f=>/\.(h5|hdf5)$/i.test(f.name))
+ if(epc)return hdf&&all.length===2?exchangePanel(hdf,epc):say('Select the EPC and its matching HDF5 property file together')
+ if(all.length===1&&/\.(vds|dlis|las|cbvs|segd|sgd|h5|hdf5|nc|nc4|cdf|mat|zip)$/i.test(all[0].name))return exchangePanel(all[0])
+ if(/\.(rescue|mdio|zarr)$/i.test(all[0].name))return say('Unsupported native file. For Zarr v2 and MDIO v0 select a ZIP of the store.')
  const header=all.find(f=>/\.rsf$/i.test(f.name))
  if(all.length===2&&header)return readSurvey(header,all.find(f=>f!==header))
  const array=all.find(f=>/\.npy$/i.test(f.name)),sidecar=all.find(f=>/\.json$/i.test(f.name))
@@ -2128,7 +2239,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.3.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.4.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

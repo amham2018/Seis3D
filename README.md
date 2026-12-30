@@ -1,8 +1,32 @@
-# Seis3D 4.3.0 · Survey workstation
+# Seis3D 4.4.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.4.0 · Browser import guide
+
+Choose **Open file** and select a trusted local file. Pick the dataset, verify the dimension order and set vertical units before choosing **Load array**. Use **Index only** when the sampling is unknown. Time in seconds converts to milliseconds. Well logs open in **Well log** where you can choose a curve and click for the nearest row. [See all 12 examples](docs/feature-log/4.4.0.pdf).
+
+The HTML workstation uses JavaScript and bundled WebAssembly. No Python installation or upload is required. Wait for the offline check to complete before disconnecting.
+
+| New read-only profile | Supported input and boundaries |
+| --- | --- |
+| OpenVDS | Local single-page HueDataStore, Dimensions_012LOD0, channel 0, direct uncompressed R32, one component, zero margins. Sample (ms or m), crossline, inline order. No cloud or compressed bricks. |
+| OpendTect CBVS | Experimental little-endian regular v2 Float32 grid with one unscaled component and one trace per bin. No positional auxiliaries. Supply vertical units. |
+| SEG-D | Experimental single 8058 record, Sercel-style extended counts, fixed lengths, one scan, no skew, auxiliary traces or trailers. Raw file order with relative zero start. |
+| HDF5 | Supported real numeric arrays with available HDF5 filters. Verify fill values and scaling. |
+| NetCDF | Classic CDF-1/2 fixed short, int, float and double variables. NetCDF-4 via raw HDF5 arrays only. |
+| MATLAB | Level 5 real numeric arrays including compressed data, or 7.3 numeric HDF5 storage with reversed dimensions. |
+| Zarr | ZIP a complete v2 store. C order with raw, gzip, zlib or supported Blosc compression. No missing chunks or extra filters. |
+| MDIO | Legacy Zarr v2 ZIP array layout such as data/chunked_012. No live masks, headers or MDIO v1. |
+| RESQML | Select EPC and matching HDF5 together. ContinuousProperty XML paths filter the candidate arrays. No UUID validation or topology reconstruction. |
+| LAS | Unwrapped ASCII curves with null gaps. |
+| DLIS | Limited RP66 v1 whole unencrypted segments, one scalar numeric frame layout. Indexed by frame number. |
+
+These new readers load whole files into memory. Limits are 128 MiB per input, 256 catalog entries, 300,000 traces and 16 million samples per array, or two million log values. Arrays use trace × sample or inline × crossline × sample order. Float32 conversion can round values. Acquisition headers, world coordinates and external masks are omitted. Confirm physical axes against the source before interpretation.
+
+Validation covers synthetic examples including SDK-generated OpenVDS. CBVS, MDIO and RESQML tests cover specific synthetic layouts only. Native OpenWorks, SeisWorks and RESCUE remain pending documented access and reference files. For seismic traces, use a verified SEG-Y export where available.
 
 ## 4.3.0 · Workstation interface and parameter windows
 
@@ -510,7 +534,7 @@ Larger surveys open as bounded windows of up to 300,000 traces or approximately 
 
 NumPy must be C-contiguous real numeric f4/f8 or 1, 2 or 4 byte integer data shaped [trace, sample] or [inline, crossline, sample]. NPZ supports stored or deflated NPY members up to 192 MB uncompressed. Raw arrays require explicit shape and dtype. A portable cache always reopens as a snapshot.
 
-Section overview textures reduce cells by absolute peak. Magnify to inspect original samples. The display is designed for desktop use. This build does not implement a disk-backed arbitrary-axis 3D tile engine, full GIS, SEG-D, CST, commercial activation or a signed installer.
+Section overview textures reduce cells by absolute peak. Magnify to inspect original samples. The display is designed for desktop use. This build does not implement a disk-backed arbitrary-axis 3D tile engine, full GIS, general multi-record SEG-D, CST, commercial activation or a signed installer.
 
 ## Desktop and local arrays
 
