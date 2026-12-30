@@ -52,6 +52,7 @@ function rememberAppearance(){
 }
 function setTheme(i,save=true){
  themeIndex=i;theme=themes[i]
+ document.body.classList.toggle('lightUI',!!theme[7])
  const [name,bg,panel,control,ink,muted,accent,light]=theme
  halo=mix(bg,ink,light?.12:.09);gridInk=mix(bg,ink,.38)
  const vars={bg,panel,control,ink,mut:muted,a:accent,line:mix(panel,ink,i===7?.65:.2),edge:mix(control,ink,.26),tint:mix(panel,accent,.12),hover:mix(panel,accent,.21),on:light?'#ffffff':'#06121d',warning:light?'#8d3b04':'#ffd392'}
@@ -63,7 +64,9 @@ function setTheme(i,save=true){
 // Store interface choices separately from survey, palette and rendering state.
 const uiKey='seis3d.interface.v1'
 const uiFonts=['"Segoe UI",system-ui,sans-serif','Arial,"Liberation Sans",sans-serif','Verdana,"DejaVu Sans",sans-serif','"Cascadia Mono",Consolas,"Liberation Mono",monospace']
+const layouts=['combined','interpret','rail','ribbon']
 const uiOptions={
+ layout:['Combined · Grouped tools and two panes','A · Interpretation','B · Focus with tool rail','C · Engineering ribbon'],
  font:['System UI','Arial','Verdana','Monospace'],
  size:['12 px','13 px','14 px','15 px','16 px'],
  digits:['Monospace','Interface font'],
@@ -71,7 +74,7 @@ const uiOptions={
  toolbar:['Adaptive labels','Icons only'],
  rows:['Ruled','Alternating bands']
 }
-const uiDefaults={font:0,size:1,digits:0,density:1,toolbar:0,rows:0}
+const uiDefaults={layout:0,font:0,size:1,digits:0,density:1,toolbar:0,rows:0}
 let uiState={...uiDefaults}
 function applyInterface(values){
  const b=document.body,s=b.style
@@ -80,6 +83,11 @@ function applyInterface(values){
  s.setProperty('--digits',values.digits?'var(--ui)':uiFonts[3])
  s.setProperty('--field',[24,28,34][values.density]+'px')
  s.setProperty('--space',[4,7,10][values.density]+'px')
+ const layout=layouts[values.layout]
+ if(b.dataset.layout!==layout){
+  b.dataset.layout=layout
+  b.dispatchEvent(new Event('workspacechange'))
+ }
  b.classList.toggle('iconTools',values.toolbar===1)
  b.classList.toggle('banded',values.rows===1)
 }
@@ -101,6 +109,8 @@ function interfacePanel(){
  const initial=themeIndex
  const field=(key,label)=>'<label>'+label+choice('ui_'+key,uiOptions[key],uiState[key])+'</label>'
  panel('Workstation setup',setupNav(true)+`
+ <label class=singleField>Workspace layout ${choice('ui_layout',uiOptions.layout,uiState.layout)}</label>
+ <small id=layoutHelp></small>
  <h3>Appearance</h3>
  <div class=fields>
  <label>Theme ${choice('ui_theme',themes.map(t=>t[0]),initial)}</label>
@@ -108,7 +118,7 @@ function interfacePanel(){
  ${field('font','Interface font')}${field('size','Text size')}
  ${field('digits','Numeric values')}${field('rows','Table rows')}
  </div>
- <h3>Workspace</h3>
+ <h3>Command display</h3>
  <div class=fields>${field('toolbar','Command bar')}
  <div class=typeSample aria-label="Type preview">Inline <b>1063</b> <span>664 ms</span></div></div>
  <p>Changes preview immediately. Save to keep them on this device. Seismic and map palettes stay independent.</p>
@@ -120,10 +130,23 @@ function interfacePanel(){
   for(const key of Object.keys(uiOptions))draft[key]=num('ui_'+key)
   applyInterface(draft);setTheme(num('ui_theme'),false);paint()
  }
- body.onchange=preview
+ const explainLayout=()=>{$('layoutHelp').textContent=[
+  'Grouped commands above the survey explorer and display inspector.',
+  'Compact commands with survey and display panes on opposite sides.',
+  'Vertical tools and a larger display. Press F9 to bring back the explorer.',
+  'Large tool icons with slice positions above the viewport and properties on the left.'
+ ][num('ui_layout')]+' You can change the suggested theme below.'}
+ explainLayout()
+ body.onchange=e=>{
+  if(e.target===$('ui_layout')){
+   $('ui_theme').value=[0,8,2,11][num('ui_layout')]
+   explainLayout()
+  }
+  preview()
+ }
  $('uiDefaults').onclick=()=>{
   for(const [key,value] of Object.entries(uiDefaults))$('ui_'+key).value=value
-  $('ui_theme').value=0;preview()
+  $('ui_theme').value=0;explainLayout();preview()
  }
  function revert(){
   if(saved)return
@@ -417,36 +440,44 @@ const syncDesktop=(()=>{
   const span=document.createElement('span')
   span.append(...el.childNodes);el.innerHTML=icon(glyphs[i]);el.append(span)
  })
+ for(const [i,name] of [[0,'Survey'],[3,'Interpretation'],[7,'Quality control'],[9,'Analysis'],[13,'Delivery']]){
+  tools[i].dataset.group=name
+ }
  const narrow=matchMedia('(max-width:700px)')
  function width(w){
   w=Math.min(420,Math.max(224,Math.round(w)))
   document.documentElement.style.setProperty('--dock',w+'px')
   split.setAttribute('aria-valuenow',w)
  }
+ const rail=()=>document.body.dataset.layout==='rail'
+ const dockKey=()=>rail()?'seis3d.railDock':'seis3d.dock'
  function storeDock(){
-  try{localStorage.setItem('seis3d.dock',JSON.stringify([+split.getAttribute('aria-valuenow'),document.body.classList.contains('focusDisplay')]))}catch{}
+  try{localStorage.setItem(dockKey(),JSON.stringify([+split.getAttribute('aria-valuenow'),document.body.classList.contains('focusDisplay')]))}catch{}
  }
- function hide(flag){
+ function hide(flag,persist=true){
   document.body.classList.toggle('focusDisplay',flag)
   $('toggleDock').setAttribute('aria-expanded',!flag)
-  storeDock()
+  if(persist)storeDock()
  }
  function toggle(){hide(!document.body.classList.contains('focusDisplay'))}
  const wide=matchMedia('(min-width:1280px)'),right=$('rightSplit')
  const inspect=$('inspectToggle'),fields=$('displayFields')
  $('toggleDock').innerHTML='<svg class="glyph" aria-hidden="true" viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 2h18v14H1zM7 2v14"/></svg>'
  inspect.innerHTML=$('toggleDock').innerHTML.replace('M7','M13')
+ const ribbon=()=>document.body.dataset.layout==='ribbon'
+ const separate=()=>wide.matches&&!ribbon()
  function placeFields(){
-  const active=document.activeElement
-  if(wide.matches)$('inspector').append(fields)
+  const active=document.activeElement,axes=$('axes')
+  if(separate())$('inspector').append(fields)
   else $('importFields').before(fields)
-  if(fields.contains(active)){
+  if(wide.matches&&ribbon())$('sliceStrip').append(axes)
+  else $('modeRow').before(axes)
+  if(fields.contains(active)||axes.contains(active)){
    if(active.offsetWidth)active.focus({preventScroll:true})
    else stage.focus()
   }
  }
  wide.addEventListener('change',placeFields)
- placeFields()
  function properties(w,hidden){
   w=Math.min(360,Math.max(232,Math.round(w)))
   document.documentElement.style.setProperty('--inspect',w+'px')
@@ -477,18 +508,25 @@ const syncDesktop=(()=>{
  right.onlostpointercapture=()=>{right.classList.remove('resizing');saveProperties()}
  right.ondblclick=()=>{properties(252,false);saveProperties()}
  function defaults(){width(264);hide(false);properties(252,false);saveProperties()}
- width(264)
- try{
-  const [w,hidden]=JSON.parse(localStorage.getItem('seis3d.dock')||'[264,false]')
-  if(Number.isFinite(w)){width(w);hide(hidden===true)}
- }catch{}
+ function restoreLayout(){
+  let w=264,collapsed=rail()&&wide.matches
+  try{
+   const data=JSON.parse(localStorage.getItem(dockKey()))
+   if(Array.isArray(data)&&Number.isFinite(data[0])){
+    w=data[0];collapsed=data[1]===true
+   }
+  }catch{}
+  width(w);hide(collapsed,false);placeFields()
+ }
+ document.body.addEventListener('workspacechange',restoreLayout)
+ restoreLayout()
  $('hideDock').onclick=()=>{hide(true);$('toggleDock').focus()}
  $('toggleDock').onclick=toggle
  split.onpointerdown=e=>{
   if(e.button!==0)return
   split.setPointerCapture(e.pointerId);split.classList.add('resizing')
  }
- split.onpointermove=e=>{if(split.hasPointerCapture(e.pointerId))width(e.clientX)}
+ split.onpointermove=e=>{if(split.hasPointerCapture(e.pointerId))width(e.clientX-$('dock').getBoundingClientRect().left)}
  split.onlostpointercapture=()=>{split.classList.remove('resizing');storeDock()}
  split.ondblclick=defaults
  const entry=(label,run,hint='',disabled=false)=>({label,run,hint,disabled})
@@ -512,9 +550,42 @@ const syncDesktop=(()=>{
   Process:()=>[tool(9),tool(10),tool(12),null,...[['Moveout',gatherPanel],['Velocity analysis',velocityPanel]].map(([s,f])=>entry(s,()=>{sectionType=2;switchTab(1);f()},'',!shots.length||D.preview))],
   Interpret:()=>[tool(5),tool(15),tool(4)],
   Window:()=>[entry(document.body.classList.contains('focusDisplay')?'Show survey explorer':'Hide survey explorer',toggle,'F9',narrow.matches),
-   entry(inspect.getAttribute('aria-expanded')==='true'?'Hide display properties':'Show display properties',showProperties,'F8',!wide.matches),
+   entry(inspect.getAttribute('aria-expanded')==='true'?'Hide display properties':'Show display properties',showProperties,'F8',!separate()),
    entry('Reset pane layout',defaults),null,tool(6),entry('Theme…',themePanel),entry('Workstation setup…',interfacePanel,'Ctrl+,')]
  }
+ function findCommand(){
+  const commands=[]
+  for(const [group,list] of Object.entries(groups)){
+   for(const item of list())if(item)commands.push({group,...item})
+  }
+  panel('Find command','<input type=search id=commandText aria-label="Search menus" placeholder="Search menus and commands"><div id=commandList></div>')
+  const box=$('commandText'),list=$('commandList')
+  function draw(){
+   list.replaceChildren()
+   const words=box.value.toLowerCase().trim().split(/\s+/)
+   for(const item of commands){
+    const label=item.group+' '+item.label
+    if(!words.every(word=>label.toLowerCase().includes(word)))continue
+    const button=document.createElement('button'),group=document.createElement('span')
+    group.textContent=item.group
+    button.append(group,item.label);button.disabled=item.disabled
+    button.onclick=()=>{closeLab();item.run()}
+    list.append(button)
+   }
+   if(!list.children.length)list.textContent='No matching commands'
+  }
+  box.oninput=draw
+  box.onkeydown=e=>{
+   if(e.key==='Enter'||e.key==='ArrowDown'){
+    e.preventDefault()
+    const first=list.querySelector('button:enabled')
+    if(e.key==='Enter')first?.click()
+    else first?.focus()
+   }
+  }
+  draw();box.focus()
+ }
+ $('findCommand').onclick=findCommand
  let owner=null
  function close(focus=false){
   const prev=owner
@@ -636,10 +707,11 @@ const syncDesktop=(()=>{
   if(e.target===split&&['ArrowLeft','ArrowRight','Home'].includes(key)){
    stop();width(key==='Home'?264:parseInt(split.getAttribute('aria-valuenow'))+(key==='ArrowLeft'?-12:12));storeDock();return
   }
+  if(key.toLowerCase()==='k'&&(e.ctrlKey||e.metaKey)){stop();findCommand();return}
   if(key===','&&(e.ctrlKey||e.metaKey)){stop();interfacePanel();return}
   if(key==='F10'&&!e.shiftKey){stop();menus.firstChild.focus();return}
   if(e.target.matches('input,textarea,select'))return
-  if(key==='F8'&&wide.matches){stop();showProperties();stage.focus({preventScroll:true})}
+  if(key==='F8'&&separate()){stop();showProperties();stage.focus({preventScroll:true})}
   if(key==='F9'&&!narrow.matches){stop();toggle();stage.focus({preventScroll:true})}
   if((key==='F10'&&e.shiftKey)||key==='ContextMenu'){stop();displayMenu()}
   if(key.toLowerCase()==='o'&&(e.ctrlKey||e.metaKey)){stop();$('file').click()}

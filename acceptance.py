@@ -24,7 +24,7 @@ except ImportError:
 
 REQUIRED = set("""
 appearance attributes boundary coordinates delivery desktop fold fold_scan gate_stream spectral gather_search grid import_matrix
-integrity interface interpret line_geometry linked numpy_axes numpy_pair precision project receiver region rev2_layout roundtrip
+integrity interface interpret layouts line_geometry linked numpy_axes numpy_pair precision project receiver region rev2_layout roundtrip
 exchange scan scene sector setup slope shot_lines viewer views wiggle workspace
 """.split())
 FIXTURES = {

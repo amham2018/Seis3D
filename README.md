@@ -1,8 +1,21 @@
-# Seis3D 4.6.0 · Survey workstation
+# Seis3D 4.7.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.7.0 · Four desktop workspaces
+
+Open **Setup → Interface → Workspace layout**. Preview a layout and adjust its suggested theme, text size, control spacing or toolbar labels. **Save settings** keeps the choices locally. Escape discards the preview. Switching workspaces preserves the current survey, slice and amplitude palette. [Illustrated workflow guide](docs/feature-log/4.7.0.pdf)
+
+| Workspace | Command arrangement | Display controls |
+| --- | --- | --- |
+| Combined (default) | Grouped by task | Survey explorer and display inspector |
+| A · Interpretation | Compact horizontal bar | Two panes with more vertical canvas space |
+| B · Focus | Vertical icon rail | Explorer initially hidden on wide screens. Press F9 to toggle it. |
+| C · Engineering ribbon | Larger icons over labels | Horizontal slice strip and left-side properties |
+
+At widths below 1280 CSS pixels, the explorer holds display properties. Use F9 on desktop to reopen it. Phones use a horizontal command bar. Labels can collapse or scroll on narrow screens. **Find command** (Ctrl+K or Command+K) searches the menus. Type `process attr` and press Enter to open Generate attributes. Enter activates the first enabled match.
 
 ## 4.6.0 · Reflector slopes
 

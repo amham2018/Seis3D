@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 37 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 38 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -127,3 +127,7 @@ Run `python test_workspace.py` against the local app server. Check pane widths, 
 ## Structural slopes for 4.6
 
 Run `python test_slope.py` with the local server. It checks the offline worker and both output directions on the demo, then measures errors on analytic planar signals against a 0.1 samples/bin median absolute error limit. Check the tile seam, gaps, constant and periodic traces, missing neighbors and grid edges. Wall time includes UI work and depends on the device.
+
+## Desktop workspaces for 4.7
+
+Run `python test_layouts.py` against the local server. Verify four layouts, retained slice positions, rail visibility, responsive controls from 390 to 2048 pixels, offline reload, canceled previews and keyboard command search. Check native Windows scaling separately.
