@@ -1,9 +1,14 @@
-# Seis3D 4.12.0 · Survey workstation
+# Seis3D 4.13.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
+## 4.13.0 · Protect horizon picks during window navigation
+
+With picks in a trace window or complete inline group, use **Survey explorer → Previous**, **Next**, **Go** or switch between trace and inline views. Before a reload the viewer lists every populated horizon, including hidden layers. **Stay here** or Escape keeps the current interpretation. **Export all CSV** requests a local download and leaves the decision open. Verify the file before choosing **Discard and continue**. [Illustrated walkthrough](docs/feature-log/4.13.0.pdf)
+
+To restore, load the same survey and source trace range, then choose **Horizons → Import CSV**. Verify geometry and sample spacing. CSV contains picks, not layer visibility, empty layers, processing or undo history. This warning applies only to Survey explorer window changes with picks. Save separately before opening another file, changing regions or closing the app.
 ## 4.12.0 · Follow a crossline across inline groups
 
 Open a large 3D NPY with its matching axes JSON. Choose **Survey explorer → View complete inlines in 3D**. Set **Crossline** and **Time** or **Depth** in Display properties. In Survey explorer, enter an exact survey inline and press **Go** or Enter. The viewer loads the appropriate group and keeps the crossline and sample. Off-grid requests leave the selection unchanged. [Illustrated walkthrough](docs/feature-log/4.12.0.pdf)

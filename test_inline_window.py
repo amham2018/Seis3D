@@ -1,4 +1,5 @@
 """Complete inline groups in an offline annotated NPY survey."""
+import csv
 import json
 import os
 from pathlib import Path
@@ -104,8 +105,48 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     enter('#nZ',6)
     enter('#targetInline',1402)
     check_cursor(1402,1300,7,301*501+101)
+    ev("pickHorizon(trace,7);horizons[0].visible=false;horizonPanel()")
+    page.fill('#hName','Base reflector')
+    page.get_by_role('button',name='Add',exact=True).click()
+    ev("closeLab();pickHorizon(trace,15);pickHorizon(trace+501,16);setTheme(0)")
+    state='[D.offset,trace,A,B,Z,active,historyOps.length,horizons.map(h=>Object.entries(h.values))]'
+    before=ev(state)
+    page.click('#inlineWindow')
+    assert ev("document.activeElement.id==='stayWindow'")
+    page.click('#stayWindow')
+    assert ev(state)==before
+    enter('#targetInline',1398)
+    page.wait_for_selector('#stayWindow')
+    page.keyboard.press('Escape')
+    assert ev(state)==before
     page.click('#status button:text("Previous")')
+    assert page.locator('.pickLedger>div').count()==2
+    def screenshot(i):
+        if os.getenv('SEIS3D_LOG_DIR'):
+            page.wait_for_timeout(250)
+            page.screenshot(path=Path(os.environ['SEIS3D_LOG_DIR'])/f'picks413{i}.png')
+    screenshot(0)
+    with page.expect_download() as dl:
+        page.click('#exportWindowPicks')
+    saved=Path(folder)/'horizons.csv'
+    dl.value.save_as(saved)
+    with saved.open() as f:
+        rows=list(csv.reader(f))[1:]
+    assert rows==[['Horizon 1','150902','1402','1300','7','6'],
+                  ['Base reflector','150902','1402','1300','15','22'],
+                  ['Base reflector','151403','1404','1300','16','24']],rows
+    assert ev('lab.open') and ev(state)==before
+    ev('setTheme(8)')
+    screenshot(1)
+    page.click('#discardWindowPicks')
     check_cursor(1398,1300,7,299*501+101)
-    assert ev('verticalValue(Z)')==6
+    assert ev('verticalValue(Z)===6&&horizons.length===1&&!picks.length')
+    enter('#targetInline',1402)
+    check_cursor(1402,1300,7,301*501+101)
+    ev('horizonPanel()')
+    page.set_input_files('#hFile',saved)
+    wait('horizons.length===2&&picks[trace]===7')
+    assert ev(state)[-1]==before[-1]
+    print('Window cancellation, discard and CSV restoration passed.')
     assert not errors,errors
     browser.close()

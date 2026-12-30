@@ -151,3 +151,7 @@ Run `python test_inline_window.py` and `python test_numpy_axes.py` against the l
 ## 4.12.0 · Inline cursor continuity
 
 Run `python test_inline_window.py` and `python test_linked.py`. The offline inline test checks exact jumps across groups, off-grid rejection, adjacent boundary selection, opposite signs of both line steps, time and depth coordinates, missing amplitude, source identity and trace-mode fallback. The linked test covers a sparse SEG-Y grid. Native Windows and hardware GPU checks remain separate.
+
+## 4.13.0 · Window navigation with horizon picks
+
+Run `python test_inline_window.py` and `python test_interpret.py`. Verify that staying, escaping and requesting CSV preserve the cursor, source offset, horizon values and undo depth. Check the three CSV rows against known source trace, IL, XL, sample and time values. Confirm the previous group only loads after explicit discard, then return and import both layers. The browser cannot confirm whether the user retained a download.
