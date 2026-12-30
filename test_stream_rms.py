@@ -12,6 +12,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     x=np.arange(300600*12,dtype='i4').reshape(-1,12)%23-11
     x=x.astype('>f4')
     x[[255,256,8447,8448,299999,300000,-1],5]=np.nan
+    x[[255,8448,300000],6]=np.nan
+    x[[256,8447,299999],0]=np.finfo(np.float32).max
+    x[8449]=1e-30
     x[300001]=np.inf
     x[0,1]=500
     path=Path(tmp)/'synthetic.npy'
@@ -47,6 +50,23 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     }""")
     before=ev('[D.offset,pool.map(sourceId),A,B,Z]')
     page.fill('#windowRadius','2')
+    page.fill('#rmsCoverage','80.5')
+    page.click('#rmsFile')
+    assert 'whole percentage' in page.inner_text('#warning')
+    page.fill('#rmsCoverage','80')
+    assert '4 of 5' in page.inner_text('#coverageNote')
+    assert not page.inner_text('#warning')
+    shot('coverage')
+    ev('applyProcess()')
+    page.wait_for_function('!processor')
+    assert ev("pipeline.includes('80% valid')")
+    with page.expect_download() as dl:
+        ev("download(new Blob([processed]),'interactive.bin')")
+    interactive=np.fromfile(dl.value.path(),dtype='<f4').reshape(-1,12)
+    assert interactive.shape==(300000,12)
+    ev("processPanel(true)")
+    page.fill('#windowRadius','2')
+    page.fill('#rmsCoverage','80')
     page.click('#rmsFile')
     page.fill('#rmsFirst','9')
     page.fill('#rmsLast','2')
@@ -76,6 +96,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     with page.expect_download() as dl:
         page.click('#rmsMeta')
     info=json.loads(dl.value.path().read_text())
+    assert info['minValidPercent']==80
     assert [info[k] for k in ['firstSourceTrace','radius','firstSample','lastSample','shape']]==[1,2,2,9,[300600,8]]
     page.click('#rmsWrite')
     page.wait_for_function("!$('rmsWrite').disabled")
@@ -84,13 +105,16 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         ev("target.getFile().then(f=>download(f,'result.npy'))")
     y=np.load(dl.value.path())
     assert y.shape==(300600,8)
+    np.testing.assert_array_equal(y[:300000],interactive[:,2:10])
+    assert np.isfinite(interactive[256,0]) and interactive[8449,0]>0
+    assert np.isnan(interactive[255,4]) and np.isfinite(interactive[256,4])
     for start in range(0,len(x),5000):
         block=x[start:start+5000].astype(float)
         frames=np.lib.stride_tricks.sliding_window_view(block,5,axis=1)
         count=np.isfinite(frames).sum(-1)
         expected=np.sqrt(np.where(np.isfinite(frames),frames**2,0).sum(-1)/np.maximum(count,1))
-        expected[~np.isfinite(block[:,2:10])]=np.nan
-        np.testing.assert_allclose(y[start:start+len(block)],expected,rtol=1e-5,atol=1e-6)
+        expected[(count<4)|~np.isfinite(block[:,2:10])]=np.nan
+        np.testing.assert_allclose(y[start:start+len(block)],expected,rtol=1e-5,atol=0)
     # Confirm the stream path decodes fixed SEG-Y and SU, including the last trace.
     out=ev("""async()=>{
       async function read(su,conflict){

@@ -1,9 +1,14 @@
-# Seis3D 4.13.0 · Survey workstation
+# Seis3D 4.14.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
+## 4.14.0 · Minimum valid samples for moving RMS
+
+In **Process → Attributes → Window RMS**, set **Minimum valid (%)** to a whole percentage from 0 to 100. Radius 2 and 80% require four finite samples out of five. A gate clipped to three samples at the trace end requires all three. Invalid centers and underfilled gates stay blank. RMS divides the energy by the number of finite samples. Zero amplitude counts as valid. The default of 0 preserves the original behavior. [Illustrated walkthrough](docs/feature-log/4.14.0.pdf)
+
+The threshold applies to the interactive CPU and experimental WebGPU paths and to **Export original file RMS**. The companion JSON records `minValidPercent`. The export gate uses original trace limits even when you crop the output. WebGPU falls back to CPU for nonzero finite magnitudes outside 1e−16 to 1e16 or radii over 64. Input and output are Float32.
 ## 4.13.0 · Protect horizon picks during window navigation
 
 With picks in a trace window or complete inline group, use **Survey explorer → Previous**, **Next**, **Go** or switch between trace and inline views. Before a reload the viewer lists every populated horizon, including hidden layers. **Stay here** or Escape keeps the current interpretation. **Export all CSV** requests a local download and leaves the decision open. Verify the file before choosing **Discard and continue**. [Illustrated walkthrough](docs/feature-log/4.13.0.pdf)

@@ -62,8 +62,8 @@ with sync_playwright() as p:
     result=ev("""async()=>{
       const n=257,v=Float32Array.from({length:1023*n},(_,i)=>i%17-8)
       v[1019*n-1]=NaN;v[1019*n]=Infinity;v[1020*n+7]=-Infinity
-      const ticks=[],a=await computeRMS(v,n,64,p=>ticks.push(p))
-      const cpu=windowAttribute(v,n,{attr:7,radius:64})
+      const ticks=[],a=await computeRMS(v,n,64,p=>ticks.push(p),100)
+      const cpu=windowAttribute(v,n,{attr:7,radius:64,minValid:100})
       if(ticks.length!==2||ticks.at(-1)!==100)throw Error('Missing tile')
       if(!a.result.every((x,i)=>Number.isNaN(cpu[i])?Number.isNaN(x):Math.abs(x-cpu[i])<=1e-6+1e-5*cpu[i]))throw Error('CPU mismatch')
       return Array.from(a.result.slice(1018*n))
@@ -72,7 +72,9 @@ with sync_playwright() as p:
     x[0,-1]=x[1,0]=x[2,7]=np.nan
     frames=np.lib.stride_tricks.sliding_window_view(np.pad(x,((0,0),(64,64)),constant_values=np.nan),129,axis=1)
     expected=np.sqrt(np.nanmean(frames**2,axis=-1))
-    expected[np.isnan(x)]=np.nan
+    # Edge padding is outside the trace and does not count against coverage.
+    gaps=np.lib.stride_tricks.sliding_window_view(np.pad(np.isnan(x),((0,0),(64,64))),129,axis=1)
+    expected[gaps.any(axis=-1)]=np.nan
     np.testing.assert_allclose(np.array(result,dtype=float).reshape(x.shape),expected,rtol=1e-5,atol=1e-6)
     ev('D.values[0]=1e25')
     start()

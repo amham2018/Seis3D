@@ -155,3 +155,7 @@ Run `python test_inline_window.py` and `python test_linked.py`. The offline inli
 ## 4.13.0 · Window navigation with horizon picks
 
 Run `python test_inline_window.py` and `python test_interpret.py`. Verify that staying, escaping and requesting CSV preserve the cursor, source offset, horizon values and undo depth. Check the three CSV rows against known source trace, IL, XL, sample and time values. Confirm the previous group only loads after explicit discard, then return and import both layers. The browser cannot confirm whether the user retained a download.
+
+## 4.14.0 · RMS valid-sample threshold
+
+Run `python test_stream_rms.py` and `python test_compute.py` against the local server. For 80% coverage, compare the cropped eight samples of 300,600 synthetic traces to Float64 NumPy (rtol 1e−5, atol 0). Require identical interactive and streamed CPU values and masks on the first 300,000 traces. Fixtures include adjacent gaps, a Float32 maximum spike and 1e−30 near decoder boundaries. For 100% coverage, check software WebGPU against CPU across two tiles and NumPy at the boundary (rtol 1e−5, atol 1e−6). Verify truncated trace ends, missing centers, cancellation and CPU fallback. These checks do not measure hardware acceleration.

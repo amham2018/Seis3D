@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-30 | [4.14.0 PDF](4.14.0.pdf) | Require a minimum percentage of valid samples in moving RMS gates |
 | 2026-12-30 | [4.13.0 PDF](4.13.0.pdf) | Protect and export horizon picks before a window change |
 | 2026-12-30 | [4.12.0 PDF](4.12.0.pdf) | Jump to a survey inline and keep the crossline and sample across groups |
 | 2026-12-30 | [4.11.0 PDF](4.11.0.pdf) | Navigate complete inline groups in large annotated NumPy volumes |

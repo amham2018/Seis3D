@@ -503,7 +503,7 @@ const attributeNames=['Amplitude','Derivative','Integral','Hilbert','Envelope','
  'Inline slope (samples/bin)','Crossline slope (samples/bin)']
 let processLabel='',spatialResult=false
 // Fixed spatial aperture per central trace. Skip empty bins, never cross a row boundary.
-function windowAttribute(values,n,{attr,radius,grid,width}){
+function windowAttribute(values,n,{attr,radius,grid,width,minValid=0}){
  const out=new Float32Array(values.length).fill(NaN)
  const span=2*radius+1
  const top=new Float64Array(span),bottom=new Float64Array(span),count=new Uint32Array(span)
@@ -558,7 +558,11 @@ function windowAttribute(values,n,{attr,radius,grid,width}){
     const sum=top[k]+a,energy=bottom[k]+b
     let v
     switch(attr){
-     case 7:v=Math.sqrt(energy/total);break
+     case 7:{
+      const length=1+Math.min(radius,z)+Math.min(radius,n-1-z)
+      if(total*100<length*minValid)continue
+      v=Math.sqrt(energy/total);break
+     }
      case 8:v=sum/total;break
      case 9:v=energy;break
      case 10:{
@@ -674,7 +678,9 @@ function slopeVolume(values,n,{grid,width,attr,radius:r,lag}){
 function attributeControls(){
  const kind=num('attr'),windowed=kind>=7
  $('windowTools').hidden=!windowed||kind>=12
- $('rmsEngine').hidden=kind!==7
+ if($('warning').textContent===coverageError)warn('')
+ $('coverageField').hidden=$('rmsEngine').hidden=kind!==7
+ if(kind===7)describeCoverage()
  $('spectralTools').hidden=kind<12||kind>=14
  $('slopeTools').hidden=kind<14
  if(kind>=14)$('slopeAxis').textContent='Positive slope means later samples toward increasing '+(kind===14?'inline':'crossline')+' numbers.'
@@ -730,7 +736,7 @@ function transform(values,n,dt,opt){
  return out
 }
 // Worker-only RMS. Whole traces per tile keep window edges independent of transfers.
-async function computeRMS(values,n,radius,progress){
+async function computeRMS(values,n,radius,progress,minValid=0){
  const tile=262144
  if(n>tile||radius>64)throw Error('window or trace exceeds WebGPU limits')
  if(!navigator.gpu)throw Error('WebGPU unavailable')
@@ -771,6 +777,7 @@ async function computeRMS(values,n,radius,progress){
       count++;
      }
     }
+    if(count*100u<(stop-start)*${minValid}u){dst[i]=0x7fc00000u;return;}
     dst[i]=bitcast<u32>(sqrt(power/f32(count)));
    }`})
   const pipeline=await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'rms'}})
@@ -803,7 +810,9 @@ async function computeRMS(values,n,radius,progress){
      if(Number.isFinite(values[k])){energy+=values[k]**2;count++}
     }
     const ref=Math.sqrt(energy/count)
-    if(Number.isFinite(values[i])?!(Math.abs(result[i]-ref)<=1e-5*ref):!Number.isNaN(result[i]))
+    const length=1+Math.min(z,radius)+Math.min(n-z-1,radius)
+    const valid=Number.isFinite(values[i])&&count*100>=minValid*length
+    if(valid?!(Math.abs(result[i]-ref)<=1e-5*ref):!Number.isNaN(result[i]))
      throw Error('WebGPU reference check failed')
    }
    progress(Math.floor(100*(offset+data.length)/values.length))
@@ -817,7 +826,7 @@ async function runTransform({data}){
   let engine='CPU',result
   if(opt.webgpu){
    try{
-    const out=await computeRMS(values,n,opt.radius,percent=>postMessage({percent}))
+    const out=await computeRMS(values,n,opt.radius,percent=>postMessage({percent}),opt.minValid)
     result=out.result;engine=out.engine
    }catch(error){
     engine='CPU fallback'
@@ -868,7 +877,22 @@ function rmsOutputAxes(grid,first,last){
   inline:grid.inline,crossline:grid.crossline,vertical:[start,step,unit]}
 }
 // Export by original record, independently of display filters, gain and processing.
+const coverageError='Minimum valid samples must be a whole percentage from 0 to 100.'
+function rmsCoverage(){
+ const field=$('rmsCoverage'),value=field.valueAsNumber
+ return Number.isInteger(value)&&value>=0&&value<=100?value:null
+}
+function describeCoverage(){
+ const pct=rmsCoverage(),r=num('windowRadius')
+ if($('warning').textContent===coverageError&&pct!==null)warn('')
+ const width=Math.min(D.n,2*r+1)
+ $('coverageNote').textContent=pct===null?'Enter a whole percentage from 0 to 100.':
+  !Number.isInteger(r)||r<0||r>=D.n||!$('windowRadius').value?'Check the radius.':
+  'Require '+Math.max(1,Math.ceil(width*pct/100))+' of '+width+' valid samples in the widest gate. At trace ends the percentage applies to the shorter gate.'
+}
 function rmsFilePanel(){
+ const minValid=rmsCoverage()
+ if(minValid===null)return warn(coverageError)
  const d=D,radius=num('windowRadius')
  if(!Number.isInteger(radius)||radius<0||radius>=d.n||radius>65535||!$('windowRadius').value)
   return warn('Check the RMS radius. File export supports 0 to '+Math.min(65535,d.n-1)+' samples.')
@@ -882,7 +906,7 @@ function rmsFilePanel(){
  <div class=scopeLine><strong>${d.total.toLocaleString('en-US')} source traces</strong> All original records · CPU · Float32</div>
  <h3>Output samples</h3>
  <div class=fields>${input('rmsFirst','First sample',0,1)}${input('rmsLast','Last sample',d.n-1,1)}</div>
- <p>Zero-based, inclusive. Radius ${radius} samples. Windows can use samples outside the output range but stop at trace ends. Missing centers stay blank.</p>
+ <p>Zero-based, inclusive. Radius ${radius} samples. Minimum valid ${minValid}%. Windows can use samples outside the output range but stop at trace ends. Missing centers stay blank.</p>
  <label><input type=checkbox id=rmsGrid ${eligible?'':'disabled'}> Preserve survey grid and vertical axis</label>
  <p id=rmsGridHelp></p><p id=rmsSize></p>
  <small>Original file order. Excludes filters, edits, trace headers and world coordinates. Save the companion JSON to retain the sample range and trace mapping.</small>
@@ -965,7 +989,7 @@ function rmsFilePanel(){
       job.postMessage('next')
      }catch(e){reject(e)}
     }
-    job.postMessage({f:d.source,options:d.options,stream:{a,b,radius,mapping:preserve?mapping:null,n:d.n,start:d.start,stride:d.stride,total:d.total}})
+    job.postMessage({f:d.source,options:d.options,stream:{a,b,radius,minValid,mapping:preserve?mapping:null,n:d.n,start:d.start,stride:d.stride,total:d.total}})
    })
    check()
    if(completed!==d.total||bytes!==size)throw Error('Incomplete RMS output')
@@ -992,7 +1016,7 @@ function rmsFilePanel(){
    meta.hidden=false
    const provenance={
     schema:'seis3d.rms.v1',source:d.source.name,sourceBytes:d.source.size,shape,dtype:'<f4',
-    firstSourceTrace:1,traceStep:1,firstSample:a,lastSample:b,sampleStep:1,radius,
+    firstSourceTrace:1,traceStep:1,firstSample:a,lastSample:b,sampleStep:1,radius,minValidPercent:minValid,
     edges:'truncate at trace boundaries',missing:'omit nonfinite samples, preserve missing centers'
    }
    if(pair)provenance.shape=pair.shape
@@ -1013,8 +1037,8 @@ function processPanel(attributes=false){
  panel(attributes?'Generate attributes':'Trace processing',`
  <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window</div>
  <label class=singleField>Output ${choice('attr',attributeNames,attributes?7:0)}</label>
- <div id=windowTools><h3>Analysis window</h3><div class=fields>${input('windowRadius','Radius (samples)',Math.min(8,D.n-1),1)}</div><p id=attributeHelp></p></div>
- <div id=rmsEngine hidden>
+ <div id=windowTools><h3>Analysis window</h3><div class=fields>${input('windowRadius','Radius (samples)',Math.min(8,D.n-1),1)}<label class=parameter id=coverageField>Minimum valid (%)<input type=number id=rmsCoverage value=0 min=0 max=100 step=1></label></div><p id=attributeHelp></p></div>
+ <div id=rmsEngine hidden><p id=coverageNote role=status></p>
  <label class=singleField>Compute engine ${choice('computeMode',['CPU · Reference','WebGPU · Experimental'])}</label>
  <small>WebGPU processes whole traces in tiles. Radius up to 64 samples. If unavailable or outside numeric limits, the CPU recomputes the full result. Software adapters may be slower.</small>
  ${D.source&&isWindow()&&!D.variable&&D.n<=262144?'<div class=row><button id=rmsFile onclick="rmsFilePanel()">Export original file RMS…</button><small>CPU · All traces</small></div>':''}</div>
@@ -1036,6 +1060,7 @@ function processPanel(attributes=false){
  <p>Press B to compare with the original. Export uses the active result.</p>
  <div class=actions><button onclick="clearProcess()">Restore original</button><button class=push onclick="toggleProcess()">Compare A / B</button><button class=primary onclick="applyProcess()">Apply</button></div>`)
  $('spectralTools').oninput=spectralSettings
+ $('rmsCoverage').oninput=$('windowRadius').oninput=describeCoverage
  $('attr').onchange=attributeControls
  attributeControls()
 }
@@ -1070,6 +1095,10 @@ function applyProcess(){
   if(!$('windowRadius').value||!Number.isInteger(radius)||radius<0||radius>=D.n)return warn('Radius must be a whole number from 0 to '+(D.n-1))
   if(radius>2000000)return warn('Window workspace exceeds 80 MB. Choose a smaller radius.')
   opt={attr:opt.attr,radius,webgpu:opt.attr===7&&num('computeMode')===1}
+  if(opt.attr===7){
+   opt.minValid=rmsCoverage()
+   if(opt.minValid===null)return warn(coverageError)
+  }
   dt=1
   if(opt.attr===11){
    const regular=axis=>axis.every((v,i)=>i<2||Math.abs(v-axis[i-1]-(axis[1]-axis[0]))<1e-6)
@@ -1096,7 +1125,7 @@ function applyProcess(){
   if(!backup)originalClip=clip
   processed=backup=data.result
   newClip=clip=opt.attr===13?180:percentClip(processed,p)
-  pipeline=processLabel=label+(opt.webgpu?' · '+data.engine:'')
+  pipeline=processLabel=label+(opt.minValid?' · ≥'+opt.minValid+'% valid':'')+(opt.webgpu?' · '+data.engine:'')
   spatialResult=!!opt.grid;summary();paint()
   say(data.engine+' complete'+(fallback?' · '+fallback:'')+' · B toggles original')
  }
@@ -2243,7 +2272,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.13.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.14.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -2694,7 +2723,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.13.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.14.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
