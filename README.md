@@ -1,8 +1,18 @@
-# Seis3D 4.5.0 · Survey workstation
+# Seis3D 4.6.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.6.0 · Reflector slopes
+
+Choose **Process → Attributes → Inline slope** or **Crossline slope** on a verified regular poststack grid. Use a radius of 8 samples and a search limit of ±4 to start. **Apply** uses the original loaded volume. Press **B** to compare. [Illustrated steps](docs/feature-log/4.6.0.pdf).
+
+Positive values mean a reflector arrives at a larger sample index as the chosen line number increases. A slope of +0.5 samples/bin at 4 ms sampling means +2 ms per adjacent bin. The result is an apparent slope along one grid axis. Converting it to geological dip needs physical spacing and a depth model.
+
+The CPU worker evaluates integer shifts from −L to +L on both sides of the center trace. At shift h it compares the center window with the preceding bin at −h and the following bin at +h, using the lower of the two Pearson correlations. It refines the best peak by fitting a parabola through three scores. It requires a peak of at least 0.65, a resolved curvature, and no competing score within 0.01 more than one lag away. Search-boundary peaks are rejected. Constant windows, gaps in the search aperture, missing neighbors and the first and last radius + L samples are blank. NaN denotes an unavailable estimate.
+
+Choose a radius of 3–64 samples and L of 2–12. Work is capped at 300 million sample-lag pairs. Computation uses 256-sample tiles with halos and a full in-memory result. Confirm line spacing, acquisition type and the event on both sides before interpreting. Skipped entire lines can change the inferred bin spacing. Faults, noise and repeated wavelets can produce false matches. Synthetic validation only.
 
 ## 4.5.0 · Desktop panes and installed window layout
 

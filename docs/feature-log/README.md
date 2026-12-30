@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-30 | [4.6.0 PDF](4.6.0.pdf) | Generate inline and crossline reflector slope volumes |
 | 2026-12-30 | [4.5.0 PDF](4.5.0.pdf) | Arrange the survey explorer, display properties and installed title bar |
 | 2026-12-30 | [4.4.0 PDF](4.4.0.pdf) | Open local arrays, seismic records and well logs in the browser |
 | 2026-12-29 | [4.3.0 PDF](4.3.0.pdf) | Customize the workspace and navigate parameter windows |
