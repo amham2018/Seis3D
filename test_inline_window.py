@@ -37,6 +37,14 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     wait("D.name==='Shelf.npy'&&!D.preview")
     assert ev('!volume&&D.count===300000')
     page.click('#inlineWindow')
+    def enter(selector,value):
+        page.fill(selector,str(value))
+        page.press(selector,'Enter')
+
+    def check_cursor(il,xl,z,source):
+        wait("s=>!D.preview&&volume&&$('linkedReadout').dataset.summary.includes('Source trace '+s+' ·')",arg=source)
+        assert ev('[Y[A],X[B],Z,sourceId(trace)]')==[il,xl,z,source]
+
     for page_id,(start,end) in enumerate([(0,300),(300,601)]):
         if page_id:
             page.click('#status button:text("Next")')
@@ -48,15 +56,33 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
             assert ev('k=>sourceId(k)',k)==i*501+j+1
             samples=ev('k=>Array.from(D.values.slice(k*48,k*48+48))',k)
             np.testing.assert_array_equal(np.array(samples,dtype=float),cube[i,j])
+        if not page_id:
+            assert page.locator('#targetInline').bounding_box()['width']>=80
+            enter('#nB',664)
+            enter('#nZ',185)
+            enter('#targetInline',1402)
+            check_cursor(1402,664,14,299*501+189)
+            enter('#targetInline',1399)
+            assert 'Choose an inline' in page.inner_text('#note')
+            enter('#targetInline',1402)
+        else:
+            check_cursor(1400,664,14,300*501+189)
         if os.getenv('SEIS3D_LOG_DIR'):
             if page_id:
                 ev('setTheme(8)')
             page.wait_for_timeout(400)
-            page.screenshot(path=Path(os.environ['SEIS3D_LOG_DIR'])/f'group{page_id}.png')
+            page.screenshot(path=Path(os.environ['SEIS3D_LOG_DIR'])/f'cursor{page_id}.png')
         print('Verified inlines',start,end-1,flush=True)
     assert page.is_disabled('#status button:text("Next")')
     page.click('#status button:text("Previous")')
-    wait('volume&&!D.preview&&D.offset===0')
+    check_cursor(1402,664,14,299*501+189)
+    enter('#nB',100)
+    enter('#nZ',160)
+    enter('#targetInline',800)
+    check_cursor(800,100,4,600*501+1)
+    assert 'n/a' in page.inner_text('#linkedReadout')
+    enter('#targetInline',2000)
+    check_cursor(2000,100,4,1)
     page.click('#inlineWindow')
     wait('!volume&&!D.preview&&D.count===300000')
     page.fill('#firstTrace','150302')
@@ -64,5 +90,22 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     wait('!D.preview&&D.offset===150301')
     page.click('#inlineWindow')
     wait('volume&&!D.preview&&D.offset===150300')
+    # Reverse both horizontal signs and use a time axis on a second import.
+    other=path.with_name('Time.npy')
+    shutil.copyfile(path,other)
+    side=other.with_suffix('.npy.json')
+    side.write_text(json.dumps(dict(schema='seis3d.axes.v1',shape=shape,
+        inline=[800,2],crossline=[1600,-3],vertical=[-8,2,'ms'])))
+    page.set_input_files('#file',[other,side])
+    wait("D.name==='Time.npy'&&!D.preview")
+    page.click('#inlineWindow')
+    wait('volume&&!D.preview&&D.offset===0')
+    enter('#nB',1300)
+    enter('#nZ',6)
+    enter('#targetInline',1402)
+    check_cursor(1402,1300,7,301*501+101)
+    page.click('#status button:text("Previous")')
+    check_cursor(1398,1300,7,299*501+101)
+    assert ev('verticalValue(Z)')==6
     assert not errors,errors
     browser.close()

@@ -147,3 +147,7 @@ Run `python test_rms_grid.py` and `python test_stream_rms.py` against the local 
 ## 4.11.0 · Inline groups
 
 Run `python test_inline_window.py` and `python test_numpy_axes.py` against the local server. Verify an offline 601 × 501 × 48 synthetic volume splits into 300 and 301 complete rows. Compare six traces, including a missing sample, to NumPy exactly. Check descending inline labels, depth, source IDs, navigation from a partial row and restoration of trace mode. The axis test also covers planned-grid QC and indexed extraction.
+
+## 4.12.0 · Inline cursor continuity
+
+Run `python test_inline_window.py` and `python test_linked.py`. The offline inline test checks exact jumps across groups, off-grid rejection, adjacent boundary selection, opposite signs of both line steps, time and depth coordinates, missing amplitude, source identity and trace-mode fallback. The linked test covers a sparse SEG-Y grid. Native Windows and hardware GPU checks remain separate.

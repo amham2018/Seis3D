@@ -1,8 +1,14 @@
-# Seis3D 4.11.0 · Survey workstation
+# Seis3D 4.12.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.12.0 · Follow a crossline across inline groups
+
+Open a large 3D NPY with its matching axes JSON. Choose **Survey explorer → View complete inlines in 3D**. Set **Crossline** and **Time** or **Depth** in Display properties. In Survey explorer, enter an exact survey inline and press **Go** or Enter. The viewer loads the appropriate group and keeps the crossline and sample. Off-grid requests leave the selection unchanged. [Illustrated walkthrough](docs/feature-log/4.12.0.pdf)
+
+**Next** selects the first inline of the next group in file order. **Previous** selects the last inline of the preceding group. This works with descending labels. Save edits first. Switching groups reloads the original samples and resets local processing and interpretation. Returning to trace mode ends cursor tracking.
 
 ## 4.11.0 · Inspect complete inlines in a large NumPy survey
 
