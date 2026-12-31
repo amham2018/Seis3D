@@ -1,8 +1,16 @@
-# Seis3D 4.23.0 · Survey workstation
+# Seis3D 4.24.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.24.0 · Trace filter preview
+
+Open **Process → Processing → Trace filters**. With Amplitude selected, the input and processed trace share a one-sided FFT display in dB relative to the larger peak, floored at −60 dB. Shading marks the stop bands. The preview compares the original trace with the proposed output, including processing gain. Click the spectrum to select a bin. Use the left and right arrows to step through bins or Home and End for DC and Nyquist. The numerical readout extends below the plot floor. Apply processes the loaded window. [Illustrated workflow](docs/feature-log/4.24.0.pdf)
+
+Low and high cuts define the full-gain passband edges. A positive transition width in Hz applies a half cosine outside each enabled edge, reaching zero one width away. Zero width retains the abrupt cutoff. Zero disables the corresponding cutoff or notch center. The notch rejects bins strictly inside half its width on each side. Check the sampling interval, Nyquist limit and FFT bin spacing before applying. An interval entered for indexed data is a processing parameter. It leaves survey metadata unchanged.
+
+Filtering uses a CPU worker and pads each trace to the next power of two. Missing samples are zero-filled for the FFT and masked again on output. Gaps, finite trace boundaries and sharp cuts may cause ringing. Spectra of the cropped output can show leakage. The preview supports 2–65,536 samples. The processing QC record includes transition width in Hz and processing interval in ms.
 
 ## 4.23.0 · Centered time and depth gates
 
