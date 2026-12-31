@@ -1,8 +1,14 @@
-# Seis3D 4.29.0 · Survey workstation
+# Seis3D 4.30.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.30.0 · Structural PNG with color key
+
+With layer B visible, choose **Result QC → Save keyed PNG** after calculating semblance or discontinuity. The image includes the visible raster and a footer showing the attribute, view, scale limits and missing-data treatment. **Save QC JSON** adds a `display` record for the same eligible view. Its range, ordered colors, gain, reversal and gap treatment describe the base raster. The processing threshold and counts above clip remain independent of display gain. [Illustrated examples](docs/feature-log/4.30.0.pdf)
+
+Use pure density sections, cube faces, intersecting or linked slices. Reference mixtures, ray casting, wiggles and the original layer have no structural key. Overlays can obscure the underlying values. The display record describes the scale when the dialog opens and does not include camera or overlay settings. The keyed download uses the viewport resolution and requires at least 320 CSS pixels of width and at most 32 million output pixels. The ordinary PNG command remains unchanged.
 
 ## 4.29.0 · Inspect 3D attribute boundaries
 

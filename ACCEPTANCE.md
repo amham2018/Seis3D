@@ -181,3 +181,7 @@ The offline workbench check compares RMS AGC and both spatial attributes with di
 ## 4.29.0 · Adjacent inline provenance
 
 Run `python test_margins.py` on the 4.17 fixture. Verify exact adjacent source IDs on both sides of the middle group, excluded and survey-edge labels, cursor coverage and the downloaded QC record. Compare all 12,024 discontinuity samples on the two middle-group boundaries with Float64 residual energy divided by total energy at 60% completeness. Require matching blank masks and absolute error at most 1e−6. Run `python test_slope_margins.py` to check inline slope.
+
+## 4.30.0 · Structural image scale
+
+Run `python test_structure_scale.py` and `python test_result.py`. Decode each keyed PNG in Chromium. Require exact agreement with all visible canvas pixels above the footer. Check fixed endpoints, the gray missing swatch, reversed grayscale with 165% gain, scale metadata and a 2× redraw. Layer A must retain layer B statistics without supplying a layer B display record.

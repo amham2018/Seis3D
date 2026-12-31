@@ -49,6 +49,8 @@ with sync_playwright() as p:
         assert report['scope']['traces']==22176
         stats=report['statistics']
         if kind==18:
+            assert 'display' not in report
+            assert not page.is_visible('#saveKeyed') and page.is_visible('#resultKeyNote')
             assert report['parameters']['minBins']==9
             assert stats['emptyTraces']==132*168-130*166
             assert stats['missing']==stats['emptyTraces']*320
