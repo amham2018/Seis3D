@@ -1,8 +1,14 @@
-# Seis3D 4.26.0 · Survey workstation
+# Seis3D 4.27.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.27.0 · 2D discontinuity
+
+Choose **Process → 2D discontinuity** for a uniformly spaced poststack line or a regular volume. Verify file order for a single line. Each inline of a volume runs independently in crossline order. Set the radius and minimum percentage of complete samples, then **Apply**. Press **B** to compare with the input. [Illustrated example](docs/feature-log/4.27.0.pdf)
+
+Values range from zero to one and equal one minus three-trace semblance. Identical nonzero waveforms give zero. High values can reflect changes in dip, amplitude, noise or polarity. They do not establish a fault. Only sample positions finite on all three traces contribute. The percentage applies to the clipped gate at trace ends. Missing centers, incomplete neighborhoods, inadequate coverage and zero-energy gates stay blank. No dip correction is applied.
 
 ## 4.26.0 · Fortran-order NumPy surveys
 

@@ -505,7 +505,7 @@ function fft(r,i,inverse=false){
 }
 const attributeNames=['Amplitude','Derivative','Integral','Hilbert','Envelope','Instantaneous phase °','Instantaneous frequency Hz',
  'Window RMS','Mean absolute amplitude','Window energy','Amplitude standard deviation','3D semblance','Spectral amplitude · Hann','Spectral phase · Hann (°)',
- 'Inline slope (samples/bin)','Crossline slope (samples/bin)','RMS AGC','2D line semblance','3D discontinuity']
+ 'Inline slope (samples/bin)','Crossline slope (samples/bin)','RMS AGC','2D line semblance','3D discontinuity','2D discontinuity']
 let processLabel='',spatialResult=false
 // Keep the method with layer B across A/B toggles. Do not retain worker arrays or file handles.
 const resultMethods=new WeakMap()
@@ -526,7 +526,7 @@ function recordResult(selected,opt,dt,engine,threshold){
   D.dt?{unit:'ms',step:D.dt,origin:originTime}:{unit:'sample',step:1,origin:0}
  const grid=volume?{inline:[Y[0],Y.at(-1),Y.length],crossline:[X[0],X.at(-1),X.length]}:null
  const unit=selected<7?'processed units':({9:'amplitude squared',11:'unitless',13:'degrees',
-  14:'samples/bin',15:'samples/bin',16:'unitless',17:'unitless',18:'unitless'})[selected]||'amplitude'
+  14:'samples/bin',15:'samples/bin',16:'unitless',17:'unitless',18:'unitless',19:'unitless'})[selected]||'amplitude'
  resultMethods.set(backup,{method:attributeNames[selected],unit,parameters,engine,threshold,
   scope:{traces:D.count,samplesPerTrace:D.n,vertical,grid,firstSourceTrace:sourceId(0),lastSourceTrace:sourceId(D.count-1)}})
 }
@@ -615,7 +615,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.26.0',layer:'B',...method,statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.27.0',layer:'B',...method,statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -959,19 +959,20 @@ function slopeVolume(values,n,{grid,width,attr,radius:r,lag,margin}){
  return out
 }
 const binError='Minimum bins must be a whole number from 2 to 9.'
+const lineOrderError='Use a verified ordered poststack line or a regular grid.'
 function attributeControls(){
  const selected=num('attr'),kind=kernelFor(selected),windowed=kind>=7
  for(const b of $('methodList').querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.method===selected)
  $('agcTools').hidden=$('limitField').hidden=selected!==16
- $('confirmLine').hidden=selected!==17||volume
+ $('confirmLine').hidden=!lineAttribute(selected)||volume
  showAperture(selected)
  if(selected===16)previewGain()
  $('windowTools').hidden=!windowed||kind>=12
- if([binError,coverageError].includes($('warning').textContent))warn('')
- if($('marginField'))$('marginField').hidden=selected===17||kind!==11&&kind!==14
+ if([binError,coverageError,lineOrderError].includes($('warning').textContent))warn('')
+ if($('marginField'))$('marginField').hidden=lineAttribute(selected)||kind!==11&&kind!==14
  $('completeField').hidden=$('binField').hidden=kind!==11
  $('coverageField').hidden=$('rmsEngine').hidden=kind!==7
- if(selected===17)$('binField').hidden=true
+ if(lineAttribute(selected))$('binField').hidden=true
  if(selected===16)$('rmsEngine').hidden=true
  $('coverageNote').hidden=kind!==7&&kind!==11
  if(!$('coverageNote').hidden)describeCoverage()
@@ -986,9 +987,11 @@ function attributeControls(){
  $('filterTools').hidden=windowed
  if(!windowed)previewFilter()
  $('attributeHelp').textContent=selected===16?
-  'Divide by local RMS. The gain limit is relative to full-trace RMS normalization. Zero disables the limit. Missing centers remain blank.':selected===17?
+  'Divide by local RMS. The gain limit is relative to full-trace RMS normalization. Zero disables the limit. Missing centers remain blank.':lineAttribute(selected)?
   (volume?'Along each inline in crossline order. ':'In original file order. ')+
-  'Requires both adjacent traces. Ends stay blank. Values near 1 indicate similar waveforms. No dip correction.':selected===18?
+  'Requires both neighbors. Ends stay blank. '+(selected===19?
+   'One minus line semblance. Dip, noise and polarity changes can also give high values.':
+   'Values near 1 indicate similar waveforms. No dip correction.'):selected===18?
   'One minus 3 × 3 semblance. High values indicate change, including dip, noise or polarity reversals. Zero energy stays blank.':kind===7?
   'RMS uses the square root of mean squared amplitude. Gates shorten at trace ends. Missing samples are skipped and missing centers stay blank.':kind===11?
   'The 3 × 3 neighborhood includes the center. Missing bins and bins outside the loaded grid reduce the count. A sample is complete when all occupied bins are finite at that position. Zero energy stays blank. No dip correction.':
@@ -1191,7 +1194,7 @@ function rmsOutputAxes(grid,first,last){
 // Export by original record, independently of display filters, gain and processing.
 const coverageError='Minimum valid samples must be a whole percentage from 0 to 100.'
 function gateCoverage(){
- const field=$([11,17,18].includes(num('attr'))?'minComplete':'rmsCoverage'),value=field.valueAsNumber
+ const field=$(kernelFor(num('attr'))===11?'minComplete':'rmsCoverage'),value=field.valueAsNumber
  return Number.isInteger(value)&&value>=0&&value<=100?value:null
 }
 function describeCoverage(){
@@ -1200,7 +1203,7 @@ function describeCoverage(){
  const width=Math.min(D.n,2*r+1)
  $('coverageNote').textContent=pct===null?'Enter a whole percentage from 0 to 100.':
   !Number.isInteger(r)||r<0||r>=D.n||!$('windowRadius').value?'Check the radius.':
-  'Require '+Math.max(1,Math.ceil(width*pct/100))+' of '+width+([11,17,18].includes(num('attr'))?' complete':' valid')+' samples in the widest gate. At trace ends the percentage applies to the shorter gate.'
+  'Require '+Math.max(1,Math.ceil(width*pct/100))+' of '+width+(kernelFor(num('attr'))===11?' complete':' valid')+' samples in the widest gate. At trace ends the percentage applies to the shorter gate.'
 }
 function rmsFilePanel(){
  const minValid=gateCoverage()
@@ -1345,14 +1348,15 @@ function rmsFilePanel(){
   }
  }
 }
+function lineAttribute(selected){return selected===17||selected===19}
 function kernelFor(selected){
- return selected===16?7:selected===17||selected===18?11:selected
+ return selected===16?7:lineAttribute(selected)||selected===18?11:selected
 }
 function showAperture(selected){
  const el=$('aperture')
- el.hidden=selected!==17&&selected!==18
+ el.hidden=!lineAttribute(selected)&&selected!==18
  if(el.hidden)return
- const line=selected===17
+ const line=lineAttribute(selected)
  if(!volume&&!line){el.textContent='A regular poststack volume is required.';return}
  const x=volume?B:trace,y=volume?A:0
  const start=line?0:-1,end=line?0:1
@@ -1470,7 +1474,7 @@ function previewGain(){
 }
 function processPanel(attributes=false,preferred=null){
  if(D.preview)return warn('Wait for the survey to finish loading.')
- const methods=[['Conditioning',0,16],['Trace and line',4,7,12,13,17],['Volume',11,18,14,15]]
+ const methods=[['Conditioning',0,16],['Trace and line',4,7,12,13,17,19],['Volume',11,18,14,15]]
  const labels={0:'Trace filters',12:'Spectral amplitude',13:'Spectral phase',14:'Inline slope',15:'Crossline slope'}
  const margins=inlineMargins(D)
  panel(attributes?'Generate attributes':'Trace processing',`
@@ -1530,6 +1534,7 @@ function processPanel(attributes=false,preferred=null){
  $('filterTools').oninput=()=>{warn('');previewFilter()}
  $('spectralTools').oninput=spectralSettings
  bindGainCursor()
+ $('lineOrdered').onchange=()=>{if(!D.gatherOnly&&$('warning').textContent===lineOrderError)warn('')}
  $('minComplete').oninput=$('rmsCoverage').oninput=describeCoverage
  $('windowRadius').oninput=()=>editGate()
  $('gateSpan').oninput=()=>editGate(true)
@@ -1716,12 +1721,12 @@ function applyProcess(){
   }
   if(opt.attr===11){
    const regular=axis=>axis.every((v,i)=>i<2||Math.abs(v-axis[i-1]-(axis[1]-axis[0]))<1e-6)
-   if(selected===17){
-    if(D.gatherOnly||(!volume&&!$('lineOrdered').checked))return warn('Use a verified ordered poststack line or a regular grid.')
+   if(lineAttribute(selected)){
+    if(D.gatherOnly||(!volume&&!$('lineOrdered').checked))return warn(lineOrderError)
     if(volume?!regular(X)||X.length<3:D.count<3)return warn('At least three regularly spaced traces are required.')
     opt.grid=volume?G:Int32Array.from({length:D.count},(_,i)=>i)
     opt.width=volume?X.length:D.count
-    opt.minBins=3;opt.line=true
+    opt.minBins=3;opt.line=true;opt.discontinuity=selected===19
    }else{
     opt.discontinuity=selected===18
     if(!volume||!regular(X)||!regular(Y))return warn('3D semblance requires a regular inline and crossline grid with unique bins')
@@ -2160,7 +2165,7 @@ function slicePosition(z){
 }
 function sampleQuantity(){
  if(!processed)return 'Raw amplitude'
- if(/^(RMS AGC|2D line semblance|3D discontinuity)/.test(pipeline))return pipeline.split(' · ')[0]
+ if(/^(RMS AGC|2D line semblance|[23]D discontinuity)/.test(pipeline))return pipeline.split(' · ')[0]
  if(/^(Inline|Crossline) slope/.test(pipeline))return pipeline.split(' · ')[0]
  if(pipeline.startsWith('3D semblance · '))return '3D semblance'
  if(pipeline.startsWith('Window RMS · '))return 'Window RMS'
@@ -2932,7 +2937,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.26.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.27.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3383,7 +3388,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.26.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.27.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

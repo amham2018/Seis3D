@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.27.0 PDF](4.27.0.pdf) | Measure discontinuity on ordered lines and separate inlines |
 | 2026-12-31 | [4.26.0 PDF](4.26.0.pdf) | Load Fortran-order NumPy lines and cubes and verify array order |
 | 2026-12-31 | [4.25.0 PDF](4.25.0.pdf) | Select spectral amplitude and phase by target frequency |
 | 2026-12-31 | [4.24.0 PDF](4.24.0.pdf) | Compare trace spectra and design a tapered frequency filter |
