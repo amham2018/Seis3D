@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.32.0 PDF](4.32.0.pdf) | Find processing methods and navigate the parameter editor by keyboard |
 | 2026-12-31 | [4.31.0 PDF](4.31.0.pdf) | Preview a PNG, choose resolution and check memory before saving |
 | 2026-12-31 | [4.30.0 PDF](4.30.0.pdf) | Export structural images with a color key and scale metadata |
 | 2026-12-31 | [4.29.0 PDF](4.29.0.pdf) | Preview neighboring traces and verify inline boundaries in Result QC |

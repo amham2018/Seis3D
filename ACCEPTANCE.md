@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 56 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 57 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -189,3 +189,7 @@ Run `python test_structure_scale.py` and `python test_result.py`. Decode each ke
 ## 4.31.0 · PNG export preview
 
 Run `python test_image_export.py` and `python test_structure_scale.py`. Match the PNG header dimensions to the displayed estimate at native resolution, 1×, 2× and 3×. Verify optional key height, RGBA estimates, restoration after redraw, the 32 MP rejection at 4× and recovery at a smaller scale. Check dialog width in both themes at 1200 and 1440 pixels.
+
+## 4.32.0 · Processing method browser
+
+Run `python test_method_browser.py`. Check all 20 methods, keyword search, empty results, keyboard selection without processing, gain limit retention, editor width and visible actions at 1024, 1200 and 1440 pixels. Verify the Output dropdown remains accessible at 800 pixels. Run `test_frequency.py` and `test_workbench.py` to check spectral, AGC and structural workflows.

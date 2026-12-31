@@ -687,7 +687,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.31.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.32.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -1564,16 +1564,76 @@ function previewGain(){
   ctx.stroke()
  })
 }
+function bindMethodBrowser(){
+ const search=$('methodSearch'),list=$('methodList'),editor=$('methodEditor')
+ const buttons=Array.from(list.querySelectorAll('button'))
+ const aliases={0:'bandpass notch low high taper phase rotation dc gain',1:'differentiate',2:'integrate',
+  3:'quadrature',4:'instantaneous amplitude',7:'root mean square',8:'mean absolute',10:'std deviation',
+  12:'spectrum frequency',13:'spectrum frequency',16:'automatic gain control',18:'volume',19:'line'}
+ const visible=()=>buttons.filter(b=>!b.hidden)
+ function filter(){
+  const terms=search.value.trim().toLowerCase().split(/\s+/)
+  for(const b of buttons){
+   const id=b.dataset.method
+   const words=[b.textContent,attributeNames[id],aliases[id],b.parentNode.firstElementChild.textContent].join(' ').toLowerCase()
+   b.hidden=!terms.every(t=>words.includes(t))
+  }
+  for(const group of list.children)group.hidden=!group.querySelector('button:not([hidden])')
+  const hits=visible(),active=hits.find(b=>b.getAttribute('aria-pressed')==='true')
+  for(const b of buttons)b.tabIndex=b===(active||hits[0])?0:-1
+  $('methodCount').textContent=hits.length?hits.length+' of '+buttons.length+' methods':'No matching methods'
+  list.scrollTop=0
+  if(!search.value&&active)active.scrollIntoView({block:'nearest'})
+ }
+ search.oninput=filter
+ function selectMethod(b){
+  $('attr').value=b.dataset.method
+  warn('');attributeControls()
+  editor.scrollTop=0
+  for(const item of buttons)item.tabIndex=item===b?0:-1
+ }
+ list.onclick=e=>{if(e.target.matches('button'))selectMethod(e.target)}
+ $('attr').onchange=()=>{
+  search.value='';warn('');attributeControls();filter();editor.scrollTop=0
+ }
+ $('analysisDesk').closest('.windowBody').onkeydown=e=>{
+  if(e.isComposing)return
+  if(e.ctrlKey&&e.key.toLowerCase()==='f'&&search.offsetWidth){
+   e.preventDefault();search.focus();search.select();return
+  }
+  if(e.target!==search&&!list.contains(e.target))return
+  if(e.key==='Escape'&&search.value){
+   e.preventDefault();e.stopPropagation();search.value='';filter();search.focus();return
+  }
+  const hits=visible(),i=hits.indexOf(e.target)
+  if(e.key==='Enter'&&i<0){
+   e.preventDefault()
+   if(hits.length){selectMethod(hits[0]);$('attr').focus()}
+   return
+  }
+  const target=e.key==='ArrowDown'?Math.min(i+1,hits.length-1):
+   e.key==='ArrowUp'?(i<0?hits.length-1:Math.max(0,i-1)):
+   i>=0&&e.key==='Home'?0:i>=0&&e.key==='End'?hits.length-1:null
+  if(target!==null&&hits[target]){
+   e.preventDefault()
+   for(const b of buttons)b.tabIndex=b===hits[target]?0:-1
+   hits[target].focus()
+  }
+ }
+ filter()
+}
 function processPanel(attributes=false,preferred=null){
  if(D.preview)return warn('Wait for the survey to finish loading.')
- const methods=[['Conditioning',0,16],['Trace and line',4,7,12,13,17,19],['Volume',11,18,14,15]]
+ const methods=[['Conditioning',0,16],['Window statistics',7,8,9,10],['Trace',1,2,3,4,5,6],['Spectral',12,13],['Line',17,19],['Volume',11,18,14,15]]
  const labels={0:'Trace filters',12:'Spectral amplitude',13:'Spectral phase',14:'Inline slope',15:'Crossline slope'}
  const margins=inlineMargins(D)
  panel(attributes?'Generate attributes':'Trace processing',`
  <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window</div>
- <div id=analysisDesk><nav id=methodList aria-label="Processing methods">
- ${methods.map(([title,...ids])=>'<h3>'+title+'</h3>'+ids.map(id=>'<button type=button data-method="'+id+'">'+(labels[id]||attributeNames[id])+'</button>').join('')).join('')}
- </nav><div class=methodEditor>
+ <div id=analysisDesk><div id=methodBrowser>
+ <label><input id=methodSearch type=search placeholder="Find method   Ctrl+F" aria-label="Find processing method" aria-keyshortcuts="Control+f" aria-controls=methodList autocomplete=off></label>
+ <span id=methodCount role=status></span><nav id=methodList aria-label="Processing methods">
+ ${methods.map(([title,...ids])=>'<div><h3>'+title+'</h3>'+ids.map(id=>'<button type=button data-method="'+id+'">'+(labels[id]||attributeNames[id])+'</button>').join('')+'</div>').join('')}
+ </nav></div><div class=methodEditor id=methodEditor>
  <label class=singleField>Output ${choice('attr',attributeNames,preferred??(attributes?7:0))}</label>
  <div id=agcTools hidden><h3>Trace preview · Independent peak scales</h3>
  <canvas id=gainPlot width=1180 height=246 tabindex=0 title="Click or use ← → to inspect a gate" aria-describedby=gainCaption aria-label="Input and AGC. Use left and right arrows to inspect samples."></canvas>
@@ -1633,14 +1693,8 @@ function processPanel(attributes=false,preferred=null){
  editGate()
  $('minBins').oninput=()=>{if($('warning').textContent===binError&&$('minBins').validity.valid)warn('')}
  $('windowTools').oninput=previewGain
- $('methodList').onclick=e=>{
-  if(!e.target.matches('button'))return
-  $('attr').value=e.target.dataset.method
-  warn('');attributeControls()
- }
  if($('useMargins'))$('useMargins').onchange=()=>showAperture(num('attr'))
- $('attr').onchange=attributeControls
- attributeControls()
+ attributeControls();bindMethodBrowser()
 }
 function percentClip(arr,p){
  let s=[],step=Math.ceil(arr.length/150000)
@@ -3046,7 +3100,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.31.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.32.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3497,7 +3551,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.31.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.32.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

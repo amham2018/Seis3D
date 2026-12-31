@@ -1,8 +1,14 @@
-# Seis3D 4.31.0 · Survey workstation
+# Seis3D 4.32.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.32.0 · Processing method browser
+
+Open **Process → Attributes**. Press **Ctrl+F** in the editing area and type a method, group or keyword such as *automatic gain*. Press **Enter** in the search field to select the first match. Use **↑ / ↓** to focus matches, **Home / End** to jump within the list and **Enter** on a method to select it. **Esc** clears a nonempty search when focus is in the search field or list. Selecting a method leaves the survey unchanged until **Apply**. [Illustrated examples](docs/feature-log/4.32.0.pdf)
+
+The browser groups all 20 outputs. The method list and editor scroll independently so actions remain accessible. Some parameters are shared across methods. Check their values before applying. At viewport widths of 820 CSS pixels or less, use the **Output** dropdown instead of the sidebar. Search and pending edits last only for the open dialog.
 
 ## 4.31.0 · PNG export preview
 
