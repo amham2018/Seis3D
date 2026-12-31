@@ -1,8 +1,14 @@
-# Seis3D 4.27.0 · Survey workstation
+# Seis3D 4.28.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.28.0 · Fixed structural attribute colors
+
+Choose **Process → 2D discontinuity** or **3D discontinuity**, then **Apply**. Semblance and discontinuity now share a fixed 0–1 color scale in density sections, intersecting slices, cube faces and linked sections. Purple marks zero, yellow marks one and gray marks unavailable values. In linked sections the waveform uses the same numeric range. High semblance means similar waveforms. High discontinuity means the opposite. [Illustrated example](docs/feature-log/4.28.0.pdf)
+
+Clear **Fixed attribute scale** to use the amplitude controls for this session. Press **B** to compare with the original. The fixed scale leaves sample values and export data unchanged. Wiggle styles, reference mixes, maps, trace plots and GPU ray casting keep their own displays. The key describes the underlying raster before overlays. In downsampled cells the largest magnitude finite sample wins, so a gray cell means no finite value was available in that cell.
 
 ## 4.27.0 · 2D discontinuity
 

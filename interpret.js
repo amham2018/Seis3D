@@ -1124,7 +1124,7 @@ function viewValue(j,z,x,m){
 }
 function readValues(j,z){
  let v=amp(j,z)
- if(!reference)return 'Amp '+numberText(v)
+ if(!reference)return (semblanceResults.has(processed)?sampleQuantity():'Amp')+' '+numberText(v)
  let r=refValue(j,z)
  return 'A '+numberText(v)+' · B '+numberText(r)+' · Δ '+numberText(v-r)
 }

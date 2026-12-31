@@ -215,7 +215,7 @@ function drawSection(a,b,w,h,m,n,get,id,flat){
  let y0=Math.max(0,Math.floor(-b*n/h)),y1=Math.min(n,Math.ceil((L-b)*n/h))
  if(x1<=x0||y1<=y0)return
  let u=x1-x0,v=y1-y0,rect=[a+w*x0/m,b+h*y0/n,w*u/m,h*v/n]
- let im=raster(u,v,(x,y)=>get(x+x0,y+y0))
+ let im=raster(u,v,(x,y)=>get(x+x0,y+y0),!$('structureKey').hidden)
  c.imageSmoothingEnabled=false;c.drawImage(im,...rect)
  if(overlayData){
   const mask=document.createElement('canvas'),mw=mask.width=im.width,mh=mask.height=im.height,ctx=mask.getContext('2d'),pixels=ctx.createImageData(mw,mh)
@@ -615,7 +615,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.27.0',layer:'B',...method,statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.28.0',layer:'B',...method,statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -2266,6 +2266,8 @@ function sceneCursor(parts,center){
  }
 }
 function linked(){
+ const fixed=!$('structureKey').hidden
+ if(fixed)c.imageSmoothingEnabled=false
  const nx=X.length,ny=Y.length,n=D.n,w=W/2-60,h=L/2-65,j=syncSliceCursor()
  if(w<80||h<40){label('Enlarge viewport for linked slices',10,30);return}
  function caption(text,x,y){
@@ -2279,23 +2281,30 @@ function linked(){
  ]
  tiles.forEach(([name,u,v,get,loc,i,j],k)=>{
   let a=36+k%2*W/2,b=40+Math.floor(k/2)*L/2
-  caption(name,a,b-12);c.drawImage(raster(u,v,get),a,b,w,h)
+  caption(name,a,b-12);c.drawImage(raster(u,v,get,fixed),a,b,w,h)
   let x=a+w*(i+.5)/u,y=b+h*(j+.5)/v
   line([x,b],[x,b+h],theme[6]);line([a,y],[a+w,y],theme[6])
  })
  const x=W/2+36,y=L/2+40,sampleX=k=>x+(k+.5)*w/n
  caption(j<0?'Missing bin':'Source trace '+sourceId(j),x,y-12)
  if(j>=0){
-  line([x,y+h/2],[x+w,y+h/2]);c.strokeStyle=theme[6];c.beginPath()
+  if(fixed){
+   for(const v of [0,.5,1]){
+    const level=y+h*(.98-.96*v)
+    line([x,level],[x+w,level],halo)
+    label(String(v),x-5,level+4,theme[5],'right')
+   }
+  }else line([x,y+h/2],[x+w,y+h/2])
+  c.strokeStyle=theme[6];c.beginPath()
   let connected=false
   for(let k=0;k<n;k++){
    const v=amp(j,k)
    if(!Number.isFinite(v)){connected=false;continue}
-   c[connected?'lineTo':'moveTo'](sampleX(k),y+h/2-Math.max(-1,Math.min(1,v/limit))*h*.48)
+   c[connected?'lineTo':'moveTo'](sampleX(k),y+h/2-(fixed?2*v-1:Math.max(-1,Math.min(1,v/limit)))*h*.48)
    connected=true
   }
   c.stroke();line([sampleX(Z),y],[sampleX(Z),y+h],'#ffa052')
-  caption('Sample '+Z+' · Amp '+sliceAmplitude(j,Z),x,y+h+18)
+  caption('Sample '+Z+' · '+(semblanceResults.has(processed)?sampleQuantity():'Amp')+' '+sliceAmplitude(j,Z),x,y+h+18)
  }else caption('Choose a populated cell',x,y+25)
  probe=(x,y,click)=>{
   const k=+(x>=W/2)+2*(y>=L/2),fx=(x%(W/2)-36)/w,fy=(y%(L/2)-40)/h
@@ -2937,7 +2946,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.27.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.28.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3388,7 +3397,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.27.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.28.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

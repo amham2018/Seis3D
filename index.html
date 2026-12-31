@@ -669,10 +669,18 @@ body.iconTools #bench button span{display:none}
 <div class=property><label for=clipX>Clip XL</label><div class=unit><input type=number id=clipX min=0 max=100 value=100><span>%</span></div></div>
 <div class=property><label for=clipY>Clip IL</label><div class=unit><input type=number id=clipY min=0 max=100 value=100><span>%</span></div></div>
 <div class=property><label for=clipZ>Clip Z</label><div class=unit><input type=number id=clipZ min=0 max=100 value=100><span>%</span></div></div></div></div></section>
-<section><h3 class=row>Amplitude display<button class=push id=resetAmplitude title="Reset gain, scale and polarity">Reset</button></h3><select id=palette aria-label="Amplitude palette"><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div>
+<section>
+<label id=structureChoice hidden class=polarity><input type=checkbox id=fixedStructure checked onchange="paint()"> Fixed attribute scale</label>
+<div id=structureKey hidden>
+<h3 id=structureName></h3>
+<div id=structureRamp style="height:14px"></div>
+<div class=row style="justify-content:space-between;font-variant-numeric:tabular-nums"><span>0</span><span>0.25</span><span>0.5</span><span>0.75</span><span>1</span></div>
+<div class=row style="margin:6px 0"><span id=structureGap style="width:14px;height:14px"></span> No data</div>
+</div>
+<div id=amplitudeTools><h3 class=row>Amplitude display<button class=push id=resetAmplitude title="Reset gain, scale and polarity">Reset</button></h3><select id=palette aria-label="Amplitude palette"><option>Polar • blue / red</option><option>Grayscale</option><option>Terrain</option><option>Ember</option></select><button type=button id=legend aria-label="Browse seismic palettes" onclick="palettePanel()"></button><div class="row muted"><span id=lo></span><span class=push id=hi></span></div>
 <div class=property><label for=gain>Gain (%)</label><div class=stepper>
 <button aria-label="Decrease gain" id=lessGain>−</button><input type=number id=gain min=5 max=500 value=100>
-<button aria-label="Increase gain" id=moreGain>+</button></div></div>
+<button aria-label="Increase gain" id=moreGain>+</button></div></div></div>
 <div class=property><label for=scaleChoice>Vertical scale</label><select id=scaleChoice></select></div>
 <input type=hidden id=vert value=100>
 <div class=property hidden id=customScale><label for=scaleValue>Scale (%)</label><input id=scaleValue type=number min=25 max=250 value=100></div>
@@ -683,7 +691,7 @@ body.iconTools #bench button span{display:none}
 <div id=rightSplit tabindex=0 role=separator aria-label="Display properties width" aria-orientation=vertical aria-valuemin=232 aria-valuemax=360 title="Drag or use arrow keys · Double-click to reset"></div>
 <div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button><button id=inspectToggle aria-label="Toggle display properties" title="Toggle display properties (F8)" aria-controls=inspector></button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=sliceStrip></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article>
 <aside id=inspector aria-label="Display properties"><div id=inspectTitle>Display properties<button id=inspectClose aria-label="Hide display properties" title="Hide display properties (F8)">›</button></div></aside></main>
-<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.27</button><em>●</em><button hidden id=cancelProcessing onclick="stopProcessor();say('Processing canceled')">Cancel processing</button><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
+<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.28</button><em>●</em><button hidden id=cancelProcessing onclick="stopProcessor();say('Processing canceled')">Cancel processing</button><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
 onmessage=async({data:{f,offset=0,inlineCount=0,overlay=false,options={},probe=false,lookup=null,region=null,gate=null,stream=null}})=>{
 try{
@@ -1249,12 +1257,31 @@ function ramp(colors){
 return Array.from({length:1024},(_,i)=>{
 let k=i/1023*(colors.length-1),a=Math.min(colors.length-2,Math.floor(k))
 return [1,3,5].map(p=>{let x=j=>parseInt(colors[j].slice(p,p+2),16);return Math.round(x(a)+(x(a+1)-x(a))*(k-a))})})}
-function raster(w,h,get){
+// Keep quantitative density colors separate from the signed amplitude LUT.
+const structureColors=['#231845','#344786','#147988','#24a779','#a0ce51','#ffed70']
+const structureLut=ramp(structureColors),noStructure=[153,153,164]
+function structureScale(){
+ if(!semblanceResults.has(processed))return false
+ if(tab===0)return $('mode').selectedIndex!==3
+ return tab===1&&(sectionType===4||style===0)&&(!reference||comparison==='a')
+}
+function syncStructureScale(){
+ const available=structureScale(),fixed=available&&$('fixedStructure').checked
+ $('structureChoice').hidden=!available
+ $('structureKey').hidden=!fixed
+ $('amplitudeTools').hidden=fixed
+ $('flip').parentElement.hidden=fixed
+ $('colorKey').hidden=fixed
+ if(fixed)$('structureName').textContent=sampleQuantity()
+}
+$('structureRamp').style.background='linear-gradient(90deg,'+structureColors.join()+')'
+$('structureGap').style.background='rgb('+noStructure.join()+')'
+function raster(w,h,get,fixed=false){
 let el=document.createElement('canvas'),m=el.getContext('2d'),u=el.width=Math.min(w,2200),v=el.height=Math.min(h,1800),im=m.createImageData(u,v)
 for(let y=0,p=0;y<v;y++)for(let x=0;x<u;x++,p+=4){
 let a=peakCell(get,x,y,w,h,u,v)
-if(!Number.isFinite(a))continue
-let rgb=lut[Math.max(0,Math.min(1023,Math.round(511.5+a*rate)))]
+if(!fixed&&!Number.isFinite(a))continue
+let rgb=fixed?(Number.isFinite(a)?structureLut[Math.max(0,Math.min(1023,Math.round(a*1023)))]:noStructure):lut[Math.max(0,Math.min(1023,Math.round(511.5+a*rate)))]
 im.data[p]=rgb[0];im.data[p+1]=rgb[1];im.data[p+2]=rgb[2];im.data[p+3]=255}
 m.putImageData(im,0,0);return el}
 const at=(x,y)=>G[y*X.length+x],amp=(j,z)=>j<0||j==null?NaN:(processed||D.values)[j*D.n+z]
@@ -1263,7 +1290,9 @@ function line(a,b,color='#53677f'){c.strokeStyle=['#1c2a39','#233141'].includes(
 function reset(draw=true){yaw=.64;pitch=.43;zoom=1;dx=dy=0;if(draw)paint()}
 function scale(f){zoom=Math.max(.3,Math.min(20,zoom*f));paint()}
 function paint(){
-if(!D||[2,3].includes(tab))return
+if(!D)return
+syncStructureScale()
+if([2,3].includes(tab))return
 probe=null;$('read').textContent=''
 W=cv.clientWidth;L=cv.clientHeight;if(!W||!L)return
 let d=exportScale||Math.min(devicePixelRatio,2);cv.width=W*d;cv.height=L*d;c.scale(d,d)
@@ -1286,7 +1315,9 @@ line(P(i/10,-1,1),P(i/10,2,1),'#1c2a39');line(P(-1,i/10,1),P(2,i/10,1),'#1c2a39'
 for(let x of [0,1])for(let y of [0,1]){
 line(P(x,y,0),P(x,y,1));line(P(0,x,y),P(1,x,y));line(P(x,0,y),P(x,1,y))}
 let solid=$('mode').selectedIndex,near=[sa>0?1:0,ca>0?1:0,0],f=solid?near:[(B+.5)/w,(A+.5)/h,(Z+.5)/n],parts=[]
-let textures=[raster(h,n,(y,z)=>amp(at(solid?near[0]*(w-1):B,y),z)),raster(w,n,(x,z)=>amp(at(x,solid?near[1]*(h-1):A),z)),raster(w,h,(x,y)=>amp(at(x,y),solid?0:Z))]
+const fixed=!$('structureKey').hidden
+if(fixed)c.imageSmoothingEnabled=false
+let textures=[raster(h,n,(y,z)=>amp(at(solid?near[0]*(w-1):B,y),z),fixed),raster(w,n,(x,z)=>amp(at(x,solid?near[1]*(h-1):A),z),fixed),raster(w,h,(x,y)=>amp(at(x,y),solid?0:Z),fixed)]
 for(let axis=0;axis<3;axis++){
 let [u,v]=[0,1,2].filter(i=>i!=axis),im=textures[axis]
 function point(a,b){let p=f.slice();p[u]=a;p[v]=b;return P(...p)}
@@ -1460,12 +1491,12 @@ window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;i
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
  panel('Workstation setup',setupNav(false)+`
- <div class=row><strong>Seis3D · 4.27.0</strong><em class=push id=windowMode></em></div>
+ <div class=row><strong>Seis3D · 4.28.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
  <div class=row><button id=verifyShell>Check files</button><button hidden id=repairShell>Restore app files</button></div>
- <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.27.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
+ <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.28.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
  installState()
  const button=$('installApp'),status=$('shellStatus'),verify=$('verifyShell'),repair=$('repairShell')
  button.onclick=async()=>{
@@ -1492,7 +1523,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'4.27.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'4.28.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response
