@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 65 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 66 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -225,3 +225,7 @@ Run `test_layer_merge.py` and `test_horizon_backup.py`. The offline selection ch
 ## 4.40.0 · Linked amplitude review
 
 Run `test_gate_display.py` in Chromium. Compare 18 bin/gate combinations against independent NumPy RMS at relative tolerance 1e-6, including both ends. Verify incomplete gates, missing bins, sample-only 2D input, locator keyboard movement and section navigation. The dock rounds RMS to five significant figures. Use `test_linked.py`, `test_scene.py`, `test_gate_span.py`, `test_workspace.py` and `test_toolbar.py` for adjacent behavior. The map computes on CPU. These tests do not establish GPU throughput or field accuracy.
+
+## 4.41.0 · Tiled gate maps
+
+Run `test_gate_tiles.py` with the local viewer URL and Chromium. It checks offline operation and the inspector at 1200 and 1440 CSS pixels in both themes. The 25,200-bin synthetic grid has 1,001 samples per trace, one missing bin and one nonfinite gate. Compare RMS, peak magnitude and mean absolute amplitude with NumPy at survey edges and on both sides of every full-gate tile seam, then repeat at a clipped endpoint. Require absolute error ≤ 1e-6 for normalized inputs. Check cancellation, gate replacement and leaving the linked display. The test reports CPU computation and elapsed times, output array bytes, sampled process-tree RSS and WebGL renderer. RSS includes browser and test overhead. The renderer does not compute the maps.

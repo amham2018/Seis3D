@@ -14,7 +14,7 @@ function intervalConflict(j){
  return D.binaryDt>0&&us>0&&Math.abs(us-D.binaryDt*1000)>1e-6
 }
 function prepare(d){
- gateCache=null;locatorCache=null;mapGate=false;trackSection=false
+ clearGateMap();locatorCache=null;mapGate=false;trackSection=false;$('gateAttribute').selectedIndex=0
  gatherSelection='';receiverSelection=false
  stopProcessor();clearInterval(shotTimer);shotTimer=null;if(gpu){gpu.source=null;gpu.mask=null}
  processed=overlayData=stats=fold=backup=null;pipeline='';undo=[];picks=horizons[0].values;pathIds=[];order=0;showProcessed=true
@@ -697,7 +697,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.40.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.41.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -2683,7 +2683,8 @@ function linked(){
  const tiles=[
   ['Inline '+Y[A],nx,n,(x,z)=>amp(at(x,A),z),(x,z)=>[x,A,z],B,Z],
   ['Crossline '+X[B],ny,n,(y,z)=>amp(at(B,y),z),(y,z)=>[B,y,z],A,Z],
-  [surface?(w<200?'RMS':'RMS · '+gateText(surface.a,surface.b)):slicePosition(Z),nx,ny,
+  [surface?(w<240?surface.name:surface.name+' · '+gateText(surface.a,surface.b)):
+   (mapGate?'Sample slice · ':'')+slicePosition(Z),nx,ny,
    (x,y)=>surface?surface.data[y*nx+x]/(surface.max||1):amp(at(x,y),Z),(x,y)=>[x,y,Z],B,A]
  ]
  tiles.forEach(([name,u,v,get,loc,i,t],k)=>{
@@ -2743,7 +2744,7 @@ function linked(){
   const [xx,yy,z]=tile?tile[4](Math.floor(fx*tile[1]),Math.floor(fy*tile[2])):[B,A,Math.floor(fx*n)]
   if(click==='inspect')return {j:at(xx,yy),z}
   if(click){B=xx;A=yy;Z=z;switchTab(0)}
-  if(k===2&&surface)return 'IL '+Y[yy]+' · XL '+X[xx]+' · RMS '+gateNumber(surface.data[yy*nx+xx])+' · '+gateText(surface.a,surface.b)
+  if(k===2&&surface)return 'IL '+Y[yy]+' · XL '+X[xx]+' · '+surface.name+' '+gateNumber(surface.data[yy*nx+xx])+' · '+gateText(surface.a,surface.b)
   return describeSample(xx,yy,z)
  }
 }
@@ -3377,7 +3378,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.40.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.41.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3828,7 +3829,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.40.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.41.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -4473,49 +4474,124 @@ function gateBounds(){
  return [Math.max(0,Z-gateRadius),Math.min(D.n-1,Z+gateRadius)]
 }
 function traceGate(values,j,n,start,end){
- let sum=0,count=0,peak=0
+ let sum=0,count=0,peak=0,absolute=0
  if(j>=0)for(let k=j*n+start;k<=j*n+end;k++){
   const value=values[k]
   if(!Number.isFinite(value))continue
-  sum+=value*value;count++;peak=Math.max(peak,Math.abs(value))
+  sum+=value*value;absolute+=Math.abs(value);count++;peak=Math.max(peak,Math.abs(value))
  }
- return {count,rms:count?Math.sqrt(sum/count):NaN,peak:count?peak:NaN}
+ return {count,rms:count?Math.sqrt(sum/count):NaN,peak:count?peak:NaN,mean:count?absolute/count:NaN}
 }
 function gateUnit(){return depthVelocity?' ≈m':D.depthStep?' m':D.dt?' ms':' samples'}
 function gateText(a,b){return verticalValue(a)+'–'+verticalValue(b)+gateUnit()}
 function gateNumber(v){return Number.isFinite(v)?String(+v.toPrecision(5)):'—'}
-function gateSurface(){
- const [a,b]=gateBounds(),values=processed||D.values
- if(G.length>1500000||G.length*(b-a+1)>24000000)return null
- if(gateCache&&gateCache.grid===G&&gateCache.values===values&&gateCache.a===a&&gateCache.b===b)return gateCache
- const data=new Float32Array(G.length)
- let max=0
- for(let i=0;i<G.length;i++){
-  const {rms,count}=traceGate(values,G[i],D.n,a,b)
-  // Never compare partially populated gates with complete gates on the map.
-  data[i]=count===b-a+1?rms:NaN
-  if(Number.isFinite(data[i]))max=Math.max(max,data[i])
- }
- return gateCache={grid:G,values,a,b,data,max}
+// Read the existing trace buffer in place. Publish all three maps atomically.
+let gateJob=null
+const gateNames=['RMS','Peak |A|','Mean |A|']
+function clearGateMap(){
+ gateCache=null
+ if(gateJob)clearTimeout(gateJob.timer)
+ gateJob=null
 }
+function sameGate(job){
+ if(!job||!mapGate||tab!==0||$('mode').selectedIndex!==2||!volume)return false
+ const [a,b]=gateBounds()
+ return job.grid===G&&job.values===(processed||D.values)&&job.a===a&&job.b===b&&job.n===D.n
+}
+function gateTile(job){
+ const {grid,values,a,b,n,maps}=job
+ const width=b-a+1,end=Math.min(grid.length,job.next+Math.min(8192,Math.floor(131072/width)))
+ for(let i=job.next;i<end;i++){
+  const j=grid[i],{rms,peak,mean,count}=traceGate(values,j,n,a,b)
+  if(count!==width){
+   if(j<0)job.missing++
+   else job.incomplete++
+   for(const map of maps)map.data[i]=NaN
+   continue
+  }
+  maps[0].data[i]=rms;maps[1].data[i]=peak;maps[2].data[i]=mean
+  for(const map of maps)map.max=Math.max(map.max,map.data[i])
+ }
+ job.next=end
+ job.tiles++
+}
+function gateBatch(job){
+ if(job!==gateJob)return
+ if(!sameGate(job)){clearGateMap();return}
+ const start=performance.now()
+ do{gateTile(job)}while(job.next<job.grid.length&&performance.now()-start<5)
+ job.compute+=performance.now()-start
+ if(job.next<job.grid.length){
+  $('gateProgress').value=job.next
+  job.timer=setTimeout(()=>gateBatch(job),0)
+ }else{
+  finishGateMap(job)
+  paint()
+ }
+}
+function finishGateMap(job){
+ job.elapsed=performance.now()-job.start
+ gateCache=job
+ gateJob=null
+}
+function gateSurface(){
+ const metric=$('gateAttribute').selectedIndex
+ if(sameGate(gateCache))return gateCache.maps[metric]
+ if(sameGate(gateJob))return null
+ clearGateMap()
+ if(G.length>1500000)return null
+ const [a,b]=gateBounds()
+ const job={grid:G,values:processed||D.values,n:D.n,a,b,next:0,tiles:0,missing:0,incomplete:0,
+  start:performance.now(),compute:0,maps:gateNames.map(name=>({name,a,b,data:new Float32Array(G.length),max:0}))}
+ if(G.length*(b-a+1)<=1000000&&G.length<=50000){
+  while(job.next<G.length)gateTile(job)
+  job.compute=performance.now()-job.start
+  finishGateMap(job)
+  return job.maps[metric]
+ }
+ gateJob=job
+ job.timer=setTimeout(()=>gateBatch(job),0)
+ return null
+}
+function gateStatus(active){
+ const name=gateNames[$('gateAttribute').selectedIndex]
+ const pending=active&&!!gateJob
+ $('gateAttributeRow').hidden=$('rmsSurfaceToggle').hidden=!volume
+ if($('quickRms')){
+  $('quickRms').setAttribute('aria-pressed',String(active))
+  $('quickRms').textContent=pending?'Cancel map':name+' map'
+ }
+ $('rmsSurfaceToggle').setAttribute('aria-pressed',String(active))
+ $('rmsSurfaceToggle').textContent=pending?'Cancel map':active?'Return to sample slice':'Show '+name+' map'
+ $('gateProgress').hidden=!pending
+ const info=$('gateError')
+ if(!active){info.textContent='';return}
+ if(pending){
+  $('gateProgress').max=G.length
+  $('gateProgress').value=gateJob.next
+  info.textContent='Computing maps on CPU · Sample slice visible'
+ }else if(gateCache){
+  const {missing,incomplete,elapsed}=gateCache,total=G.length
+  info.textContent=(total-missing-incomplete).toLocaleString()+' / '+total.toLocaleString()+' bins · CPU '+Math.round(elapsed)+' ms'+
+   (missing+incomplete?' · Gray bins · '+missing+' missing, '+incomplete+' incomplete':'')
+ }else info.textContent='Grid exceeds 1.5 million bins. Showing the sample slice.'
+}
+$('gateAttribute').onchange=()=>paint()
 function drawTraceGate(){
  if($('traceDock').hidden)return
  const j=volume&&(tab===0||tab===1&&[0,1,4].includes(sectionType))?at(B,A):trace
  const [a,b]=gateBounds(),values=processed||D.values
- const {count,rms,peak}=traceGate(values,j,D.n,a,b)
+ const {count,rms,peak,mean}=traceGate(values,j,D.n,a,b)
  $('gateSource').textContent=j>=0?'#'+sourceId(j):'Missing bin'
  $('gateRms').textContent=gateNumber(rms)
+ $('gateMean').textContent=gateNumber(mean)
  $('gatePeak').textContent=gateNumber(peak)
  $('gateValid').textContent=count+' / '+(b-a+1)
  $('gateCenter').textContent=Z
  $('traceIntervalText').textContent=(processed?'Result':'Original')+' · '+gateText(a,b)
- if(gateCache&&gateCache.values!==values)gateCache=null
- const activeMap=mapGate&&tab===0&&$('mode').selectedIndex===2
- if($('quickRms'))$('quickRms').setAttribute('aria-pressed',String(activeMap))
- $('rmsSurfaceToggle').hidden=!volume
- $('rmsSurfaceToggle').setAttribute('aria-pressed',String(activeMap))
- $('rmsSurfaceToggle').textContent=activeMap?'Return to sample slice':'Show RMS map'
- $('gateError').textContent=activeMap?(gateSurface()?'Gray = missing or incomplete gate.':'Limit exceeded. Reduce the radius or open a smaller grid. Showing the sample slice.') :''
+ const active=mapGate&&tab===0&&$('mode').selectedIndex===2
+ if(active)gateSurface()
+ gateStatus(active)
  const el=$('gateWave'),w=el.clientWidth,h=el.clientHeight
  if(!w||!h)return
  el.setAttribute('aria-valuemax',D.n-1);el.setAttribute('aria-valuenow',Z)
@@ -4553,7 +4629,7 @@ $('gateRadius').onchange=e=>{
 }
 $('rmsSurfaceToggle').onclick=()=>{
  mapGate=!(mapGate&&tab===0&&$('mode').selectedIndex===2)
- if(!mapGate)gateCache=null
+ if(!mapGate)clearGateMap()
  setSceneMode(2)
 }
 function sectionPlate(a,b,w,h,m,n,id,k,flat,line2D){

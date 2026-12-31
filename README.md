@@ -1,8 +1,14 @@
-# Seis3D 4.40.0 · Survey workstation
+# Seis3D 4.41.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.41.0 · Compare gate attributes
+
+Open **3D volume → RMS map**. Under **Display properties → Trace gate → Map**, switch among RMS, Peak |A| (largest absolute sample) and Mean |A| (average absolute sample). The linked map uses the same gate as the trace. All three maps share one pass over the original or active processed buffer. Each map has its own zero-to-maximum key. Read the numbers when comparing maps. Gray bins indicate absent traces or a nonfinite sample anywhere in the clipped gate. Single-trace statistics still use finite samples.
+
+The CPU computes larger requests in batches. The sample slice stays visible until all three maps are ready. **Cancel map** stops the request. Changing the sample or radius replaces obsolete work. The inspector shows complete bins, elapsed time and any gaps. The maps use 12 bytes per grid cell plus overhead on grids up to 1.5 million cells. Larger grids show the sample slice. The grid locator always shows a sample slice. [Illustrated guide](docs/feature-log/4.41.0.pdf)
 
 ## 4.40.0 · Linked amplitude review
 
@@ -12,7 +18,7 @@ This public repository contains proprietary software. All rights reserved. Check
 
 **3D volume → RMS map** replaces the linked horizontal slice with the root mean square across that gate at each loaded bin. Select a map position to compare both vertical sections and its trace. The independent color key spans zero to the current maximum and rescales when the gate changes. Missing bins or any nonfinite gate sample appear gray. Toggle RMS map again to return to the sample slice. The grid locator always shows the sample slice.
 
-The map uses CPU computation on up to 1.5 million grid cells and 24 million sample visits per gate. Above either limit the display falls back to the sample slice. Mixed timing and variable lengths are excluded. Gate settings are session controls. The map does not replace survey samples or create an exportable attribute volume. [Illustrated guide](docs/feature-log/4.40.0.pdf)
+Version 4.41 removes the previous limit of 24 million sample visits per gate. Mixed timing and variable lengths are excluded. Gate settings are session controls. The map does not replace survey samples or create an exportable attribute volume. [Illustrated guide](docs/feature-log/4.40.0.pdf)
 
 ## 4.39.0 · Selective horizon recovery
 
