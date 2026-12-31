@@ -615,7 +615,7 @@ function savedViews(){
  function valid(v){
   const range=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max
   return (v?.version===1||v?.version===2&&[0,1,4].includes(v.section)&&Number.isFinite(v.clip)&&v.clip>0)&&typeof v.name==='string'&&typeof v.fingerprint==='string'&&
-   [0,1,2].includes(v.mode)&&[v.il,v.xl].every(Number.isFinite)&&
+   (v.extent===undefined||validExtent(v.extent))&&[0,1,2].includes(v.mode)&&[v.il,v.xl].every(Number.isFinite)&&
    Number.isSafeInteger(v.source)&&v.source>0&&Number.isSafeInteger(v.sample)&&v.sample>=0&&
    typeof v.flip==='boolean'&&Number.isInteger(v.gain)&&range(v.gain,5,500)&&
    Number.isInteger(v.vert)&&range(v.vert,25,250)&&Number.isInteger(v.palette)&&
@@ -664,7 +664,8 @@ function savedViews(){
   if(raw!==null)try{view=JSON.parse(raw)}catch{}
   restore.disabled=!available()||!valid(view)
   status.textContent=(raw===null?'Empty slot':valid(view)?
-   view.name+' · '+viewType(view)+' · IL '+view.il+' · XL '+view.xl+' · Sample '+view.sample+' · Source '+view.source:
+   view.name+' · '+viewType(view)+' · IL '+view.il+' · XL '+view.xl+' · Sample '+view.sample+' · Source '+view.source+
+   (view.extent?' · Region '+extentLabel(view.extent)+' · Recall bounds in Survey scan after indexing.':''):
    'Unreadable view. Clear or replace it.')+(canSave()?'':' · Select a populated raw 3D view, density inline, crossline or horizontal slice without overlays or depth conversion.')
  }
  async function change(action){
@@ -677,6 +678,7 @@ function savedViews(){
     sample:Z,source:sourceId(at(B,A)),gain:num('gain'),vert:num('vert'),flip:$('flip').checked,
     palette,colors:JSON.stringify(ramps[palette]),zoom,yaw,pitch,dx,dy}:{...view}
    if(action==='save'&&tab===1)Object.assign(settings,{version:2,section:sectionType,mode:0,clip})
+   if(action==='save'&&D.region&&validExtent(D.extent))settings.extent=D.extent
    delete settings.fingerprint
    const fingerprint=action==='clear'?null:await viewFingerprint(settings)
    if(!lab.open||slot!==$('viewSlot'))return
@@ -1004,6 +1006,37 @@ function indexSource(){
   job.postMessage(descriptor)
  }catch(e){warn(e.message)}
 }
+function validExtent(e){
+ return Array.isArray(e)&&e.length===7&&e.every(Number.isFinite)&&
+  e.slice(4).every(n=>Number.isSafeInteger(n)&&n>0)
+}
+function extentLabel([a,b,c,d]){
+ return 'IL '+a+' → '+b+'   ·   XL '+c+' → '+d
+}
+function savedRegionChoices(estimate){
+ const {X,Y,source,capacity}=fileIndex
+ const picker=$('savedRegion'),fields=['iy0','iy1','ix0','ix1']
+ for(let i=1;i<=3;i++){
+  let v
+  try{v=JSON.parse(localStorage.getItem('seis3d.view.v1.'+i))}catch{continue}
+  if(v?.name!==D.name||!validExtent(v?.extent))continue
+  const [a,b,c,d,rows,cols,bytes]=v.extent
+  if(rows!==Y.length||cols!==X.length||bytes!==source.size)continue
+  const y=Y.indexOf(a),x=X.indexOf(c),ny=Y.indexOf(b)-y+1,nx=X.indexOf(d)-x+1
+  if(y<0||x<0||ny<2||nx<2||ny*nx>capacity)continue
+  const option=new Option('View '+i+'   ·   '+extentLabel(v.extent),String(i))
+  option.bounds=v.extent.slice(0,4)
+  picker.add(option)
+ }
+ if(picker.length===1)return
+ $('regionRecall').hidden=false
+ picker.onchange=()=>{
+  const bounds=picker.selectedOptions[0]?.bounds
+  if(!bounds)return
+  fields.forEach((id,j)=>$(id).value=bounds[j])
+  estimate()
+ }
+}
 function regionBounds(){
  const {X,Y}=fileIndex
  const ix=(axis,id)=>axis.indexOf($(id).valueAsNumber)
@@ -1013,8 +1046,19 @@ function regionControls(){
  if(D.region)$('indexBtn').hidden=true
  const {X,Y,capacity}=fileIndex
  let nx=Math.min(X.length,Math.floor(Math.sqrt(capacity))),ny=Math.min(Y.length,Math.floor(capacity/nx))
- $('indexProgress').innerHTML=`<p>Grid ${Y.length} × ${X.length} · limit ${capacity.toLocaleString()} traces per region</p><div class=row>${input('iy0','IL from',Y[0])} ${input('iy1','to',Y[ny-1])}</div><div class=row>${input('ix0','XL from',X[0])} ${input('ix1','to',X[nx-1])}</div><button class=primary id=loadRegion onclick="readRegion()">Open full-resolution region</button> <button onclick="returnSource()">First window</button>
- <p id=regionSize role=status></p>`
+ $('indexProgress').innerHTML=`<p>Grid ${Y.length} × ${X.length} · limit ${capacity.toLocaleString()} traces per region</p>
+ <div id=regionRecall hidden>
+ <label for=savedRegion>Saved bounds</label>
+ <select id=savedRegion style="width:100%"><option value="">Copy bounds from a saved view…</option></select>
+ <small>Check the limits before opening. Only Restore verifies the loaded data.</small>
+ </div>
+ <div id=regionAxes>
+ <small>Grid axis</small><small>First in file order</small><small>Last in file order</small>
+ <span>Inline</span><input id=iy0 type=number step=any value="${Y[0]}"><input id=iy1 type=number step=any value="${Y[ny-1]}">
+ <span>Crossline</span><input id=ix0 type=number step=any value="${X[0]}"><input id=ix1 type=number step=any value="${X[nx-1]}">
+ </div>
+ <p id=regionSize role=status></p>
+ <button class=primary id=loadRegion onclick="readRegion()">Open full-resolution region</button> <button onclick="returnSource()">First window</button>`
  function estimate(){
   const {x0,x1,y0,y1}=regionBounds()
   const rows=y1-y0+1,cols=x1-x0+1
@@ -1027,7 +1071,11 @@ function regionControls(){
  for(const id of ['iy0','iy1','ix0','ix1']){
   $(id).setAttribute('aria-label',(id[1]==='y'?'Inline':'Crossline')+(id[2]==='0'?' start':' end'))
  }
- $('indexProgress').oninput=estimate
+ savedRegionChoices(estimate)
+ $('indexProgress').oninput=e=>{
+  if(e.target.id!=='savedRegion')$('savedRegion').value=''
+  estimate()
+ }
  estimate()
 }
 function returnSource(){
@@ -1055,6 +1103,7 @@ function readRegion(){
   surveyJob(job,'Ordering '+ids.length.toLocaleString()+' source records',d=>{
    d.gridConfirmed=true;d.mapping=mapping
    d.region='IL '+Y[y0]+'–'+Y[y1]+' · XL '+X[x0]+'–'+X[x1]
+   d.extent=[Y[y0],Y[y1],X[x0],X[x1],Y.length,X.length,source.size]
    fileIndex.current=d
    if(shape)d.cropAxis={x:X.slice(x0,x1+1),y:Y.slice(y0,y1+1)}
    closeLab();loadData(d)

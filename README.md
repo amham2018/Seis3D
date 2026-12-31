@@ -1,8 +1,14 @@
-# Seis3D 4.35.0 · Survey workstation
+# Seis3D 4.36.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.36.0 · Recall an indexed survey region
+
+Save a view of a full-resolution indexed region under **Window → Saved survey views**. The slot records the first and last inline and crossline in storage order, grid dimensions and file size. After reopening the original, choose **Survey scan → Index whole file → Saved bounds**. Select the view and check the four limits and trace count. Escape cancels before loading. **Open full-resolution region** resets the current workspace, so export edits first.
+
+Matching names, file sizes, grid dimensions and usable endpoints only suggest a region. Use **Window → Saved survey views → Restore** to verify the loaded data. Earlier slots still restore manually. Save them again from an indexed region to enable recall. [Illustrated guide](docs/feature-log/4.36.0.pdf)
 
 ## 4.35.0 · Saved survey views
 

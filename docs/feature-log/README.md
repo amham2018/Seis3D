@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.36.0 PDF](4.36.0.pdf) | Recall indexed survey bounds and verify the reopened extract |
 | 2026-12-31 | [4.35.0 PDF](4.35.0.pdf) | Restore verified inline, crossline and horizontal sections after reload |
 | 2026-12-31 | [4.34.0 PDF](4.34.0.pdf) | Transfer processing presets and review name conflicts |
 | 2026-12-31 | [4.33.0 PDF](4.33.0.pdf) | Save, inspect and recall named local processing presets |
