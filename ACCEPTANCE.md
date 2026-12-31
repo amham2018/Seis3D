@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 45 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 46 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -175,3 +175,5 @@ Run `python test_margins.py` and `python test_semblance.py`. The offline synthet
 ## 4.18.0 · Inline slope across groups
 
 Run `python test_slope_margins.py` and `python test_slope.py`. Compare eight boundary traces in each of two 300,600-trace annotated NPY fixtures with NumPy Pearson correlations and parabolic interpolation (rtol 1e−5, atol 1e−6). Verify both signs of inline numbering, descending crosslines, depth and time, trace identity, missing data, survey ends and short gates. Compare a two-row middle group to a full four-row calculation, including the mask when adjoining rows are unavailable.
+
+The offline workbench check compares RMS AGC and both spatial attributes with direct NumPy gates at 1e-6 relative or absolute tolerance respectively. It also checks an ordered synthetic line, row edges, missing samples, zero energy and layer switching.

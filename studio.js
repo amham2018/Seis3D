@@ -30,7 +30,11 @@ function prepare(d){
  summary()
 }
 function summary(){
- $('summary').textContent=pool.length.toLocaleString()+' / '+D.count.toLocaleString()+' traces'+(gatherSelection?' · '+gatherSelection:'')+(pipeline?' · '+pipeline:'')+(overlayData?' · ML layer':'')
+ $('activeLayer').hidden=!backup
+ $('rawLayer').setAttribute('aria-pressed',!processed)
+ $('resultLayer').setAttribute('aria-pressed',!!processed)
+ $('layerInfo').textContent=backup?processLabel:''
+ $('summary').textContent=pool.length.toLocaleString()+' / '+D.count.toLocaleString()+' traces'+(gatherSelection?' · '+gatherSelection:'')+(overlayData?' · ML layer':'')
 }
 function updateStatus(uncertain){
  let msg=(segyLayout(D)?.notices||[]).map(escapeText)
@@ -500,7 +504,7 @@ function fft(r,i,inverse=false){
 }
 const attributeNames=['Amplitude','Derivative','Integral','Hilbert','Envelope','Instantaneous phase °','Instantaneous frequency Hz',
  'Window RMS','Mean absolute amplitude','Window energy','Amplitude standard deviation','3D semblance','Spectral amplitude · Hann','Spectral phase · Hann (°)',
- 'Inline slope (samples/bin)','Crossline slope (samples/bin)']
+ 'Inline slope (samples/bin)','Crossline slope (samples/bin)','RMS AGC','2D line semblance','3D discontinuity']
 let processLabel='',spatialResult=false
 const semblanceResults=new WeakMap(),slopeMargins=new WeakMap()
 // Fixed spatial aperture per central trace. Skip empty bins, never cross a row boundary.
@@ -540,9 +544,10 @@ async function readMargins(plan,width,n,traceCount){
  }
  return margin
 }
-function semblanceBins(grid,width,cell,n,margin){
+function semblanceBins(grid,width,cell,n,margin,line){
  const offsets=[]
  for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+  if(line&&y!==0)continue
   const col=cell%width+x,index=cell+y*width+x
   if(col<0||col>=width)continue
   let k=grid[index]
@@ -554,15 +559,24 @@ function semblanceBins(grid,width,cell,n,margin){
  }
  return offsets
 }
-function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,margin}){
+function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,margin,line,discontinuity,agcMode,gainLimit}){
  const out=new Float32Array(values.length).fill(NaN)
  const span=2*radius+1
  const top=new Float64Array(span),bottom=new Float64Array(span),count=new Uint32Array(span)
  for(let cell=0;cell<(grid?grid.length:values.length/n);cell++){
   const j=grid?grid[cell]:cell
   if(j<0)continue
-  const neighbors=grid?semblanceBins(grid,width,cell,n,margin):null
+  const neighbors=grid?semblanceBins(grid,width,cell,n,margin,line):null
   if(grid&&neighbors.length<minBins)continue
+  let floor=0
+  if(agcMode&&gainLimit){
+   let energy=0,valid=0
+   for(let k=j*n;k<(j+1)*n;k++){
+    const x=values[k]
+    if(Number.isFinite(x)){energy+=x*x;valid++}
+   }
+   if(valid)floor=Math.sqrt(energy/valid)/gainLimit
+  }
   // Each gate straddles one block boundary. Combine suffixes on the left
   // with a growing prefix on the right, avoiding subtraction of a large
   // earlier spike from a cumulative sum. For variance merge Welford moments.
@@ -606,7 +620,8 @@ function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,m
     let v
     switch(attr){
      case 7:{
-      v=Math.sqrt(energy/total);break
+      const rms=Math.max(floor,Math.sqrt(energy/total))
+      v=agcMode?(rms?values[j*n+z]/rms:0):rms;break
      }
      case 8:v=sum/total;break
      case 9:v=energy;break
@@ -615,7 +630,7 @@ function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,m
       v=Math.sqrt(Math.max(0,(energy+correction)/total))
       break
      }
-     case 11:v=energy?Math.max(0,Math.min(1,sum/energy)):NaN;break
+     case 11:v=energy?Math.max(0,Math.min(1,sum/energy)):NaN;if(discontinuity)v=1-v;break
     }
     if(Number.isFinite(Math.fround(v)))out[j*n+z]=v
    }
@@ -729,12 +744,19 @@ function slopeVolume(values,n,{grid,width,attr,radius:r,lag,margin}){
 }
 const binError='Minimum bins must be a whole number from 2 to 9.'
 function attributeControls(){
- const kind=num('attr'),windowed=kind>=7
+ const selected=num('attr'),kind=kernelFor(selected),windowed=kind>=7
+ for(const b of $('methodList').querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.method===selected)
+ $('agcTools').hidden=selected!==16
+ $('confirmLine').hidden=selected!==17||volume
+ showAperture(selected)
+ if(selected===16)previewGain()
  $('windowTools').hidden=!windowed||kind>=12
  if([binError,coverageError].includes($('warning').textContent))warn('')
- if($('marginField'))$('marginField').hidden=kind!==11&&kind!==14
+ if($('marginField'))$('marginField').hidden=selected===17||kind!==11&&kind!==14
  $('completeField').hidden=$('binField').hidden=kind!==11
  $('coverageField').hidden=$('rmsEngine').hidden=kind!==7
+ if(selected===17)$('binField').hidden=true
+ if(selected===16)$('rmsEngine').hidden=true
  $('coverageNote').hidden=kind!==7&&kind!==11
  if(!$('coverageNote').hidden)describeCoverage()
  $('spectralTools').hidden=kind<12||kind>=14
@@ -746,7 +768,11 @@ function attributeControls(){
   'Peak amplitude at the selected bin. A centered Hann window must fit inside the trace. Edges and windows containing missing samples stay blank.'
  if(kind===12||kind===13)spectralSettings()
  $('filterTools').hidden=windowed
- $('attributeHelp').textContent=kind===7?
+ $('attributeHelp').textContent=selected===16?
+  'Divide by local RMS. The gain limit is relative to full-trace RMS normalization. Zero disables the limit. Missing centers remain blank.':selected===17?
+  (volume?'Along each inline in crossline order. ':'In original file order. ')+
+  'Requires both adjacent traces. Ends stay blank. Values near 1 indicate similar waveforms. No dip correction.':selected===18?
+  'One minus 3 × 3 semblance. High values indicate change, including dip, noise or polarity reversals. Zero energy stays blank.':kind===7?
   'RMS uses the square root of mean squared amplitude. Gates shorten at trace ends. Missing samples are skipped and missing centers stay blank.':kind===11?
   'The 3 × 3 neighborhood includes the center. Missing bins and bins outside the loaded grid reduce the count. A sample is complete when all occupied bins are finite at that position. Zero energy stays blank. No dip correction.':
   'Centered windows shorten at the ends. Missing samples are omitted and missing centers stay blank. Energy is the sum of squares.'
@@ -783,13 +809,14 @@ function transform(values,n,dt,opt){
    }
    last=phase;out[base+k]=v;power[k+1]=power[k]+v*v
   }
+  const div=!opt.agc&&opt.rms?Math.sqrt(power[n]/n)||1:1
   for(let k=0;k<n;k++){
-   let a=opt.agc?Math.max(0,k-opt.agc):0,b=opt.agc?Math.min(n,k+opt.agc+1):n
-   let div=opt.agc||opt.rms?Math.sqrt(Math.max(0,power[b]-power[a])/(b-a))||1:1
-   out[base+k]=Number.isFinite(values[base+k])?out[base+k]*(1+k*dt/1000)**opt.timeGain/div:NaN
+   out[base+k]=Number.isFinite(values[base+k])?out[base+k]/div:NaN
   }
  }
- return out
+ const result=opt.agc?windowAttribute(out,n,{attr:7,radius:Math.min(n-1,opt.agc),agcMode:true}):out
+ if(opt.timeGain)for(let i=0;i<result.length;i++)result[i]*=(1+i%n*dt/1000)**opt.timeGain
+ return result
 }
 // Worker-only RMS. Whole traces per tile keep window edges independent of transfers.
 async function computeRMS(values,n,radius,progress,minValid=0){
@@ -939,7 +966,7 @@ function rmsOutputAxes(grid,first,last){
 // Export by original record, independently of display filters, gain and processing.
 const coverageError='Minimum valid samples must be a whole percentage from 0 to 100.'
 function gateCoverage(){
- const field=$(num('attr')===11?'minComplete':'rmsCoverage'),value=field.valueAsNumber
+ const field=$([11,17,18].includes(num('attr'))?'minComplete':'rmsCoverage'),value=field.valueAsNumber
  return Number.isInteger(value)&&value>=0&&value<=100?value:null
 }
 function describeCoverage(){
@@ -948,7 +975,7 @@ function describeCoverage(){
  const width=Math.min(D.n,2*r+1)
  $('coverageNote').textContent=pct===null?'Enter a whole percentage from 0 to 100.':
   !Number.isInteger(r)||r<0||r>=D.n||!$('windowRadius').value?'Check the radius.':
-  'Require '+Math.max(1,Math.ceil(width*pct/100))+' of '+width+(num('attr')===11?' complete':' valid')+' samples in the widest gate. At trace ends the percentage applies to the shorter gate.'
+  'Require '+Math.max(1,Math.ceil(width*pct/100))+' of '+width+([11,17,18].includes(num('attr'))?' complete':' valid')+' samples in the widest gate. At trace ends the percentage applies to the shorter gate.'
 }
 function rmsFilePanel(){
  const minValid=gateCoverage()
@@ -1093,11 +1120,84 @@ function rmsFilePanel(){
   }
  }
 }
-function processPanel(attributes=false){
+function kernelFor(selected){
+ return selected===16?7:selected===17||selected===18?11:selected
+}
+function showAperture(selected){
+ const el=$('aperture')
+ el.hidden=selected!==17&&selected!==18
+ if(el.hidden)return
+ const line=selected===17
+ if(!volume&&!line){el.textContent='A regular poststack volume is required.';return}
+ const x=volume?B:trace,y=volume?A:0
+ const start=line?0:-1,end=line?0:1
+ const table=document.createElement('table')
+ table.setAttribute('aria-label','Loaded traces at cursor')
+ const header=table.insertRow()
+ header.insertCell().textContent=volume?'IL / XL':'Order'
+ for(let i=-1;i<=1;i++)header.insertCell().textContent=volume?X[x+i]??'—':['Previous','Current','Next'][i+1]
+ for(let j=start;j<=end;j++){
+  const row=table.insertRow()
+  row.insertCell().textContent=volume?Y[y+j]??'—':'Trace'
+  for(let i=-1;i<=1;i++){
+   const k=x+i
+   const id=volume?(k<0||k>=X.length?-1:at(k,y+j)):k
+   const cell=row.insertCell()
+   cell.textContent=id>=0&&id<D.count?sourceId(id):'—'
+   if(!i&&!j)cell.className='centerBin'
+  }
+ }
+ const title=document.createElement('h3')
+ title.textContent='Source traces at cursor · Loaded window only'
+ el.replaceChildren(title,table)
+}
+function previewGain(){
+ if($('agcTools').hidden)return
+ const j=volume&&tab===0?at(B,A):trace,n=D.n
+ const radius=$('windowRadius').valueAsNumber,gainLimit=$('gainLimit').valueAsNumber,minValid=gateCoverage()
+ const c=$('gainPlot'),ctx=c.getContext('2d'),caption=$('gainCaption')
+ ctx.clearRect(0,0,c.width,c.height)
+ if(j<0||j>=D.count||n>262144){caption.textContent='Preview requires a loaded trace up to 262,144 samples.';return}
+ if(!Number.isInteger(radius)||radius<0||radius>=n||minValid===null||!(gainLimit===0||gainLimit>=1)){
+  caption.textContent='Check radius, coverage and limit.';return
+ }
+ const raw=D.values.subarray(j*n,(j+1)*n)
+ const result=windowAttribute(raw,n,{attr:7,radius,agcMode:true,gainLimit,minValid})
+ caption.textContent='Trace '+sourceId(j)+'   ·   '+Math.min(n,2*radius+1)+' samples max   ·   Independent peak scales'
+ const style=getComputedStyle(c)
+ ;[raw,result].forEach((data,i)=>{
+  const y=64+i*120
+  let peak=0
+  for(const x of data)if(Number.isFinite(x))peak=Math.max(peak,Math.abs(x))
+  ctx.fillStyle=ctx.strokeStyle=style.getPropertyValue(i?'--a':'--ink')
+  ctx.font='bold 23px sans-serif';ctx.fillText(i?'AGC':'Input',10,y+6)
+  ctx.lineWidth=2;ctx.beginPath()
+  let gap=true
+  for(let k=0;k<n;k++){
+   if(!Number.isFinite(data[k])){gap=true;continue}
+   const x=90+1080*k/Math.max(1,n-1),v=y-54*data[k]/(peak||1)
+   if(gap)ctx.moveTo(x,v)
+   ctx.lineTo(x,v);gap=false
+  }
+  ctx.stroke()
+ })
+}
+function processPanel(attributes=false,preferred=null){
+ if(D.preview)return warn('Wait for the survey to finish loading.')
+ const methods=[['Conditioning',0,16],['Trace and line',4,7,12,17],['Volume',11,18,14,15]]
+ const labels={0:'Trace filters',12:'Spectral amplitude',14:'Inline slope',15:'Crossline slope'}
  const margins=inlineMargins(D)
  panel(attributes?'Generate attributes':'Trace processing',`
  <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window</div>
- <label class=singleField>Output ${choice('attr',attributeNames,attributes?7:0)}</label>
+ <div id=analysisDesk><nav id=methodList aria-label="Processing methods">
+ ${methods.map(([title,...ids])=>'<h3>'+title+'</h3>'+ids.map(id=>'<button type=button data-method="'+id+'">'+(labels[id]||attributeNames[id])+'</button>').join('')).join('')}
+ </nav><div class=methodEditor>
+ <label class=singleField>Output ${choice('attr',attributeNames,preferred??(attributes?7:0))}</label>
+ <div id=agcTools hidden><h3>Trace preview · Sample order →</h3>
+ <canvas id=gainPlot width=1180 height=246 aria-label="Input and normalized amplitude"></canvas>
+ <small id=gainCaption></small>
+ <label class=singleField>Gain limit (×)<input id=gainLimit type=number min=0 step=any value=12></label></div>
+ <label id=confirmLine hidden><input id=lineOrdered type=checkbox> I verified one ordered poststack line with uniform trace spacing.</label>
  <div id=windowTools><h3>Analysis window</h3><div class=fields>${input('windowRadius','Radius (samples)',Math.min(8,D.n-1),1)}<label class=parameter id=binField hidden>Minimum bins (2–9)<input id=minBins type=number min=2 max=9 step=1 value=2></label><label class=parameter id=completeField hidden>Minimum complete (%)<input id=minComplete type=number value=0 min=0 max=100 step=1></label><label class=parameter id=coverageField>Minimum valid (%)<input type=number id=rmsCoverage value=0 min=0 max=100 step=1></label></div><p id=attributeHelp></p></div>
  ${margins?`<div id=marginField hidden><label><input type=checkbox id=useMargins ${margins.bytes<=16777216?'checked':'disabled'}> Include adjacent source inlines</label>
  <p>${margins.bytes<=16777216?margins.rows.length+(margins.rows.length===1?' extra inline':' extra inlines')+' for calculation only. Output stays within this group.':'Adjacent samples exceed the 16 MiB limit. Only this group will be used.'}</p></div>`:''}
@@ -1119,12 +1219,20 @@ function processPanel(attributes=false){
  <small>AGC takes precedence over full-trace RMS normalization.</small>
  <h3>Frequency filter</h3><div class=fields>${input('low','Low cut (Hz)',0)}${input('high','High cut (Hz)',0)}${input('notch','Notch (Hz)',0)}${input('band','Width (Hz)',4)}</div>
  <small>Set a cutoff or notch frequency to zero to disable it.</small></div>
+ <div id=aperture hidden></div>
  <div id=clipTools><h3>Display</h3><div class=fields>${input('percent','Clip percentile',99)}<div class=row><button onclick="clip=percentClip(processed||D.values,num('percent'));paint();closeLab()">Set clip only</button></div></div></div>
- <p>Press B to compare with the original. Export uses the active result.</p>
+ <p>Press B to compare with the original. Export uses the active result.</p></div></div>
  <div class=actions><button onclick="clearProcess()">Restore original</button><button class=push onclick="toggleProcess()">Compare A / B</button><button class=primary onclick="applyProcess()">Apply</button></div>`)
  $('spectralTools').oninput=spectralSettings
  $('minComplete').oninput=$('rmsCoverage').oninput=$('windowRadius').oninput=describeCoverage
  $('minBins').oninput=()=>{if($('warning').textContent===binError&&$('minBins').validity.valid)warn('')}
+ $('gainLimit').oninput=previewGain
+ $('windowTools').oninput=previewGain
+ $('methodList').onclick=e=>{
+  if(!e.target.matches('button'))return
+  $('attr').value=e.target.dataset.method
+  warn('');attributeControls()
+ }
  $('attr').onchange=attributeControls
  attributeControls()
 }
@@ -1138,6 +1246,9 @@ function percentClip(arr,p){
 }
 function applyProcess(){
  let dt=num('dtp'),opt={agc:num('agc')?Math.max(1,Math.round(num('agc')/(2*dt))):0,dc:$('dc').checked,rms:$('rms').checked,timeGain:num('tg'),low:num('low'),high:num('high'),notch:num('notch'),band:num('band'),phase:num('phase'),attr:num('attr')}
+ const selected=opt.attr
+ opt.attr=kernelFor(selected)
+ if(opt.attr<7&&Math.min(D.n-1,opt.agc)>2000000)return warn('Reduce the AGC window.')
  const p=opt.attr===13?100:num('percent')
  if(!(p>0&&p<=100))return warn('Choose a clip percentile above 0 and up to 100')
  if(opt.attr>=14){
@@ -1165,19 +1276,33 @@ function applyProcess(){
    if(opt.minValid===null)return warn(coverageError)
   }
   dt=1
+  if(selected===16){
+   const limit=$('gainLimit').valueAsNumber
+   if(!(limit===0||limit>=1))return warn('Choose zero or a gain limit of at least 1.')
+   opt.agcMode=true;opt.gainLimit=limit;opt.webgpu=false
+  }
   if(opt.attr===11){
    const regular=axis=>axis.every((v,i)=>i<2||Math.abs(v-axis[i-1]-(axis[1]-axis[0]))<1e-6)
-   if(!volume||!regular(X)||!regular(Y))return warn('3D semblance requires a regular inline and crossline grid with unique bins')
-   opt.minBins=num('minBins')
-   if(!Number.isInteger(opt.minBins)||opt.minBins<2||opt.minBins>9)return warn(binError)
-   opt.grid=G;opt.width=X.length
-   if($('useMargins')?.checked)opt.margins=inlineMargins(D)
+   if(selected===17){
+    if(D.gatherOnly||(!volume&&!$('lineOrdered').checked))return warn('Use a verified ordered poststack line or a regular grid.')
+    if(volume?!regular(X)||X.length<3:D.count<3)return warn('At least three regularly spaced traces are required.')
+    opt.grid=volume?G:Int32Array.from({length:D.count},(_,i)=>i)
+    opt.width=volume?X.length:D.count
+    opt.minBins=3;opt.line=true
+   }else{
+    opt.discontinuity=selected===18
+    if(!volume||!regular(X)||!regular(Y))return warn('3D semblance requires a regular inline and crossline grid with unique bins')
+    opt.minBins=num('minBins')
+    if(!Number.isInteger(opt.minBins)||opt.minBins<2||opt.minBins>9)return warn(binError)
+    opt.grid=G;opt.width=X.length
+    if($('useMargins')?.checked)opt.margins=inlineMargins(D)
+   }
   }
  }
  if(D.depthStep&&([1,2].includes(opt.attr)||opt.agc||opt.timeGain||opt.low||opt.high||opt.notch||opt.attr===6))return warn('Time processing is unavailable for depth data')
  if(timingIssue||D.variable)return warn('Requires uniform trace lengths and timing')
  if(opt.attr<7&&(dt<=0||num('agc')<0||opt.low<0||opt.high>500/dt||opt.low>500/dt||opt.high&&opt.low>=opt.high||opt.notch<0||opt.notch>500/dt||opt.band<=0||Math.abs(opt.timeGain)>6))return warn('Check interval, filter limits, Nyquist and gain exponent (±6)')
- const d=D,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[opt.attr])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
+ const d=D,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
  const code=[readMargins,computeRMS,runTransform,slopeVolume,spectralVolume,fft,semblanceBins,windowAttribute,transform].join('\n')
  const url=URL.createObjectURL(new Blob([code,'\nonmessage=runTransform']))
@@ -1197,9 +1322,9 @@ function applyProcess(){
    const [origin,step]=d.options.axes.inline
    slopeMargins.set(processed,opt.margins.rows.map(row=>origin+step*(row/X.length)))
   }
-  if(opt.minBins)semblanceResults.set(processed,{radius:opt.radius,minBins:opt.minBins,minValid:opt.minValid,margin:data.margin})
+  if(opt.minBins)semblanceResults.set(processed,{line:opt.line,radius:opt.radius,minBins:opt.minBins,minValid:opt.minValid,margin:data.margin})
   delete $('linkedReadout').dataset.summary
-  pipeline=processLabel=label+(opt.margins?' · adjacent IL':'')+(opt.minBins?' · ≥'+opt.minBins+' bins':'')+(opt.minValid?' · ≥'+opt.minValid+(opt.minBins?'% complete':'% valid'):'')+(opt.webgpu?' · '+data.engine:'')
+  pipeline=processLabel=label+(opt.agcMode?(opt.gainLimit?' · limit '+opt.gainLimit+'×':' · unlimited'):'')+(opt.margins?' · adjacent IL':'')+(opt.minBins?' · ≥'+opt.minBins+' bins':'')+(opt.minValid?' · ≥'+opt.minValid+(opt.minBins?'% complete':'% valid'):'')+(opt.webgpu?' · '+data.engine:'')
   spatialResult=!!opt.grid;summary();paint()
   say(data.engine+' complete'+(fallback?' · '+fallback:'')+' · B toggles original')
  }
@@ -1602,6 +1727,7 @@ function slicePosition(z){
 }
 function sampleQuantity(){
  if(!processed)return 'Raw amplitude'
+ if(/^(RMS AGC|2D line semblance|3D discontinuity)/.test(pipeline))return pipeline.split(' · ')[0]
  if(/^(Inline|Crossline) slope/.test(pipeline))return pipeline.split(' · ')[0]
  if(pipeline.startsWith('3D semblance · '))return '3D semblance'
  if(pipeline.startsWith('Window RMS · '))return 'Window RMS'
@@ -1645,14 +1771,14 @@ function syncSliceCursor(){
   }
   if(qc){
    // Inspect only the selected gate, without allocating another volume.
-   const offsets=semblanceBins(G,X.length,A*X.length+B,D.n,qc.margin)
+   const offsets=semblanceBins(G,X.length,A*X.length+B,D.n,qc.margin,qc.line)
    const start=Math.max(0,Z-qc.radius),end=Math.min(D.n,Z+qc.radius+1)
    let complete=0
    for(let z=start;z<end;z++){
     if(offsets.every(base=>Number.isFinite(base<D.values.length?D.values[base+z]:qc.margin.samples[base-D.values.length+z])))complete++
    }
    const required=Math.max(1,Math.ceil((end-start)*qc.minValid/100))
-   row('Loaded bins',offsets.length+' / 9')
+   row('Loaded bins',offsets.length+(qc.line?' / 3':' / 9'))
    if(qc.margin)row('Outside group',offsets.filter(base=>base>=D.values.length).length)
    row('Minimum bins',qc.minBins)
    row('Complete',complete+' / '+(end-start))
@@ -2373,7 +2499,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.18.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.19.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -2824,7 +2950,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.18.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.19.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

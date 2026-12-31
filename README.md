@@ -1,8 +1,18 @@
-# Seis3D 4.18.0 · Survey workstation
+# Seis3D 4.19.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.19.0 · Signal analysis workbench
+
+Open **Survey explorer → Signal analysis** or **Process**. Right-click the volume or section for RMS AGC and the attribute editor. Compare the result with the input using **A · Original**, **B · Result** or the B key. Each operation starts with original data and covers the whole loaded window, independent of display filters. Export uses the active layer. [Illustrated walkthrough](docs/feature-log/4.19.0.pdf)
+
+- **RMS AGC** divides a finite center by the local RMS in a centered sample gate. The denominator has a floor of full-trace RMS divided by the limit (default 12×, zero disables). Silent gates output zero. The preview scales each waveform independently and supports up to 262,144 samples. Traditional AGC in Trace filters also uses the stable window calculation, without a cap. AGC changes relative amplitudes. Keep original samples for quantitative amplitude work.
+- **2D line semblance** uses three consecutive traces along each loaded inline. For a single line confirm uniformly spaced, ordered poststack records before processing in file order. End traces and incomplete three-bin neighborhoods stay blank. Do not combine unrelated lines or gathers.
+- **3D discontinuity** is one minus semblance on a regular 3 × 3 neighborhood. Inspect the loaded source trace numbers at the cursor. Optional adjacent source inlines for eligible windowed grids are outside the table. Both spatial methods divide summed squared trace sums by the number of occupied traces times summed squared amplitudes, over complete samples. Blank centers, insufficient coverage and zero energy yield no value. Dip, noise and polarity changes can all affect the result.
+
+These three operations use a CPU worker. Gates shorten at trace ends. They require uniform sampling and trace length.
 
 ## 4.18.0 · Track inline slope across groups
 

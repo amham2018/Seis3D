@@ -547,7 +547,7 @@ const syncDesktop=(()=>{
   QC:()=>[tool(8),entry('Sample gate and planned grid…',()=>{qc();reviewGate();$('gateA').focus()},'',D.preview),
    grid(),entry('Offset and azimuth…',()=>sectorPanel(),'',D.preview||headerMode(D)!=='Acquisition'),
    entry('Shot gather QC…',()=>shotReview(),'',D.preview||headerMode(D)!=='Acquisition'),tool(11),tool(0),null,entry('Signal QC table',()=>{switchTab(3);$('columnGroup').selectedIndex=3;table()})],
-  Process:()=>[tool(9),tool(10),tool(12),null,...[['Moveout',gatherPanel],['Velocity analysis',velocityPanel]].map(([s,f])=>entry(s,()=>{sectionType=2;switchTab(1);f()},'',!shots.length||D.preview))],
+  Process:()=>[tool(9),tool(10),tool(12),null,...[16,17,18].map(id=>entry(attributeNames[id]+'…',()=>processPanel(true,id),'',D.preview||id===18&&!volume)),null,...[['Moveout',gatherPanel],['Velocity analysis',velocityPanel]].map(([s,f])=>entry(s,()=>{sectionType=2;switchTab(1);f()},'',!shots.length||D.preview))],
   Interpret:()=>[tool(5),tool(15),tool(4)],
   Window:()=>[entry(document.body.classList.contains('focusDisplay')?'Show survey explorer':'Hide survey explorer',toggle,'F9',narrow.matches),
    entry(inspect.getAttribute('aria-expanded')==='true'?'Hide display properties':'Show display properties',showProperties,'F8',!separate()),
@@ -646,6 +646,7 @@ const syncDesktop=(()=>{
    list.push(entry('Trace spectrum…',()=>{locate();switchTab(5);spectrum()},'',D.preview||timingIssue||D.variable))
    list.push(null)
   }
+  if(tab===0||tab===1)list.push(entry('RMS AGC…',()=>processPanel(true,16),'',D.preview),entry('Generate attributes…',()=>processPanel(true),'',D.preview),null)
   if(tab===0)list.push(...modes(),null)
   if(tab===1)list.push(entry('Toggle wiggle traces',()=>toggleWiggle(),'W',sectionType===4),tool(5),null)
   if(tab===4)list.push(grid(),tool(7),tool(3),null)

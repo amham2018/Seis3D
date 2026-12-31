@@ -531,6 +531,36 @@ body.iconTools #bench button span{display:none}
 #status:has(#inlineWindow) .row{margin-top:5px;gap:5px}
 #status:has(#inlineWindow) button{min-height:26px;height:auto;white-space:normal}
 #lab #windowTools .fields:has(#completeField:not([hidden]))>label{grid-template-columns:minmax(0,1fr) minmax(0,38%)}
+#activeLayer{margin-top:10px;padding-block:8px;border-block:1px solid var(--line)}
+#activeLayer small{display:block;margin-top:6px;font-variant-numeric:tabular-nums;line-height:1.5}
+#activeLayer>div{display:grid;grid-template-columns:1fr 1fr}
+#dock #activeLayer button{font:600 var(--minor) var(--ui);min-height:var(--field);border-radius:0}
+#dock #activeLayer button[aria-pressed=true]{color:var(--a);background:var(--tint);border-color:var(--a)}
+#lab:has(#analysisDesk){width:min(72em,96vw)}
+#analysisDesk{display:grid;grid-template-columns:15em minmax(0,1fr);border-block:1px solid var(--line);margin:4px -16px 0}
+#lab #methodList button{height:auto;white-space:normal}
+#lab #aperture table{width:100%;table-layout:fixed;border-collapse:collapse}
+#lab #aperture td{font:var(--minor) var(--digits);text-align:center;padding:6px 2px;border:1px solid var(--line);white-space:normal;overflow-wrap:anywhere}
+#lab #aperture tr:first-child td,#lab #aperture td:first-child{font:600 var(--minor) var(--ui);background:var(--control)}
+#lab #aperture .centerBin{background:var(--tint);color:var(--a);font-weight:bold}
+#methodList{display:block;background:var(--bg);border-right:1px solid var(--line);padding:0 0 14px}
+#lab #methodList h3{color:var(--mut);font:600 var(--minor) var(--ui);letter-spacing:.06em;text-transform:uppercase;margin:14px 12px 5px;border:none;padding:0}
+#lab #methodList button,#dock #analysisLinks button{display:flex;align-items:center;width:100%;text-align:left;justify-content:start;background:transparent;border:none;border-radius:0;min-height:calc(var(--field) + 3px);padding:4px 14px;font:var(--type)/1.35 var(--ui);color:var(--ink)}
+#lab #methodList button[aria-pressed=true]{box-shadow:inset 3px 0 var(--a);font-weight:600;background:var(--tint)}
+#lab #methodList button:hover,#dock #analysisLinks button:hover{background:var(--hover)}
+#lab .methodEditor{min-width:0;padding:10px 18px}
+#lab .methodEditor .singleField{grid-template-columns:minmax(7em,1fr) minmax(0,65%)}
+#lab #gainPlot{display:block;width:100%;background:var(--bg);border:1px solid var(--line)}
+#lab #gainCaption{display:block;margin:5px 0 10px;font-variant-numeric:tabular-nums}
+#dock #analysisLinks{margin:0 -6px}
+#dock #analysisLinks button{padding:4px 7px;gap:10px}
+#analysisLinks svg{width:18px;height:18px;stroke:var(--a);stroke-width:1.55;fill:none;flex:none}
+#analysisLinks button:after{content:'›';margin-left:auto;color:var(--mut);font-size:1.15em}
+@media(max-width:820px){
+ #analysisDesk{display:block;margin-inline:-12px}
+ #methodList{display:none}
+ #lab .methodEditor .fields{grid-template-columns:1fr}
+}
 </style>
 <div id=caption><strong>Seis3D</strong><span id=captionFile></span></div>
 <header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><div id=menus role=menubar aria-label="Main menu"></div><span id=docName></span><button id=findCommand title="Find command (Ctrl+K)" aria-label="Find command"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.8"/><path d="M12 12l6 6"/></svg><span>Find command</span></button><button id=settingsBtn title="Workstation setup (Ctrl+,)" aria-label="Workstation setup" onclick="interfacePanel()"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 4h4m4 0h10M1 10h11m4 0h3M1 16h6m4 0h8"/><circle cx="7" cy="4" r="2"/><circle cx="14" cy="10" r="2"/><circle cx="9" cy="16" r="2"/></svg><span>Setup</span></button><button id=themeToggle onclick="themePanel()"><i></i>Theme</button><button id=cacheButton onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet,.segd,.sgd,.cbvs,.vds,.dlis,.las,.h5,.hdf5,.nc,.nc4,.cdf,.mat,.zip,.epc"></header><div id=bench aria-label="Workstation commands" role=toolbar><div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool id=projectList onclick="projectReview()">Project (<span id=projectCount>0</span>)</button><button id=surveyInfo onclick="surveyPanel(true)">Survey info</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="processPanel(true)">Attributes</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div></div>
@@ -539,7 +569,17 @@ body.iconTools #bench button span{display:none}
 <div id=dockTitle>Survey explorer<button title="Hide survey explorer" aria-label="Hide survey explorer" id=hideDock>‹</button></div><div id=status></div>
 <section id=dataset><div id=name></div><div class=row><span id=kind class=tag></span><small id=summary></small></div>
 <small id=info></small>
-<h3 class=displayHeading>Displays</h3><div id=tree></div></section>
+<div id=activeLayer hidden><div role=group aria-label="Compare layers (B)">
+<button id=rawLayer onclick="if(processed)toggleProcess()">A · Original</button>
+<button id=resultLayer onclick="if(!processed)toggleProcess()">B · Result</button></div>
+<small id=layerInfo></small></div>
+<h3 class=displayHeading>Displays</h3><div id=tree></div>
+<h3>Signal analysis</h3>
+<div id=analysisLinks>
+<button onclick="processPanel(true,16)"><svg viewBox="0 0 20 20"><path d="M0 10h3l2-5 3 10 3-12 3 14 2-7h4"/></svg>RMS AGC</button>
+<button onclick="processPanel(true,17)"><svg viewBox="0 0 20 20"><path d="M2 5q5-4 10 0t6-1M2 10q5-4 10 0t6-1M2 15q5-4 10 0t6-1"/></svg>2D line semblance</button>
+<button onclick="processPanel(true,18)"><svg viewBox="0 0 20 20"><path d="M2 6l8-4 8 4v8l-8 4-8-4zM2 6l8 4 8-4M10 10v8M12 3l-5 5-2 7"/></svg>3D discontinuity</button>
+</div></section>
 <div id=displayFields><section id=wigControls hidden><h3 class=row>Wiggle traces <button class=push onclick="wigDefaults()">Reset</button></h3>
 <div class=property><label for=swing>Swing</label><div class=unit><input id=swing aria-label="Wiggle swing" type=number min=.05 max=4 step=.05><span>×</span></div></div>
 <div class=property><label for=spacing>Spacing</label><div class=unit><input aria-label="Wiggle spacing" id=spacing type=number min=1 max=60 step=1><span>px</span></div></div>
@@ -573,7 +613,7 @@ body.iconTools #bench button span{display:none}
 <div id=rightSplit tabindex=0 role=separator aria-label="Display properties width" aria-orientation=vertical aria-valuemin=232 aria-valuemax=360 title="Drag or use arrow keys · Double-click to reset"></div>
 <div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button><button id=inspectToggle aria-label="Toggle display properties" title="Toggle display properties (F8)" aria-controls=inspector></button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=sliceStrip></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article>
 <aside id=inspector aria-label="Display properties"><div id=inspectTitle>Display properties<button id=inspectClose aria-label="Hide display properties" title="Hide display properties (F8)">›</button></div></aside></main>
-<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.18</button><em>●</em><button hidden id=cancelProcessing onclick="stopProcessor();say('Processing canceled')">Cancel processing</button><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
+<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.19</button><em>●</em><button hidden id=cancelProcessing onclick="stopProcessor();say('Processing canceled')">Cancel processing</button><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
 onmessage=async({data:{f,offset=0,inlineCount=0,overlay=false,options={},probe=false,lookup=null,region=null,gate=null,stream=null}})=>{
 try{
@@ -1312,12 +1352,12 @@ window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;i
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
  panel('Workstation setup',setupNav(false)+`
- <div class=row><strong>Seis3D · 4.18.0</strong><em class=push id=windowMode></em></div>
+ <div class=row><strong>Seis3D · 4.19.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
  <div class=row><button id=verifyShell>Check files</button><button hidden id=repairShell>Restore app files</button></div>
- <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.18.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
+ <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.19.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
  installState()
  const button=$('installApp'),status=$('shellStatus'),verify=$('verifyShell'),repair=$('repairShell')
  button.onclick=async()=>{
@@ -1344,7 +1384,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'4.18.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'4.19.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response
