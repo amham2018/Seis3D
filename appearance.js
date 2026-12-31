@@ -520,6 +520,149 @@ const syncDesktop=(()=>{
  }
  document.body.addEventListener('workspacechange',restoreLayout)
  restoreLayout()
+ // Workspace profiles describe only the shell. Survey bookmarks remain separate.
+ const profileKey='seis3d.desktops.v1'
+ function desktopProfiles(){
+  function capture(){
+   return {ui:{...uiState},theme:themeIndex,left:+split.getAttribute('aria-valuenow'),
+    right:+right.getAttribute('aria-valuenow'),collapsed:document.body.classList.contains('focusDisplay'),
+    hidden:inspect.getAttribute('aria-expanded')==='false'}
+  }
+  function valid(p){
+   return typeof p?.name==='string'&&p.name.trim()&&p.name.length<=40&&
+    Number.isInteger(p.theme)&&!!themes[p.theme]&&
+    Number.isInteger(p.left)&&p.left>=224&&p.left<=420&&
+    Number.isInteger(p.right)&&p.right>=232&&p.right<=360&&
+    typeof p.collapsed==='boolean'&&typeof p.hidden==='boolean'&&
+    Object.entries(uiOptions).every(([key,list])=>Number.isInteger(p.ui?.[key])&&!!list[p.ui[key]])
+  }
+  const current=capture()
+  let profiles=[],raw
+  try{
+   raw=localStorage.getItem(profileKey)
+   if(raw!==null)profiles=JSON.parse(raw)
+   if(!Array.isArray(profiles)||profiles.length>12||!profiles.every(valid))throw Error()
+  }catch{return panel('Desktop layouts','<p>Saved layouts could not be read. Check browser storage permissions and data.</p>')}
+  panel('Desktop layouts',`
+   <div id=profileDesk>
+    <div class=profileSave><input id=profileName aria-label="New layout name" maxlength=40 placeholder="New layout name">
+    <button id=profileAdd>Save current layout</button></div>
+    <div class=profileGrid>
+     <div><h3 id=profileCount></h3><div id=profileList role=group aria-label="Saved layouts"></div></div>
+     <div><h3>Workspace comparison</h3>
+      <table><thead><tr><th>Setting</th><th>Current</th><th>Selected</th></tr></thead><tbody id=profileDetails></tbody></table>
+     </div>
+    </div>
+    <small>Stored on this device. Applying a layout also sets the next startup appearance. Survey data, cursor and seismic colors stay unchanged. Properties share the explorer below 1280 px and in ribbon mode.</small>
+    <div class=actions><button id=profileRemove>Delete</button><button id=profileUpdate>Replace with current</button>
+     <button class=push onclick="closeLab()">Close</button><button class=primary id=profileApply>Apply layout</button></div>
+   </div>`)
+  const list=$('profileList'),name=$('profileName'),remove=$('profileRemove'),update=$('profileUpdate')
+  let selected=0,pending=''
+  function describe(p){
+   const u=p.ui
+   return [['Combined','Interpretation','Focus rail','Engineering ribbon'][u.layout],themes[p.theme][0],
+    uiOptions.font[u.font]+' · '+uiOptions.size[u.size],uiOptions.density[u.density],
+    uiOptions.toolbar[u.toolbar],uiOptions.digits[u.digits],uiOptions.rows[u.rows],
+    p.collapsed?'Hidden':p.left+' px',p.hidden?'Hidden':p.right+' px']
+  }
+  function resetConfirm(){
+   pending='';remove.textContent='Delete';update.textContent='Replace with current';warn('')
+  }
+  function draw(){
+   resetConfirm()
+   const saved=profiles[selected]
+   $('profileCount').textContent='Saved layouts · '+profiles.length+' / 12'
+   remove.disabled=update.disabled=$('profileApply').disabled=!saved
+   $('profileAdd').disabled=profiles.length>=12
+   list.replaceChildren()
+   if(!saved)list.textContent='Name your current layout to save it here.'
+   profiles.forEach((p,i)=>{
+    const b=document.createElement('button')
+    b.textContent=p.name;b.setAttribute('aria-pressed',i===selected)
+    b.onclick=()=>{selected=i;draw();list.children[i].focus()}
+    b.onkeydown=e=>{
+     if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();list.children[(i+(e.key==='ArrowDown'?1:-1)+profiles.length)%profiles.length].click()
+     }else if(e.key==='Enter'){e.preventDefault();$('profileApply').click()}
+    }
+    list.append(b)
+   })
+   const before=describe(current),after=saved?describe(saved):[],body=$('profileDetails')
+   body.replaceChildren()
+   ;['Layout','Theme','Type','Spacing','Toolbar','Numbers','Table rows','Explorer','Properties'].forEach((label,i)=>{
+    const row=body.insertRow()
+    row.insertCell().textContent=label
+    row.insertCell().textContent=before[i]
+    const cell=row.insertCell()
+    cell.textContent=after[i]??'—'
+    if(saved&&before[i]!==after[i])cell.className='changedSetting'
+   })
+  }
+  function save(next,index){
+   try{
+    if(localStorage.getItem(profileKey)!==raw)return warn('Layouts changed in another window. Close and reopen this list.')
+    const json=JSON.stringify(next)
+    localStorage.setItem(profileKey,json);raw=json
+   }catch{return warn('Cannot save layouts. Check storage permissions and space.')}
+   profiles=next;selected=index;name.value='';draw()
+   list.children[index]?.focus()
+  }
+  $('profileAdd').onclick=()=>{
+   const label=name.value.trim()
+   if(!label)return warn('Enter a layout name.')
+   if(profiles.some(p=>p.name.toLowerCase()===label.toLowerCase()))return warn('Name already used. Select that layout to replace it.')
+   save([...profiles,{...current,name:label}],profiles.length)
+  }
+  name.oninput=resetConfirm
+  name.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('profileAdd').click()}}
+  for(const action of [remove,update])action.onclick=()=>{
+   const deleting=action===remove
+   if(pending!==action){
+    resetConfirm();pending=action;action.textContent=deleting?'Confirm delete':'Confirm replacement'
+    return warn((deleting?'Delete ':'Replace ')+profiles[selected].name+'? Click again to confirm.')
+   }
+   const next=profiles.slice()
+   if(deleting)next.splice(selected,1)
+   else next[selected]={...current,name:profiles[selected].name}
+   save(next,Math.max(0,Math.min(selected,next.length-1)))
+  }
+  $('profileApply').onclick=()=>{
+   const p=profiles[selected]
+   const settings=Object.fromEntries(Object.keys(uiOptions).map(k=>[k,p.ui[k]]))
+   // Persist only the theme in the appearance record. Preserve survey display preferences.
+   const undo=[]
+   try{
+    if(localStorage.getItem(profileKey)!==raw)return warn('Layouts changed in another window. Close and reopen this list.')
+    const pref=JSON.parse(localStorage.getItem(prefsKey)||'{}')
+    const writes=[
+     [uiKey,settings],
+     [layouts[settings.layout]==='rail'?'seis3d.railDock':'seis3d.dock',[p.left,p.collapsed]],
+     ['seis3d.inspector',[p.right,p.hidden]],
+     [prefsKey,{...pref,themeIndex:p.theme}]
+    ]
+    for(const [key,value] of writes){
+     const old=localStorage.getItem(key)
+     localStorage.setItem(key,JSON.stringify(value))
+     undo.push([key,old])
+    }
+   }catch{
+    try{
+     for(const [key,old] of undo.reverse()){
+      if(old===null)localStorage.removeItem(key)
+      else localStorage.setItem(key,old)
+     }
+    }catch{return warn('Startup settings partially saved. Check browser storage before restarting.')}
+    return warn('Cannot save startup settings. Check storage permissions and space.')
+   }
+   uiState=settings;applyInterface(settings);setTheme(p.theme,false)
+   width(p.left);hide(p.collapsed,false);properties(p.right,p.hidden)
+   closeLab();paint();stage.focus();say('Desktop layout applied')
+  }
+  draw()
+  if(profiles.length)list.firstChild.focus()
+  else name.focus()
+ }
  $('hideDock').onclick=()=>{hide(true);$('toggleDock').focus()}
  $('toggleDock').onclick=toggle
  split.onpointerdown=e=>{
@@ -549,7 +692,7 @@ const syncDesktop=(()=>{
    entry('Shot gather QC…',()=>shotReview(),'',D.preview||headerMode(D)!=='Acquisition'),tool(11),tool(0),null,entry('Signal QC table',()=>{switchTab(3);$('columnGroup').selectedIndex=3;table()})],
   Process:()=>[tool(9),tool(10),tool(12),null,...[16,17,18].map(id=>entry(attributeNames[id]+'…',()=>processPanel(true,id),'',D.preview||id===18&&!volume)),null,...[['Moveout',gatherPanel],['Velocity analysis',velocityPanel]].map(([s,f])=>entry(s,()=>{sectionType=2;switchTab(1);f()},'',!shots.length||D.preview))],
   Interpret:()=>[tool(5),tool(15),tool(4)],
-  Window:()=>[entry(document.body.classList.contains('focusDisplay')?'Show survey explorer':'Hide survey explorer',toggle,'F9',narrow.matches),
+  Window:()=>[entry("Desktop layouts…",desktopProfiles,"Ctrl+Shift+,"),null,entry(document.body.classList.contains('focusDisplay')?'Show survey explorer':'Hide survey explorer',toggle,'F9',narrow.matches),
    entry(inspect.getAttribute('aria-expanded')==='true'?'Hide display properties':'Show display properties',showProperties,'F8',!separate()),
    entry('Reset pane layout',defaults),null,tool(6),entry('Theme…',themePanel),entry('Workstation setup…',interfacePanel,'Ctrl+,')]
  }
@@ -709,6 +852,7 @@ const syncDesktop=(()=>{
    stop();width(key==='Home'?264:parseInt(split.getAttribute('aria-valuenow'))+(key==='ArrowLeft'?-12:12));storeDock();return
   }
   if(key.toLowerCase()==='k'&&(e.ctrlKey||e.metaKey)){stop();findCommand();return}
+  if(e.code==="Comma"&&e.shiftKey&&(e.ctrlKey||e.metaKey)){stop();desktopProfiles();return}
   if(key===','&&(e.ctrlKey||e.metaKey)){stop();interfacePanel();return}
   if(key==='F10'&&!e.shiftKey){stop();menus.firstChild.focus();return}
   if(e.target.matches('input,textarea,select'))return

@@ -1,8 +1,14 @@
-# Seis3D 4.20.0 · Survey workstation
+# Seis3D 4.21.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.21.0 · Named desktop layouts
+
+Choose **Window → Desktop layouts** or press **Ctrl+Shift+,**. Enter a name and choose **Save current layout**. Up to 12 profiles are stored in this browser. Select a profile to compare the current layout, theme, fonts, density, toolbar, table style and pane positions. Use ↑ or ↓ in the list and press Enter to apply. Applying a profile sets the startup appearance. Later changes to settings leave the named snapshot intact. Replacement and deletion require a second click.
+
+Use generic names because labels persist locally. Profiles exclude survey identifiers, data, processing results, palettes and cursor positions. Use separate survey bookmarks for seismic positions. Narrow windows and the ribbon layout place properties inside the explorer. Clearing site storage removes saved layouts. [Illustrated workflow](docs/feature-log/4.21.0.pdf)
 
 ## 4.20.0 · Result QC
 
