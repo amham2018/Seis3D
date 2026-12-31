@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as playwright
                 return (r<<16)+(g<<8)+b
             })
         }""",position)
-    bg,red,blue = 0x0d1520,0xff7869,0x5cbaff
+    bg,red,blue = 0x0a1019,0xff7869,0x5cbaff
     assert sample(.5)==[bg,red] and sample(3.5)==[blue,bg]
     assert sample(2)==sample(5)==[bg,bg]
     page.check('#flip')

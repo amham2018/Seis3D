@@ -1,8 +1,20 @@
-# Seis3D 4.43.0 · Survey workstation
+# Seis3D 4.44.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.44.0 · Survey review and processing toolbox
+
+[Illustrated guide](docs/feature-log/4.44.0.pdf) · [Earlier releases](docs/feature-log/README.md)
+
+Choose **View → Survey review** for a 3D grid. Click a reflector to locate it in the inline, crossline, horizontal slice and 3D intersection. Scroll a plane to advance its position or scroll the intersection to zoom. Drag in 3D to orbit, drag the divider to resize, or click a pane title to open that display separately. With focus on the display, press **F6** or **Shift+F6** to cycle the four layouts.
+
+- **Display properties → Options** controls the primary section, split, startup view, camera, axes, grid, cursor and minimum trace spacing. Desktop windows at least 1050 × 620 open grids in review by default. Narrow canvases temporarily use stacked sections. Choose **Intersecting slices** under **Open volumes in** for the original startup view.
+- **Display properties → Sections** switches between density, wiggle, overlay, black positive fill and two-color fill. Wiggle spacing determines the trace interval in the title. Wiggle-only picks use the nearest displayed trace. Density and overlay picks use the full grid. Fixed-scale structural attributes use density. **Window → Saved survey views** can recall a review layout and camera on matching original data.
+- **Survey explorer → Toolbox** searches 20 existing processing entries. Select a star to pin a method locally. Try **gain control** and press **Enter** to edit RMS AGC, or search **discontinuity** to choose a line or volume method. Opening an editor leaves the survey unchanged.
+
+Review uses the loaded grid and the current amplitude layer. Horizontal positions follow bin order. Verify physical geometry and timing before interpretation. The review panes use the CPU canvas renderer. For the separate GPU renderer choose **View → GPU volume** on supported systems.
 
 ## 4.43.0 · Compare saved gate maps
 

@@ -2,7 +2,7 @@
 'use strict'
 const themes=[
  // name, canvas, panel, controls, text, muted text, accent, light
- ['Midnight','#0d1520','#131c27','#1b2938','#e5ecf5','#a3b6cd','#52e2cc'],
+ ['Midnight','#0a1019','#151e2a','#202e40','#edf3fb','#aabdd4','#55d2f6'],
  ['Abyss','#041220','#081e33','#12334e','#e1f6ff','#9abfd6','#51caff'],
  ['Carbon','#0b0b0e','#19191e','#28282f','#f3f3f6','#b8b8c5','#e3e5ee'],
  ['Aurora','#061916','#0d2823','#173b34','#ebfff8','#a9cdc3','#78f4ab'],
@@ -266,31 +266,35 @@ function wigDefaults(){
  prepareFill();syncAppearance();rememberAppearance();paint()
 }
 // Split lobes at interpolated zero crossings. A missing sample terminates the path.
-function drawWiggles(a,b,w,h,m,n,get){
- const overlay=style===2||style===6,classic=style===7
- const step=Math.max(1,Math.ceil(m*wiggleSpace/w)),pitch=step*w/m,dy=h/n
+function drawWiggles(a,b,w,h,m,n,get,options){
+ // The survey panes share one fixed scale. Keep their rendering independent
+ // of display fitting and fill preferences in the full section editor.
+ const kind=options?.kind??style,spacingPx=options?.spacing??wiggleSpace
+ const opacity=options?.opacity??fillOpacity,stroke=options?.stroke??strokeSize
+ const overlay=kind===2||kind===6,classic=kind===7
+ const step=Math.max(1,Math.ceil(m*spacingPx/w)),pitch=step*w/m,dy=h/n
  // Reserve half the displayed trace spacing for each polarity.
- const separate=style>=3&&!allowOverlap
+ const separate=kind>=3&&(options||!allowOverlap)
  const swing=separate ? .46 : .78
- if(fitPending&&style>=3){
+ if(!options&&fitPending&&kind>=3){
   fillBoost=fitLobes(m,n,get,step)
   fitPending=false
  }
- const scale=($('flip').checked?-1:1)*pitch*swing*wiggleGain*fillBoost/limit
+ const scale=($('flip').checked?-1:1)*pitch*swing*(options?1:wiggleGain*fillBoost)/limit
  // Once several samples share a pixel, preserve each sign independently.
  const pixels=c.getTransform().d
- const filled=style>=3&&fillOpacity>0
+ const filled=kind>=3&&opacity>0
  const dense=filled&&dy*pixels<1
  const first=Math.max(0,Math.floor(-b/dy)-1),last=Math.min(n-1,Math.ceil((L-b)/dy)+1)
  const ink=classic?'#101010':overlay?'#111823':theme[4]
  const colors=fillColor==='theme'?[theme[6],theme[7]?'#b22449':'#ff8977']:fillColor==='mono'?[ink,ink]:fillColor==='redblue'?['#db392f','#286ad5']:[ramps[$('palette').selectedIndex].at(-1),ramps[$('palette').selectedIndex][0]]
  // Palette endpoints can disappear against the section background.
- if(fillColor==='auto'){
+ if(options||fillColor==='auto'){
   const pair=theme[7]||overlay?['#c32537','#1456be']:['#ff7869','#5cbaff']
   colors[0]=pair[0];colors[1]=pair[1]
  }
  if(classic)colors[0]=ink
- const fillPos=style>=3&&style!==4,fillNeg=[4,5,6].includes(style)
+ const fillPos=kind>=3&&kind!==4,fillNeg=[4,5,6].includes(kind)
  c.save();c.beginPath();c.rect(a,b,w,h);c.clip()
  if(classic){c.fillStyle='#fff';c.fillRect(a,b,w,h)}
  c.lineJoin='round';c.lineCap='round'
@@ -300,7 +304,7 @@ function drawWiggles(a,b,w,h,m,n,get){
   if(separate){
    c.save();c.beginPath();c.rect(cx-pitch/2,b,pitch,h);c.clip()
   }
-  if(baseLines){c.globalAlpha=.24;c.lineWidth=.75;line([cx,b],[cx,b+h],ink);c.globalAlpha=1}
+  if(!options&&baseLines){c.globalAlpha=.24;c.lineWidth=.75;line([cx,b],[cx,b+h],ink);c.globalAlpha=1}
   const curve=new Path2D(),pos=new Path2D(),neg=new Path2D()
   let prior=null,y0=0,lobe=null
   let row=-1,high=0,low=0
@@ -334,15 +338,15 @@ function drawWiggles(a,b,w,h,m,n,get){
   else close(y0)
   function outline(){
    // A solid stroke or halo can cover a whole lobe on compressed sections.
-   c.globalAlpha=filled?Math.min(1,dy/strokeSize):1
-   if(overlay&&!dense){c.strokeStyle='#ffffff99';c.lineWidth=strokeSize+1.1;c.stroke(curve)}
-   c.strokeStyle=ink;c.lineWidth=strokeSize;c.stroke(curve)
+   c.globalAlpha=filled?Math.min(1,dy/stroke):1
+   if(overlay&&!dense){c.strokeStyle='#ffffff99';c.lineWidth=stroke+1.1;c.stroke(curve)}
+   c.strokeStyle=ink;c.lineWidth=stroke;c.stroke(curve)
    c.globalAlpha=1
   }
   // Paint the area last so a thick line cannot erase a narrow lobe.
-  if(!filled||fillOutline)outline()
+  if(!filled||fillOutline||options)outline()
   if(filled){
-   c.globalAlpha=fillOpacity
+   c.globalAlpha=opacity
    if(fillPos){c.fillStyle=colors[0];c.fill(pos)}
    if(fillNeg){c.fillStyle=colors[1];c.fill(neg)}
    c.globalAlpha=1
@@ -350,8 +354,9 @@ function drawWiggles(a,b,w,h,m,n,get){
   if(separate)c.restore()
  }
  c.restore()
+ if(options)return step
  const spacing=step>1?'Every '+step+' traces':'All traces drawn'
- const info=dense?' · Peak fill per pixel · zoom vertically for detail':style>=3&&!fillOpacity?' · Fill opacity is 0%':''
+ const info=dense?' · Peak fill per pixel · zoom vertically for detail':kind>=3&&!opacity?' · Fill opacity is 0%':''
  $('wigNote').textContent=spacing+info+(fillBoost>1?' · Display fit ×'+Number(fillBoost.toPrecision(3)):'')
 }
 function loadAppearance(){
@@ -431,6 +436,71 @@ const syncDesktop=(()=>{
  }
  const icon=id=>'<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>'
  const views=['cube','section','text','table','map','trace']
+ const pinnedKey='seis3d.pinnedMethods'
+ let pinned=new Set()
+ try{
+  const saved=JSON.parse(localStorage.getItem(pinnedKey))
+  if(Array.isArray(saved))pinned=new Set(saved.filter(i=>Number.isInteger(i)&&attributeNames[i]))
+ }catch{}
+ const filter=$('toolQuery'),pins=$('toolPins'),shelf=$('toolList')
+ const aliases={0:'bandpass filter polarity demean taper',16:'automatic gain control',17:'coherence',11:'coherence',18:'fault',19:'fault',12:'frequency',13:'frequency'}
+ const groupsById=['process','qc','trace','spectrum','section','cube']
+ methodGroups.forEach(([title,...ids],i)=>{
+  const group=document.createElement('div')
+  group.innerHTML='<h3>'+icon(groupsById[i])+title+'</h3>'
+  for(const id of ids){
+   const name=methodLabels[id]||attributeNames[id]
+   const row=document.createElement('div')
+   row.className='toolRow'
+   row.dataset.id=id
+   row.dataset.terms=[title,name,attributeNames[id],aliases[id]].join(' ').toLowerCase()
+   row.innerHTML='<button data-open="'+id+'">'+name+'</button><button data-pin="'+id+'" aria-label="Pin '+name+'"><svg class=glyph viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path d="M12 2 15 9 22 9 16.5 14 18 21 12 17 6 21 7.5 14 2 9 9 9Z"/></svg></button>'
+   row.firstChild.onclick=()=>processPanel(id!==0,id)
+   row.lastChild.onclick=()=>{
+    if(pinned.has(id))pinned.delete(id);else pinned.add(id)
+    try{localStorage.setItem(pinnedKey,JSON.stringify([...pinned]))}catch{say('Pins are temporary on this device.')}
+    refreshShelf()
+    if(row.hidden)pins.focus()
+   }
+   group.append(row)
+  }
+  shelf.append(group)
+ })
+ function refreshShelf(){
+  if($('toolShelf').hidden)return
+  const words=filter.value.toLowerCase().trim().split(/\s+/)
+  const onlyPins=pins.getAttribute('aria-pressed')==='true'
+  let count=0
+  for(const group of shelf.children){
+   let visible=0
+   for(const row of group.querySelectorAll('.toolRow')){
+    const id=+row.dataset.id,active=pinned.has(id),needsGrid=[11,14,15,18].includes(id)&&!volume
+    row.hidden=(onlyPins&&!active)||!words.every(word=>row.dataset.terms.includes(word))
+    row.firstChild.disabled=D.preview||needsGrid
+    row.firstChild.title=needsGrid?'Requires a 3D grid':attributeNames[id]
+    row.lastChild.setAttribute('aria-pressed',active)
+    row.lastChild.title=active?'Remove pin':'Pin method'
+    if(!row.hidden)visible++
+   }
+   group.hidden=!visible
+   count+=visible
+  }
+  $('toolTotal').textContent=count?count+' method'+(count===1?'':'s'):onlyPins&&!pinned.size?'Select a star to pin a method.':'No matching methods'
+ }
+ filter.oninput=refreshShelf
+ filter.onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();shelf.querySelector('.toolRow:not([hidden]) button:enabled[data-open]')?.click()}
+ }
+ pins.onclick=()=>{pins.setAttribute('aria-pressed',pins.getAttribute('aria-pressed')!=='true');refreshShelf()}
+ function showShelf(open){
+  $('surveyPages').hidden=open
+  $('toolShelf').hidden=!open
+  $('browseViews').setAttribute('aria-pressed',!open)
+  $('browseTools').setAttribute('aria-pressed',open)
+  if(open){refreshShelf();filter.select();filter.focus()}
+ }
+ $('browseViews').onclick=()=>showShelf(false)
+ $('browseTools').onclick=()=>showShelf(true)
  const tools=[...$('bench').querySelectorAll('button')]
  const glyphs=['scan','folder','info','map','compare','layers','view','filter','qc','process','cube','spectrum','layers','export','edit','line']
  tools.forEach((el,i)=>{
@@ -677,7 +747,7 @@ const syncDesktop=(()=>{
  const section=(k,label)=>entry(label,()=>{sectionType=k;switchTab(1)},'',k===2?!shots.length:k!==3&&!volume)
  const slices=()=>[section(0,'Inline'),section(1,'Crossline'),section(4,'Time / sample slice')]
  const mode=(i,label)=>entry(label,()=>{$('mode').selectedIndex=i;switchTab(0)},'',!volume)
- const modes=()=>['Intersecting slices','Solid block','Linked sections','GPU volume'].map((label,i)=>mode(i,label))
+ const modes=()=>['Intersecting slices','Solid block','Linked sections','GPU volume','Survey review'].map((label,i)=>mode(i,label))
  const grid=()=>entry('Grid QC…',()=>{switchTab(4);mapTools()},'',D.shape||D.preview)
  const display=()=>[entry('Zoom in',()=>scale(1.25)),entry('Zoom out',()=>scale(.8)),entry('Reset view',()=>reset(),'Home'),null,
   entry('Color palette…',()=>palettePanel(tab===4)),tool(6),entry('Save display PNG',()=>snapshot())]
@@ -920,6 +990,7 @@ const syncDesktop=(()=>{
   if(key===','&&(e.ctrlKey||e.metaKey)){stop();interfacePanel();return}
   if(key==='F10'&&!e.shiftKey){stop();menus.firstChild.focus();return}
   if(e.target.matches('input,textarea,select'))return
+  if(key==='F6'&&isReview()){stop();reviewLayout((review.layout+(e.shiftKey?3:1))%4);stage.focus();return}
   if(key==='F8'&&separate()){stop();showProperties();stage.focus({preventScroll:true})}
   if(key==='F9'&&!narrow.matches){stop();toggle();stage.focus({preventScroll:true})}
   if((key==='F10'&&e.shiftKey)||key==='ContextMenu'){stop();displayMenu()}
@@ -927,8 +998,9 @@ const syncDesktop=(()=>{
  },true)
  return function(){
   close()
+  refreshShelf()
   $('captionFile').textContent=$('docName').textContent=D.name
-  if(!D.preview)say([$('mode').selectedIndex===2?'Linked sections · Click to position':'3D grid · Drag to orbit · Shift-drag to pan','Section · Drag to pan · Scroll to zoom','Headers · Select text to copy','Trace table · Click a row to inspect','Map · Click a point to inspect','Trace plot · Click to set sample'][tab]+' · Right-click for commands')
+  if(!D.preview)say(isReview()?reviewHint:[$('mode').selectedIndex===2?'Linked sections · Click to position':'3D grid · Drag to orbit · Shift-drag to pan','Section · Drag to pan · Scroll to zoom','Headers · Select text to copy','Trace table · Click a row to inspect','Map · Click a point to inspect','Trace plot · Click to set sample'][tab]+' · Right-click for commands')
   Array.from($('tabs').children).forEach((b,i)=>{
    if(!b.querySelector('svg'))b.insertAdjacentHTML('afterbegin',icon(views[i]))
    b.setAttribute('aria-current',String(i===tab))

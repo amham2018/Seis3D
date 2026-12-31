@@ -800,9 +800,66 @@ body.iconTools #bench button span{display:none}
  #traceDock #gateProgress{width:100%;height:6px;accent-color:var(--a)}
  @media(max-height:810px){#traceDock #gateWave{height:56px}}
 }
+@media screen {
+ body{--azure:#79bfff;--orchid:#c3a5ff;--amber:#ffbd67;--mint:#4dd9bb}
+ body.lightUI{--azure:#1e62a7;--orchid:#8241b4;--amber:#965301;--mint:#00786a}
+ body>header .logo{font-weight:650;letter-spacing:-.03em}
+ body>header .logo em{color:var(--a)}
+ body>header button#findCommand{background:color-mix(in srgb,var(--titleInk) 7%,var(--title));border:1px solid color-mix(in srgb,var(--titleInk) 30%,var(--title));color:var(--titleInk)}
+ body>header button#findCommand:hover{background:color-mix(in srgb,var(--titleInk) 16%,var(--title));color:var(--titleInk)}
+ @media(min-width:1340px){#findCommand::after{content:"Ctrl K";font:var(--minor) var(--digits);color:var(--titleInk);border-left:1px solid var(--edge);padding-left:9px}}
+ #bench .grid button:nth-child(n) .glyph,#tree button .glyph,#toolList h3 .glyph{color:var(--azure)}
+ #bench .grid button:nth-child(n+4) .glyph,#tree button:nth-child(n+5) .glyph,#toolList>div:nth-child(n+5) .glyph{color:var(--mint)}
+ #bench .grid button:nth-child(n+8) .glyph,#toolList>div:nth-child(2) .glyph{color:var(--amber)}
+ #bench .grid button:nth-child(n+10) .glyph,#toolList>div:nth-child(4) .glyph{color:var(--orchid)}
+ #bench .grid button:nth-child(n+14) .glyph{color:var(--azure)}
+ #documents #tabs button.on{color:var(--ink)}
+ #documents #tabs button.on .glyph,#dock #tree button[aria-current=true] .glyph{color:var(--a)}
+ #dock #dataset #kind{font:600 var(--minor) var(--digits);color:var(--mint)}
+ #dock #dataset h3,#displayFields section h3{letter-spacing:.025em;color:var(--mut)}
+ #dock #tree button[aria-current=true]{background:var(--hover);box-shadow:inset 3px 0 var(--a)}
+ #dockTabs,#reviewLayouts{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+ #dockTabs{margin:11px -4px 8px}
+ #dockTabs button,#displayFields #reviewLayouts button,#toolShelf #toolPins{
+  display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 2px;min-width:0;width:100%;
+  color:var(--mut);background:transparent;border:1px solid var(--line);font-size:var(--type);border-radius:3px}
+ #dockTabs button:hover,#displayFields #reviewLayouts button:hover,#toolShelf #toolPins:hover{background:var(--hover)}
+ #dockTabs button[aria-pressed=true],#displayFields #reviewLayouts button[aria-pressed=true],#toolShelf #toolPins[aria-pressed=true],
+ #reviewSettings #reviewCameras button[aria-pressed=true]{background:var(--tint);color:var(--a);border-color:var(--a)}
+ #dockTabs svg,#reviewLayouts svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5}
+ #surveyPages .displayHeading{display:none}
+ #reviewLayouts{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #reviewLayouts svg{width:22px;height:19px}
+ #reviewStrip .row{margin:6px 0}
+ #reviewStrip .property{margin-top:4px;grid-template-columns:auto minmax(0,1fr)}
+ #reviewStrip #planeRender{margin:0;width:100%}
+ #reviewOptions{width:auto!important}
+ #reviewCameras{flex-wrap:wrap;gap:4px}
+ #reviewSettings .fields{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px}
+ #reviewSettings .fields label{min-width:0}
+ #reviewSettings .fields :is(select,input[type=number]){display:block;width:100%}
+ #reviewSettings p{color:var(--mut);line-height:1.5;max-width:66ch}
+ #toolShelf .searchTools{display:grid;grid-template-columns:1fr auto;gap:5px}
+ #toolShelf #toolPins{padding-inline:7px;font-size:var(--minor)}
+ #toolShelf #toolQuery{background:var(--bg);min-width:0;width:100%}
+ #toolShelf #toolTotal{display:block;margin:7px 0}
+ #dock #toolList h3{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+ #toolList .glyph{width:16px;height:16px}
+ #toolList .toolRow{display:grid;grid-template-columns:1fr 27px;gap:2px;margin-inline:-5px}
+ #toolList .toolRow button{background:none;border:0;min-width:0;padding:5px 6px;text-align:left;font-size:var(--type);border-radius:3px}
+ #toolList .toolRow button:hover{background:var(--hover)}
+ #toolList .toolRow button[data-pin]{display:grid;place-content:center;color:var(--mut);fill:none}
+ #toolList .toolRow button[data-pin][aria-pressed=true]{color:var(--amber);fill:currentColor}
+ #displayFields .property{border-bottom:1px solid color-mix(in srgb,var(--line) 45%,transparent);padding-block:3px}
+ #displayFields .property:last-child{border-bottom:none}
+ @container(max-width:950px){
+  #tools .sceneModes button:not([aria-pressed=true]) span{display:none}
+ }
+ @media(max-width:550px){#reviewSettings .fields{grid-template-columns:1fr}}
+}
 </style>
 <div id=caption><strong>Seis3D</strong><span id=captionFile></span></div>
-<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg><b class=logo>Seis<em>3D</em></b><div id=menus role=menubar aria-label="Main menu"></div><span id=docName></span><button id=findCommand title="Find command (Ctrl+K)" aria-label="Find command"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.8"/><path d="M12 12l6 6"/></svg><span>Find command</span></button><button id=settingsBtn title="Workstation setup (Ctrl+,)" aria-label="Workstation setup" onclick="interfacePanel()"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 4h4m4 0h10M1 10h11m4 0h3M1 16h6m4 0h8"/><circle cx="7" cy="4" r="2"/><circle cx="14" cy="10" r="2"/><circle cx="9" cy="16" r="2"/></svg><span>Setup</span></button><button id=themeToggle onclick="themePanel()"><i></i>Theme</button><button id=cacheButton onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet,.segd,.sgd,.cbvs,.vds,.dlis,.las,.h5,.hdf5,.nc,.nc4,.cdf,.mat,.zip,.epc"></header><div id=bench aria-label="Workstation commands" role=toolbar><div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool id=projectList onclick="projectReview()">Project (<span id=projectCount>0</span>)</button><button id=surveyInfo onclick="surveyPanel(true)">Survey info</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="processPanel(true)">Attributes</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div></div>
+<header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M3 10 18 2 33 10V26L18 34 3 26Z M3 10 18 18 33 10 M18 18V34 M3 18l4 2 2-4 3 11 2-3 4 2 4-2 2-4 2 3 3-7 4 2 M10 6l15 8"/></svg><b class=logo>Seis<em>3D</em></b><div id=menus role=menubar aria-label="Main menu"></div><span id=docName></span><button id=findCommand title="Find command (Ctrl+K)" aria-label="Find command"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.8"/><path d="M12 12l6 6"/></svg><span>Find command</span></button><button id=settingsBtn title="Workstation setup (Ctrl+,)" aria-label="Workstation setup" onclick="interfacePanel()"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 4h4m4 0h10M1 10h11m4 0h3M1 16h6m4 0h8"/><circle cx="7" cy="4" r="2"/><circle cx="14" cy="10" r="2"/><circle cx="9" cy="16" r="2"/></svg><span>Setup</span></button><button id=themeToggle onclick="themePanel()"><i></i>Theme</button><button id=cacheButton onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet,.segd,.sgd,.cbvs,.vds,.dlis,.las,.h5,.hdf5,.nc,.nc4,.cdf,.mat,.zip,.epc"></header><div id=bench aria-label="Workstation commands" role=toolbar><div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool id=projectList onclick="projectReview()">Project (<span id=projectCount>0</span>)</button><button id=surveyInfo onclick="surveyPanel(true)">Survey info</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="processPanel(true)">Attributes</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div></div>
 <div id=popup hidden role=menu></div>
 <main><aside id=dock aria-label="Survey explorer">
 <div id=dockTitle>Survey explorer<button title="Hide survey explorer" aria-label="Hide survey explorer" id=hideDock>‹</button></div><div id=status></div>
@@ -812,7 +869,11 @@ body.iconTools #bench button span{display:none}
 <button id=rawLayer onclick="if(processed)toggleProcess()">A · Original</button>
 <button id=resultLayer onclick="if(!processed)toggleProcess()">B · Result</button></div>
 <small id=layerInfo></small><button hidden id=inspectResult onclick="resultPanel()">Result QC<span aria-hidden=true>›</span></button></div>
-<h3 class=displayHeading>Displays</h3><div id=tree></div>
+<div id=dockTabs role=group aria-label="Survey explorer pages">
+<button id=browseViews aria-controls=surveyPages aria-pressed=true><svg viewBox="0 0 20 20"><path d="M2 4h6l2 2h8v11H2zM2 9h16"/></svg>Survey</button>
+<button id=browseTools aria-controls=toolShelf aria-pressed=false><svg viewBox="0 0 20 20"><path d="M2 5h16v12H2zM6 5V2h8v3M2 10h16M10 8v5"/></svg>Toolbox</button></div>
+<div id=toolShelf hidden><div class=searchTools><input id=toolQuery type=search placeholder="Find a method" aria-label="Search processing toolbox" autocomplete=off><button id=toolPins aria-pressed=false>Pinned</button></div><small id=toolTotal role=status></small><div id=toolList></div></div>
+<div id=surveyPages><h3 class=displayHeading>Displays</h3><div id=tree></div>
 <div id=locatorGroup hidden>
 <h3 class=row>Grid locator <span id=locatorDepth class=push></span></h3>
 <canvas tabindex=0 id=surveyLocator aria-label="Grid locator. Click or use arrows to position inline and crossline." title="Sample slice · Click or use arrow keys to navigate the grid"></canvas>
@@ -823,7 +884,7 @@ body.iconTools #bench button span{display:none}
 <button onclick="processPanel(true,17)"><svg viewBox="0 0 20 20"><path d="M2 5q5-4 10 0t6-1M2 10q5-4 10 0t6-1M2 15q5-4 10 0t6-1"/></svg>2D line semblance</button>
 <button onclick="processPanel(true,18)"><svg viewBox="0 0 20 20"><path d="M2 6l8-4 8 4v8l-8 4-8-4zM2 6l8 4 8-4M10 10v8M12 3l-5 5-2 7"/></svg>3D discontinuity</button>
 <button onclick="processPanel(true,19)"><svg viewBox="0 0 20 20"><path d="M1 4h9m3 3h6M1 9h7m3 3h8M1 14h5m3 3h10M13 1L6 19"/></svg>2D discontinuity</button>
-</div></section>
+</div></div></section>
 <div id=displayFields><section id=wigControls hidden><h3 class=row>Wiggle traces <button class=push onclick="wigDefaults()">Reset</button></h3>
 <div class=property><label for=swing>Swing</label><div class=unit><input id=swing aria-label="Wiggle swing" type=number min=.05 max=4 step=.05><span>×</span></div></div>
 <div class=property><label for=spacing>Spacing</label><div class=unit><input aria-label="Wiggle spacing" id=spacing type=number min=1 max=60 step=1><span>px</span></div></div>
@@ -836,7 +897,11 @@ body.iconTools #bench button span{display:none}
 <div id=inkOptions><select id=fillInk aria-label="Lobe colors"><option value=auto>High contrast</option><option value=palette>Palette extremes</option><option value=redblue>Red / blue</option><option value=theme>Theme colors</option><option value=mono>Monochrome</option></select></div></div>
 <label><input id=bases type=checkbox> Zero lines</label><small id=wigNote></small></section><section hidden id=comparison><div class=row><em>A / B</em><small id=refName></small><button class=push style="width:auto" onclick="detachReference()">×</button></div><select id=compareMode onchange="setComparison(this.value)"><option value="a">A · working section</option><option value="b">B · reference</option><option value="diff">Difference · A − B</option><option value="wipe">Swipe · A | B</option><option value="blend">Blend · A + B</option></select><input type=range id=split aria-label="Comparison position" min=0 max=100 value=50 oninput="paint()"><small id=compareLabel></small></section>
 
-<section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode aria-label="Volume display"><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option></select><div hidden id=linkedInfo title="Click to locate · ↑ ↓ sample · ← → inline · Shift + ← → crossline">
+<section><h3 id=position>Slice position</h3><div id=axes></div><div id=modeRow><select id=mode aria-label="Volume display"><option>Intersecting slices</option><option>Solid block</option><option>Linked sections</option><option>GPU volume</option><option>Survey review</option></select>
+<div id=reviewStrip hidden><div class=row><strong id=reviewLabel></strong><button id=reviewOptions class=push onclick="reviewSettings()" title="Layout, camera and grid options">Options…</button></div><div id=reviewLayouts role=group aria-label="Survey review layout"></div>
+<div class=property><label for=planeRender>Sections</label><select id=planeRender onchange="review.render=+this.value;rememberReview();paint()">
+<option value=0>Density</option><option value=1>Wiggle</option><option value=2>Overlay</option><option value=3>Black fill</option><option value=4>Two colors</option></select></div>
+</div><div hidden id=linkedInfo title="Click to locate · ↑ ↓ sample · ← → inline · Shift + ← → crossline">
 <output id=linkedReadout aria-live=polite></output></div><div hidden id=gpuSettings>
 <div class=property><label for=iso>Threshold</label><div class=unit><input type=number id=iso min=0 max=100 value=55><span>%</span></div></div>
 <div class=property><label for=density>Opacity</label><div class=unit><input type=number id=density min=0 max=100 value=12><span>%</span></div></div>
@@ -880,7 +945,7 @@ body.iconTools #bench button span{display:none}
 <div id=rightSplit tabindex=0 role=separator aria-label="Display properties width" aria-orientation=vertical aria-valuemin=232 aria-valuemax=360 title="Drag or use arrow keys · Double-click to reset"></div>
 <div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button><button id=inspectToggle aria-label="Toggle display properties" title="Toggle display properties (F8)" aria-controls=inspector></button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=sliceStrip></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article>
 <aside id=inspector aria-label="Display properties"><div id=inspectTitle>Display properties<button id=inspectClose aria-label="Hide display properties" title="Hide display properties (F8)">›</button></div></aside></main>
-<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.43</button><em>●</em><button hidden id=cancelProcessing onclick="stopProcessor();say('Processing canceled')">Cancel processing</button><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
+<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.44</button><em>●</em><button hidden id=cancelProcessing onclick="stopProcessor();say('Processing canceled')">Cancel processing</button><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
 onmessage=async({data:{f,offset=0,inlineCount=0,overlay=false,options={},probe=false,lookup=null,region=null,gate=null,stream=null}})=>{
 try{
@@ -1351,7 +1416,8 @@ if(d.arrayOrder)$('info').append(' · '+d.arrayOrder+' order')
 $('save').disabled=!!(d.preview||d.demo)
 coords=volume?0:d.shape?4:1;field=d.shape?0:4
 $('tabs').innerHTML=['3D volume','Section','Headers','Trace table','Map','Trace plot'].map((s,i)=>'<button onclick="switchTab('+i+')" '+(!i&&!volume?'disabled title="Requires unique inline and crossline bins"':'')+'>'+s+'</button>').join('')
-updateStatus(uncertain);if(d.region)showRegion();if(d.region&&d.indexAxes)$('status').append(' Missing ZGY annotation step · index positions used.');if(d.missingBricks)$('status').append(' Missing bricks shown as non-finite samples: '+d.missingBricks);switchTab(volume?0:1);say(d.preview?'Reading traces…':volume?'3D grid • Drag to orbit · Shift-drag to pan · Scroll to zoom':'2D traces • No unique 3D grid detected')}
+if(volume&&!remap)$('mode').selectedIndex=startVolumeMode()
+updateStatus(uncertain);if(d.region)showRegion();if(d.region&&d.indexAxes)$('status').append(' Missing ZGY annotation step · index positions used.');if(d.missingBricks)$('status').append(' Missing bricks shown as non-finite samples: '+d.missingBricks);switchTab(volume?0:1);say(d.preview?'Reading traces…':isReview()?reviewHint:volume?'3D grid • Drag to orbit · Shift-drag to pan · Scroll to zoom':'2D traces • No unique 3D grid detected')}
 function select(a,i,fn){return '<select onchange="'+fn+'">'+a.map((t,k)=>'<option value="'+k+'" '+(i==k?'selected':'')+'>'+t+'</option>').join('')+'</select>'}
 function axis(label,key,i,len,arr,step=1){
  const value=key==='S'&&!arr?i+1:arr?arr[i]:+((D.depthOrigin??originTime)+i*step).toFixed(6)
@@ -1389,15 +1455,15 @@ paint()}
 const zlabel=()=>D.depthStep?'Depth (m)':timingIssue?tab==5&&val(trace,17)?'Time (ms)':'Sample • mixed timing':D.dt?'Time (ms)':'Sample'
 function switchTab(i,keepCamera=false){
 if(!volume&&!i)return
-$('linkedInfo').hidden=i!==0||![0,2].includes($('mode').selectedIndex)
+$('linkedInfo').hidden=i!==0||![0,2,4].includes($('mode').selectedIndex)
 for(const k of [2,5])$('tabs').children[k].disabled=false
 if(i==5)linkTrace(trace);if(i!=1)pencil=false;if(i!==1||sectionType!==2)ruler=null
 $('gpuSettings').hidden=i!=0||$('mode').selectedIndex!=3;tab=i;[...$('tabs').children].forEach((el,k)=>el.classList.toggle('on',k==i))
 $('panel').hidden=![2,3].includes(i);$('camera').hidden=[2,3].includes(i);$('modeRow').hidden=i!=0
 let axes='',tools=''
-if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==0)axes+=axis('Inline','A',A,Y.length,Y)
-if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==1)axes+=axis('Crossline','B',B,X.length,X)
-if(!i&&[0,2].includes($('mode').selectedIndex)||i==1&&sectionType==4)axes+=axis(zlabel(),'Z',Z,D.n,null,D.depthStep||D.dt||1)
+if(!i&&[0,2,4].includes($('mode').selectedIndex)||i==1&&sectionType==0)axes+=axis('Inline','A',A,Y.length,Y)
+if(!i&&[0,2,4].includes($('mode').selectedIndex)||i==1&&sectionType==1)axes+=axis('Crossline','B',B,X.length,X)
+if(!i&&[0,2,4].includes($('mode').selectedIndex)||i==1&&sectionType==4)axes+=axis(zlabel(),'Z',Z,D.n,null,D.depthStep||D.dt||1)
 if(i==1&&sectionType==2)axes+=shotLineByte()?'<strong id=shotCaption>'+shotCaption()+'</strong>'+axis('Gather number','S',S,shots.length,null):axis('Shot ID','S',S,shots.length,shots)
 $('position').parentElement.hidden=!axes&&i!=0;$('axes').innerHTML=axes
 const linkedView=i===0&&$('mode').selectedIndex===2
@@ -1423,7 +1489,7 @@ if(i==1&&sectionType==2)tools+=select(['File order','Offset','Channel','Group X'
 if(i==1)tools+='<button id=trackTool aria-pressed="'+trackSection+'" title="Click a sample to inspect it without leaving this section" onclick="trackSection=!trackSection;this.setAttribute(\'aria-pressed\',trackSection);paint()">Inspect</button>'
 if(i==1)tools+='<button id=pickTool onclick="togglePencil()">'+(pencil?'✓ Picking':'Pick')+'</button>'
 if(i==0||i==1)tools+='<button onclick="surveyPanel()">Geometry</button>'
-$('tools').innerHTML=tools;syncDesktop();refreshComparison();syncAppearance();if(!keepCamera)reset(false);refresh()}
+$('tools').innerHTML=tools;reviewBar();cv.style.cursor='';syncDesktop();refreshComparison();syncAppearance();if(!keepCamera)reset(false);refresh()}
 function refresh(){fields[22][1]=custom;fields[22][2]=width;if(tab==2)headers(0);else if(tab==3)table();else paint()}
 function traceInput(){return 'Trace <input type=number min=1 max="'+D.count+'" value="'+(trace+1)+'" onchange="trace=Math.max(0,Math.min(D.count-1,Math.round(+this.value)-1));this.value=trace+1;linkTrace(trace);tab==2?headers(+$('+"'tools'"+').firstChild.value):paint()">'}
 function headers(i){
@@ -1488,7 +1554,7 @@ function scale(f){zoom=Math.max(.3,Math.min(20,zoom*f));paint()}
 function paint(){
 if(!D)return
 syncStructureScale()
-$('traceDock').hidden=![0,1,5].includes(tab)||D.preview||D.variable||timingIssue||tab===0&&![0,2].includes($('mode').selectedIndex)
+$('traceDock').hidden=![0,1,5].includes(tab)||D.preview||D.variable||timingIssue||tab===0&&![0,2,4].includes($('mode').selectedIndex)
 if([2,3].includes(tab)){$('locatorGroup').hidden=true;return}
 probe=null;$('read').textContent=''
 W=cv.clientWidth;L=cv.clientHeight;if(!W||!L)return
@@ -1504,7 +1570,8 @@ c.fillStyle=theme[1];c.fillRect(0,0,W,L)
 if(tab==0)scene();if(tab==1)section();if(tab==4)mapView();if(tab==5)plot()
 if(!exportScale){drawTraceGate();drawLocator()}
 if(!exportScale&&lab.open&&$('imageDesk'))previewImage()}
-function scene(){
+function scene(images){
+if(!images&&isReview())return drawReview()
 if($('mode').selectedIndex==2)return linked()
 if($('mode').selectedIndex==3)return volumeGPU()
 let w=X.length,h=Y.length,n=D.n,sa=Math.sin(yaw),ca=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch),size=Math.min(W*.56,L*.68)*zoom,depth=.83,height=.77*V
@@ -1515,10 +1582,10 @@ for(let i=0;i<=10;i++){
 }
 for(let x of [0,1])for(let y of [0,1]){
 line(P(x,y,0),P(x,y,1));line(P(0,x,y),P(1,x,y));line(P(x,0,y),P(x,1,y))}
-let solid=$('mode').selectedIndex,near=[sa>0?1:0,ca>0?1:0,0],f=solid?near:[(B+.5)/w,(A+.5)/h,(Z+.5)/n],parts=[]
+let solid=$('mode').selectedIndex===1,near=[sa>0?1:0,ca>0?1:0,0],f=solid?near:[(B+.5)/w,(A+.5)/h,(Z+.5)/n],parts=[]
 const fixed=!$('structureKey').hidden
 if(fixed)c.imageSmoothingEnabled=false
-let textures=[raster(h,n,(y,z)=>amp(at(solid?near[0]*(w-1):B,y),z),fixed),raster(w,n,(x,z)=>amp(at(x,solid?near[1]*(h-1):A),z),fixed),raster(w,h,(x,y)=>amp(at(x,y),solid?0:Z),fixed)]
+let textures=images||[raster(h,n,(y,z)=>amp(at(solid?near[0]*(w-1):B,y),z),fixed),raster(w,n,(x,z)=>amp(at(x,solid?near[1]*(h-1):A),z),fixed),raster(w,h,(x,y)=>amp(at(x,y),solid?0:Z),fixed)]
 for(let axis=0;axis<3;axis++){
 let [u,v]=[0,1,2].filter(i=>i!=axis),im=textures[axis]
 function point(a,b){let p=f.slice();p[u]=a;p[v]=b;return P(...p)}
@@ -1549,7 +1616,7 @@ for(let k of [.15,.85]){
 }
 const axisInk=[theme[7]?'#17659b':'#7ec8ff',theme[6],theme[7]?'#a54d00':'#ffb765']
 const axisOrigin=[W-64,57]
-if(W>470&&L>300){
+if(W>370&&L>244){
  const anchor=P(0,0,0)
  ;[[1,0,0],[0,1,0],[0,0,1]].forEach((p,i)=>{
   const q=P(...p),vx=(q[0]-anchor[0])/size,vy=(q[1]-anchor[1])/size
@@ -1560,6 +1627,7 @@ if(W>470&&L>300){
   label(['XL','IL','Z'][i],x+Math.sign(vx)*11,y+(i===2?14:-5),axisInk[i],'center')
  })
 }
+if(images)return
 const head=solid?'Survey block':'Intersecting slices'
 c.font='600 14px '+uiFonts[uiState.font];c.fillStyle=theme[4];c.textAlign='left'
 c.fillText(head,18,26)
@@ -1639,17 +1707,36 @@ colors.forEach((s,i)=>{c.fillStyle=s;c.fillRect(W/2-120+i*240/1024,L-40,1,9)})
 label(min,W/2-130,L-31,undefined,'right');label(max,W/2+130,L-31)
 probe=(x,y,click)=>{let best=144,k=-1;for(let j=0;j<count;j++){let d=(data[3*j]-x)**2+(data[3*j+1]-y)**2;if(d<best){k=j;best=d}}
 if(k<0)return '';if(click==='inspect')return {j:pool[k]};if(click){linkTrace(pool[k]);switchTab(5)}return 'Source trace '+sourceId(pool[k])+' • '+(field<0?'Trace':fields[field][0])+' '+data[3*k+2]}}
-cv.onwheel=e=>{e.preventDefault();let old=zoom;zoom=Math.max(.3,Math.min(64,zoom*(e.deltaY>0?.9:1.11)));dx+=(e.offsetX-W/2-dx-(tab?15:0))*(1-zoom/old);dy+=(e.offsetY-L/2-dy)*(1-zoom/old);paint()}
-cv.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,dx,dy,yaw,pitch]}
+cv.onwheel=e=>{e.preventDefault()
+const tile=reviewHit(e.offsetX,e.offsetY)
+if(tile&&tile.k<3){
+ const key=['A','B','Z'][tile.k]
+ stepAxis(key,Math.sign(e.deltaY)*(e.shiftKey?10:1));return
+}
+const ox=tile?tile.x+tile.w/2:W/2,oy=tile?tile.y+(tile.h+29)/2:L/2
+let old=zoom;zoom=Math.max(.3,Math.min(64,zoom*(e.deltaY>0?.9:1.11)));dx+=(e.offsetX-ox-dx-(tab?15:0))*(1-zoom/old);dy+=(e.offsetY-oy-dy)*(1-zoom/old);paint()}
+cv.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;cv.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,dx,dy,yaw,pitch]
+drag.divider=reviewDivider(e.offsetX,e.offsetY)
+drag.tile=reviewHit(e.offsetX,e.offsetY)}
 cv.onpointermove=e=>{
 if(!e.isPrimary)return
-if(!drag){if(probe&&$('popup').hidden)$('read').textContent=probe(e.offsetX,e.offsetY);return}
+if(!drag){
+ if(isReview()){
+  const t=reviewHit(e.offsetX,e.offsetY),bar=reviewDivider(e.offsetX,e.offsetY)
+  cv.style.cursor=bar?(bar==='x'?'col-resize':'row-resize'):t&&e.offsetY-t.y<29?'pointer':t?.k===3?'grab':'crosshair'
+ }
+ if(probe&&$('popup').hidden)$('read').textContent=probe(e.offsetX,e.offsetY);return}
 let x=e.clientX-drag[0],y=e.clientY-drag[1]
 if(!drag.moved&&Math.hypot(x,y)<4)return
 drag.moved=true
+if(drag.divider){
+ review.split=Math.max(35,Math.min(65,Math.round(100*(drag.divider==='x'?e.offsetX/W:e.offsetY/L))))
+ paint();return
+}
+if(drag.tile&&drag.tile.k!==3)return
 if(tab||e.shiftKey){dx=drag[2]+x;dy=drag[3]+y}else{yaw=drag[4]+x*.01;pitch=Math.max(.05,Math.min(1.52,drag[5]+y*.008))}
 paint()}
-cv.onpointerup=e=>{if(!e.isPrimary)return;if(drag&&!drag.moved&&probe&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4)probe(e.offsetX,e.offsetY,e.shiftKey?'pick':true);drag=null}
+cv.onpointerup=e=>{if(!e.isPrimary)return;if(drag?.divider)rememberReview();else if(drag&&!drag.moved&&probe&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<4)probe(e.offsetX,e.offsetY,e.shiftKey?'pick':true);drag=null}
 cv.onpointercancel=e=>{if(e.isPrimary)drag=null}
 const scales=[25,50,75,100,125,150,175,200,250]
 for(const value of scales)$('scaleChoice').add(new Option((value/100).toFixed(2)+'×',value))
@@ -1712,12 +1799,12 @@ window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;i
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
  panel('Workstation setup',setupNav(false)+`
- <div class=row><strong>Seis3D · 4.43.0</strong><em class=push id=windowMode></em></div>
+ <div class=row><strong>Seis3D · 4.44.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
  <div class=row><button id=verifyShell>Check files</button><button hidden id=repairShell>Restore app files</button></div>
- <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.43.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
+ <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.44.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
  installState()
  const button=$('installApp'),status=$('shellStatus'),verify=$('verifyShell'),repair=$('repairShell')
  button.onclick=async()=>{
@@ -1744,7 +1831,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'4.43.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'4.44.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response

@@ -608,14 +608,14 @@ function savedViews(){
  const available=()=>volume&&!D.preview&&!processed&&!overlayData&&!depthVelocity&&!!globalThis.crypto?.subtle
  const plain=()=>!reference||comparison==='a'
  const canSave=()=>available()&&at(B,A)>=0&&(
-  tab===0&&$('mode').selectedIndex<3||
+  tab===0&&$('mode').selectedIndex!==3||
   tab===1&&plain()&&(sectionType===4||style===0&&[0,1].includes(sectionType)))
  const viewType=v=>v.version===1?$('mode').options[v.mode].text:
   ({0:'Inline',1:'Crossline',4:'Horizontal slice'})[v.section]
  function valid(v){
   const range=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max
   return (v?.version===1||v?.version===2&&[0,1,4].includes(v.section)&&Number.isFinite(v.clip)&&v.clip>0)&&typeof v.name==='string'&&typeof v.fingerprint==='string'&&
-   (v.extent===undefined||validExtent(v.extent))&&[0,1,2].includes(v.mode)&&[v.il,v.xl].every(Number.isFinite)&&
+   (v.extent===undefined||validExtent(v.extent))&&[0,1,2,4].includes(v.mode)&&[v.il,v.xl].every(Number.isFinite)&&
    Number.isSafeInteger(v.source)&&v.source>0&&Number.isSafeInteger(v.sample)&&v.sample>=0&&
    typeof v.flip==='boolean'&&Number.isInteger(v.gain)&&range(v.gain,5,500)&&
    Number.isInteger(v.vert)&&range(v.vert,25,250)&&Number.isInteger(v.palette)&&
@@ -677,6 +677,7 @@ function savedViews(){
    const settings=action==='save'?{version:1,name:D.name,mode:$('mode').selectedIndex,il:Y[A],xl:X[B],
     sample:Z,source:sourceId(at(B,A)),gain:num('gain'),vert:num('vert'),flip:$('flip').checked,
     palette,colors:JSON.stringify(ramps[palette]),zoom,yaw,pitch,dx,dy}:{...view}
+   if(action==='save'&&isReview())settings.review={...review}
    if(action==='save'&&tab===1)Object.assign(settings,{version:2,section:sectionType,mode:0,clip})
    if(action==='save'&&D.region&&validExtent(D.extent))settings.extent=D.extent
    delete settings.fingerprint
@@ -697,6 +698,7 @@ function savedViews(){
     if(v.version===2&&!plain())throw Error('Switch to the primary survey before restoring a section.')
     linkTrace(at(b,a));Z=v.sample
     if(v.version===1)$('mode').selectedIndex=v.mode
+    if(v.version===1&&v.mode===4)review=reviewOptions(v.review)
     $('palette').selectedIndex=v.palette
     $('gain').value=v.gain;$('vert').value=v.vert;$('flip').checked=v.flip
     if(v.version===2){sectionType=v.section;style=0;clip=v.clip;if(backup)originalClip=clip;pencil=false}

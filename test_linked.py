@@ -35,6 +35,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     page.click('#skipSegy')
     page.wait_for_function("D.name==='sparse.sgy'&&!D.preview")
     assert ev("volume")
+    page.select_option("#mode",index=0)
     ev('A=1;B=0;Z=0;switchTab(0);yaw=0;pitch=1.52;paint()')
     w,h = ev('[W,L]')
     page.locator('#view').click(position=dict(x=w/2,y=h/2-min(.56*w,.68*h)*.224))

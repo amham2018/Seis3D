@@ -54,7 +54,9 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     axes.write_text(json.dumps(dict(schema='seis3d.axes.v1',shape=cube.shape,
         inline=[50,-2],crossline=[-10,3],vertical=[150,2.5,'m'])))
     page.set_input_files('#file',[axes,path])
+    # Exercise single-scene projection explicitly.
     wait("D.name==='scene.npy'&&volume&&!D.preview")
+    page.select_option("#mode",index=0)
     shape = np.array([9,7,13])
     indices = np.array([4,3,6])
     view = page.locator('#view')

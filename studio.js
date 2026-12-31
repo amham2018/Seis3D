@@ -697,7 +697,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.43.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.44.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -1838,10 +1838,11 @@ function bindProcessingPresets(){
  }
  render('')
 }
+const methodGroups=[['Conditioning',0,16],['Window statistics',7,8,9,10],['Trace',1,2,3,4,5,6],['Spectral',12,13],['Line',17,19],['Volume',11,18,14,15]]
+const methodLabels={0:'Trace filters',12:'Spectral amplitude',13:'Spectral phase',14:'Inline slope',15:'Crossline slope'}
 function processPanel(attributes=false,preferred=null){
  if(D.preview)return warn('Wait for the survey to finish loading.')
- const methods=[['Conditioning',0,16],['Window statistics',7,8,9,10],['Trace',1,2,3,4,5,6],['Spectral',12,13],['Line',17,19],['Volume',11,18,14,15]]
- const labels={0:'Trace filters',12:'Spectral amplitude',13:'Spectral phase',14:'Inline slope',15:'Crossline slope'}
+ const methods=methodGroups,labels=methodLabels
  const margins=inlineMargins(D)
  panel(attributes?'Generate attributes':'Trace processing',`
  <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window</div>
@@ -2237,7 +2238,7 @@ document.addEventListener('keydown',e=>{
  if(lab.open||$('dlg').open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.ctrlKey||e.metaKey)return
  if(e.key.toLowerCase()=='b'&&backup)toggleProcess()
  if(e.key=='Home')reset()
- if(tab===0&&[0,2].includes($('mode').selectedIndex)&&['ArrowUp','ArrowDown'].includes(e.key)){
+ if(tab===0&&[0,2,4].includes($('mode').selectedIndex)&&['ArrowUp','ArrowDown'].includes(e.key)){
   e.preventDefault();moveAxis('Z',Z+(e.key==='ArrowDown'?1:-1));return
  }
  if(['ArrowLeft','ArrowRight'].includes(e.key)){
@@ -2421,7 +2422,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.43.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.44.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -2953,7 +2954,7 @@ function sceneCursor(parts,center){
  const [x,y]=center
  c.save()
  c.strokeStyle='#101924';c.lineWidth=5;c.beginPath();c.arc(x,y,7,0,2*Math.PI);c.stroke()
- c.strokeStyle='#ffb446';c.lineWidth=2;c.stroke();c.restore()
+ c.strokeStyle=isReview()?reviewInkColor():'#ffb446';c.lineWidth=2;c.stroke();c.restore()
  probe=(px,py,click)=>{
   // Last drawn wins. A transparent gap can reveal another plane.
   let hit=null
@@ -3696,7 +3697,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.43.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.44.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -4147,7 +4148,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.43.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.44.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -4782,10 +4783,251 @@ function planMask(plan,text){
 }
 // Gate calculations use the primary survey's active buffer before display gain.
 let trackSection=false,gateRadius=12,mapGate=false,gateCache=null
+// Survey review shares one loaded grid and cursor with the single-view displays.
+const reviewKey='seis3d.review.v1'
+const reviewNames=['Four views','3D + sections','Stacked sections','Section + slice']
+const reviewDefaults={layout:0,split:50,grid:1,ink:0,smooth:true,axes:true,plane:0,render:0,spacing:12}
+function reviewOptions(value){
+ const options={...reviewDefaults}
+ for(const [k,max] of Object.entries({layout:3,split:65,grid:2,ink:3,plane:1,render:4,spacing:48})){
+  if(Number.isInteger(value?.[k])&&value[k]>=(k==='split'?35:k==='spacing'?6:0)&&value[k]<=max)options[k]=value[k]
+ }
+ for(const k of ['axes','smooth'])if(typeof value?.[k]==='boolean')options[k]=value[k]
+ return options
+}
+let review=reviewOptions(),reviewTiles=[],reviewSplit=null
+try{review=reviewOptions(JSON.parse(localStorage.getItem(reviewKey)))}catch{}
+function rememberReview(){
+ try{localStorage.setItem(reviewKey,JSON.stringify(review))}catch{say('Review preferences are temporary on this device.')}
+}
+function isReview(){return tab===0&&$('mode').selectedIndex===4}
+function startVolumeMode(){
+ try{
+  const mode=localStorage.getItem('seis3d.startVolume')
+  if(mode==='0'||mode==='4')return +mode
+ }catch{}
+ return innerWidth>=1050&&innerHeight>=620?4:0
+}
+function reviewLayout(k){
+ review.layout=k
+ rememberReview()
+ switchTab(0,true)
+}
+function reviewSettings(){
+ const checks=[['axes','Axis labels and ticks'],['smooth','Smooth density image']]
+ panel('Survey review settings',`<div id=reviewSettings>
+ <h3>Viewport arrangement</h3>
+ <div class=fields><label>Layout ${choice('reviewLayout',reviewNames,review.layout)}</label>
+ <label>Primary section ${choice('reviewPlane',['Inline','Crossline'],review.plane)}</label>
+ <label>First pane (%) <input type=number id=reviewRatio min=35 max=65 step=1 value="${review.split}"></label>
+ <label>Open volumes in ${choice('reviewStart',['Intersecting slices','Survey review'],startVolumeMode()===4?1:0)}</label></div>
+ <h3>Section annotation</h3><div class=fields>
+ <label>Section display ${choice('reviewRender',['Density','Wiggle lines','Wiggle over density','Positive black fill','Two-color fill'],review.render)}</label>
+ <label>Min. spacing (px) <input type=number id=reviewSpacing min=6 max=48 step=1 value="${review.spacing}"></label>
+ <label>Reference grid ${choice('reviewGrid',['Off','Fine','Strong'],review.grid)}</label>
+ <label>Cursor ${choice('reviewInk',['Amber','Cyan','Magenta','White'],review.ink)}</label>
+ ${checks.map(([key,title])=>'<label><input type=checkbox id="review_'+key+'" '+(review[key]?'checked':'')+'> '+title+'</label>').join('')}
+ </div><h3>3D orientation</h3>
+ <div class=row id=reviewCameras>${['Current','Oblique','Inline','Crossline','Top'].map((name,i)=>'<button aria-pressed="'+(i===0)+'">'+name+'</button>').join('')}</div>
+ <p>Click a pane title to enlarge it. Scroll a section to step through the survey. Drag a divider to resize panes. F6 cycles the arrangements.</p>
+ <div class=actions><button id=reviewDefaults>Defaults</button><button class=push onclick="closeLab()">Cancel</button><button id=reviewApply class=primary>Apply</button></div></div>`)
+ let camera=0
+ const buttons=[...$('reviewCameras').children]
+ buttons.forEach((button,i)=>button.onclick=()=>{
+  camera=i
+  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+ })
+ $('reviewDefaults').onclick=()=>{
+  for(const [id,value] of Object.entries({reviewLayout:0,reviewPlane:0,reviewRatio:50,reviewStart:1,reviewGrid:1,reviewInk:0,reviewRender:0,reviewSpacing:12}))$(id).value=value
+  checks.forEach(([key])=>$('review_'+key).checked=true)
+  buttons[1].click()
+ }
+ $('reviewApply').onclick=()=>{
+  const ratio=$('reviewRatio')
+  if(!ratio.value||!ratio.validity.valid){ratio.focus();return warn('Enter a whole percentage from 35 to 65.')}
+  const spacing=$('reviewSpacing')
+  if(!spacing.value||!spacing.validity.valid){spacing.focus();return warn('Enter a whole spacing from 6 to 48 pixels.')}
+  review=reviewOptions({spacing:spacing.valueAsNumber,render:num('reviewRender'),layout:num('reviewLayout'),plane:num('reviewPlane'),grid:num('reviewGrid'),ink:num('reviewInk'),
+    split:num('reviewRatio'),smooth:$('review_smooth').checked,axes:$('review_axes').checked})
+  rememberReview()
+  let saved=true
+  try{localStorage.setItem('seis3d.startVolume',num('reviewStart')?'4':'0')}catch{saved=false}
+  if(camera){
+   reset(false)
+   ;[yaw,pitch]=[[0,0],[.64,.43],[0,.055],[Math.PI/2,.055],[0,1.52]][camera]
+  }
+  closeLab();switchTab(0,true)
+  if(!saved)say('Startup view could not be saved on this device.')
+ }
+}
+const reviewGlyphs=['M2 2h16v16H2zM2 10h16M10 2v16','M2 2h16v16H2zM11 2v16m0-8h7','M2 2h16v16H2zM2 10h16','M2 2h16v16H2zM10 2v16']
+function reviewBar(){
+ $('quickWig').title=isReview()?'Open a single wiggle section (W)':'Toggle wiggles (W)'
+ $('reviewStrip').hidden=!isReview()
+ $('planeRender').value=review.render
+ if(!isReview())return
+ $('reviewLayouts').innerHTML=reviewNames.map((name,i)=>`<button aria-label="${name}" aria-pressed="${review.layout===i}" title="${name}" onclick="reviewLayout(${i})"><svg viewBox="0 0 20 20"><path d="${reviewGlyphs[i]}"/></svg></button>`).join('')
+ $('reviewLabel').textContent=reviewNames[review.layout]
+}
+function reviewBoxes(){
+ const half=Math.round(W*review.split/100),row=Math.round(L*review.split/100),other=Math.round(L/2)
+ const first=review.plane,second=1-first
+ // 0 inline, 1 crossline, 2 horizontal slice, 3 scene
+ const small=W<490||L<360
+ const layout=small?2:review.layout
+ reviewSplit=layout===2?{y:row}:{x:half}
+ if(layout===0)return [[3,0,0,half,other],[first,half,0,W-half,other],[2,0,other,half,L-other],[second,half,other,W-half,L-other]]
+ if(layout===1)return [[3,0,0,half,L],[first,half,0,W-half,other],[second,half,other,W-half,L-other]]
+ if(layout===2)return [[first,0,0,W,row],[second,0,row,W,L-row]]
+ return [[first,0,0,half,L],[2,half,0,W-half,L]]
+}
+function reviewHit(x,y){
+ if(!isReview())return null
+ return reviewTiles.find(t=>x>=t.x&&x<t.x+t.w&&y>=t.y&&y<t.y+t.h)
+}
+function reviewDivider(x,y){
+ if(!isReview()||!reviewSplit)return ''
+ if(Math.abs(x-reviewSplit.x)<=4)return 'x'
+ if(Math.abs(y-reviewSplit.y)<=4)return 'y'
+ return ''
+}
+function openReviewTile(k){
+ if(k===3)setSceneMode(0)
+ else{sectionType=[0,1,4][k];switchTab(1)}
+}
+function reviewInkColor(){return ['#ffc347','#32f2fa','#ff60e8','#ffffff'][review.ink]}
+function drawReview(){
+ const fixed=!$('structureKey').hidden
+ const nx=X.length,ny=Y.length,n=D.n
+ const dims=[[nx,n,B,Z],[ny,n,A,Z],[nx,ny,B,A]]
+ const get=[(x,z)=>amp(at(x,A),z),(y,z)=>amp(at(B,y),z),(x,y)=>amp(at(x,y),Z)]
+ const images=[]
+ function image(k){
+  return images[k]??=raster(dims[k][0],dims[k][1],get[k],fixed)
+ }
+ const titles=['Inline '+Y[A],'Crossline '+X[B],slicePosition(Z),'3D intersection']
+ const colors=theme[7]?['#1260af','#8c47ad','#a46711','#007368']:['#63b4ff','#c59bfc','#ffbf67','#4fd2bb']
+ const ink=reviewInkColor()
+ const top=29
+ function plate(k,w,h,step){
+  c.fillStyle=mix(theme[2],theme[3],.52);c.fillRect(0,0,w,top)
+  c.fillStyle=colors[k];c.fillRect(0,0,3,top)
+  c.font='600 12px '+uiFonts[uiState.font];c.fillStyle=theme[4];c.textAlign='left'
+  c.fillText(titles[k],12,19,Math.max(55,w-50))
+  const axis=step?'1 in '+step+'  ·  '+verticalTitle():['XL  /  '+verticalTitle(),'IL  /  '+verticalTitle(),'XL  /  IL','IL '+Y[A]+'   XL '+X[B]][k]
+  if(w>c.measureText(titles[k]).width+axis.length*7+80)label(axis,w-37,19,theme[5],'right')
+  else if(step&&w>175)label('1 in '+step,w-37,19,theme[5],'right')
+  const b=w-22
+  c.beginPath();c.strokeStyle=theme[5];c.lineWidth=1.2
+  for(const [u,v] of [[0,0],[1,0],[0,1],[1,1]]){
+   const x=b+10*u,y=10+10*v
+   c.moveTo(x,y+(v?-4:4));c.lineTo(x,y);c.lineTo(x+(u?-4:4),y)
+  }
+  c.stroke()
+ }
+ function drawPlane(k,w,h,render){
+  const [m,l,i,j]=dims[k],axes=review.axes&&w>=190&&h>=116
+  const a=axes?46:5,b=axes?top+23:top+5,s=w-a-(axes?18:5),t=h-b-(axes?12:5)
+  if(s<5||t<5)return ()=>null
+  c.imageSmoothingEnabled=review.smooth&&!fixed
+  if(!render.kind||render.kind===2)c.drawImage(image(k),a,b,s,t)
+  if(render.kind)render.step=drawWiggles(a,b,s,t,m,l,get[k],render)
+  if(k<2)drawHorizons(a,b,s,t,m,l,k===0?u=>at(u,A):u=>at(B,u))
+  c.font='12px '+uiFonts[3];c.fillStyle=theme[5]
+  const x=a+s*(i+.5)/m,y=b+t*(j+.5)/l
+  const tagX=Math.min(w-25,Math.max(a,x)),tagY=Math.min(b+t,Math.max(b,y))
+  const steps=(size,len,spacing)=>Math.min(len-1,Math.max(1,Math.floor(size/spacing)))
+  for(const vertical of [false,true]){
+   const len=vertical?l:m,size=vertical?t:s,count=steps(size,len,vertical?57:88)
+   for(let p=0;p<=count;p++){
+    const idx=count?Math.round((len-1)*p/count):0,pos=size*(idx+.5)/len
+    if(review.grid&&p&&p<count){
+     const dark=render.kind&&![2,7].includes(render.kind)&&!theme[7]
+     const color=(dark?'#b3d2ef':'#142a47')+(review.grid===1?'30':'6e')
+     if(vertical)line([a,b+pos],[a+s,b+pos],color)
+     else line([a+pos,b],[a+pos,b+t],color)
+    }
+    if(!axes)continue
+    if(vertical?Math.abs(b+pos-tagY)<18:Math.abs(a+pos-tagX)<57)continue
+    if(vertical){
+     line([a-4,b+pos],[a,b+pos],gridInk)
+     c.textAlign='right';c.fillText(k===2?Y[idx]:verticalValue(idx),a-7,b+pos+4,37)
+    }else{
+     line([a+pos,b-4],[a+pos,b],gridInk)
+     c.textAlign='center';c.fillText((k===1?Y:X)[idx],a+pos,b-8,Math.min(64,w/5))
+    }
+   }
+  }
+  if(axes){
+   c.fillStyle=ink
+   c.fillRect(tagX-24,b-21,48,17);c.fillRect(1,tagY-8,a-5,17)
+   c.fillStyle='#06121d';c.textAlign='center'
+   c.fillText((k===1?Y:X)[i],tagX,b-8,44)
+   c.fillText(k===2?Y[j]:verticalValue(j),(a-3)/2,tagY+4,a-8)
+  }
+  c.beginPath();c.moveTo(a,y);c.lineTo(a+s,y);c.moveTo(x,b);c.lineTo(x,b+t)
+  c.strokeStyle='#051121ae';c.lineWidth=3;c.stroke();c.strokeStyle=ink;c.lineWidth=1;c.stroke()
+  c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.stroke()
+  return (px,py,click)=>{
+   const coordinate=(px-a)*m/s,v=Math.floor((py-b)*l/t)
+   if(coordinate<0||coordinate>=m||v<0||v>=l)return ''
+   // Without density, only the displayed trace centers can be picked.
+   const u=render.step&&render.kind!==2
+    ?Math.min(Math.floor((m-1)/render.step),Math.round((coordinate-.5)/render.step))*render.step
+    :Math.floor(coordinate)
+   const [xx,yy,z]=k===0?[u,A,v]:k===1?[B,u,v]:[u,v,Z]
+   if(click==='inspect')return {j:at(xx,yy),z}
+   if(click){B=xx;A=yy;Z=z;switchTab(0,true)}
+   return describeSample(xx,yy,z)
+  }
+ }
+ const boxes=reviewBoxes()
+ $('planeRender').disabled=fixed
+ $('planeRender').title=fixed?'Fixed attribute scale uses density only':'Vertical sections only. Trace interval is shown in each pane.'
+ if(!boxes.some(([k])=>k===3))syncSliceCursor()
+ if(!exportScale)$('reviewLabel').textContent=boxes.length===2&&boxes[1][0]!==2&&review.layout!==2?'Stacked · narrow':reviewNames[review.layout]
+ reviewTiles=boxes.map(([k,x,y,width,height])=>{
+  const w=width-4,h=height-4
+  c.save();c.translate(x+2,y+2);c.beginPath();c.rect(0,0,w,h);c.clip()
+  c.fillStyle=theme[1];c.fillRect(0,0,w,h)
+  const render={kind:k>=2||fixed?0:[0,1,2,7,5][review.render],spacing:review.spacing,opacity:.9,stroke:.85}
+  let hit
+  if(k===3){
+   c.save();c.translate(0,top);c.beginPath();c.rect(0,0,w,h-top);c.clip()
+   const oldW=W,oldL=L
+   try{
+    W=w;L=h-top
+    scene([image(1),image(0),image(2)])
+    const pick=probe
+    hit=(x,y,click)=>pick(x,y-top,click)
+   }finally{W=oldW;L=oldL;c.restore()}
+  }else hit=drawPlane(k,w,h,render)
+  plate(k,w,h,render.step);c.restore()
+  return {k,x:x+2,y:y+2,w,h,hit}
+ })
+ c.fillStyle=gridInk
+ if(reviewSplit.x)c.fillRect(reviewSplit.x-1,L/2-18,2,36)
+ else c.fillRect(W/2-18,reviewSplit.y-1,36,2)
+ probe=(x,y,click)=>{
+  const t=reviewHit(x,y)
+  if(!t)return ''
+  if(y-t.y<top){
+   if(click==='inspect')return null
+   if(click)openReviewTile(t.k)
+   return 'Enlarge '+titles[t.k]
+  }
+  return t.hit(x-t.x,y-t.y,click)
+ }
+}
+
+const reviewHint='Click to position · Title to enlarge · Wheel to step · F6 layout'
 function sceneModes(){
  const icons=['M2 5l10-3v13L2 18zM7 2l11 4v12L7 14z','M2 5l8-4 8 4v10l-8 4-8-4zM2 5l8 4 8-4M10 9v10','M2 2h16v16H2zM2 10h16M10 2v16','M1 6l9-4 9 4-9 4zM1 10l9 4 9-4M1 14l9 4 9-4']
- return '<div class=sceneModes>'+['Slices','Block','Linked','Volume'].map((name,i)=>
-  '<button title="'+$('mode').options[i].text+'" aria-label="'+name+'" aria-pressed="'+($('mode').selectedIndex===i)+'" onclick="setSceneMode('+i+')"><svg viewBox="0 0 20 20"><path d="'+icons[i]+'"/></svg><span>'+name+'</span></button>').join('')+'</div>'
+ icons.push(reviewGlyphs[0])
+ const names=['Slices','Block','Linked','Volume','Review']
+ return '<div class=sceneModes>'+[4,0,1,2,3].map(i=>{
+  const name=names[i]
+  return '<button title="'+$('mode').options[i].text+'" aria-label="'+name+'" aria-pressed="'+($('mode').selectedIndex===i)+'" onclick="setSceneMode('+i+')"><svg viewBox="0 0 20 20"><path d="'+icons[i]+'"/></svg><span>'+name+'</span></button>'}).join('')+'</div>'
 }
 function setSceneMode(i){$('mode').selectedIndex=i;switchTab(0)}
 function gateBounds(){
@@ -5019,7 +5261,7 @@ function locateBin(x,y){
  const j=at(x,y)
  if(j<0)return say('Missing bin · IL '+Y[y]+' · XL '+X[x])
  linkTrace(j)
- if(tab===0&&![0,2].includes($('mode').selectedIndex))setSceneMode(0)
+ if(tab===0&&![0,2,4].includes($('mode').selectedIndex))setSceneMode(0)
  else switchTab(tab,true)
 }
 $('surveyLocator').onclick=e=>{
