@@ -1,8 +1,14 @@
-# Seis3D 4.28.0 · Survey workstation
+# Seis3D 4.29.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.29.0 · Inspect 3D attribute boundaries
+
+Open a windowed C-order NPY cube with its signed axis sidecar. Choose **View complete inlines in 3D**, move to the first or last inline of a group and open **Process → Attributes → 3D semblance** or **3D discontinuity**. Toggle **Include adjacent source inlines**. The preview marks adjoining rows with their inline and source trace numbers. Excluded rows and true survey edges are labeled separately. [Illustrated example](docs/feature-log/4.29.0.pdf)
+
+After **Apply**, inspect the cursor in **3D volume**. Aperture bins include adjoining traces. Complete samples count only positions where every contributing trace is finite. **Result QC → Save QC JSON** records available and used adjacent inline numbers under `parameters.adjacentInlines` and `parameters.usedInlines` for these group operations and inline slope. The preview shows geometry only. Adjacent samples are read during processing, subject to the 16 MiB decoded margin limit. Output stays within the current group.
 
 ## 4.28.0 · Fixed structural attribute colors
 

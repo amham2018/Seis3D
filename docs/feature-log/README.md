@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.29.0 PDF](4.29.0.pdf) | Preview neighboring traces and verify inline boundaries in Result QC |
 | 2026-12-31 | [4.28.0 PDF](4.28.0.pdf) | Read structural attributes on a fixed scale with explicit data gaps |
 | 2026-12-31 | [4.27.0 PDF](4.27.0.pdf) | Measure discontinuity on ordered lines and separate inlines |
 | 2026-12-31 | [4.26.0 PDF](4.26.0.pdf) | Load Fortran-order NumPy lines and cubes and verify array order |

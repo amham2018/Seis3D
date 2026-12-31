@@ -521,6 +521,13 @@ function recordResult(selected,opt,dt,engine,threshold){
    selected===14?'3 × 1':'3 × 3'
   if(selected===15)parameters.aperture='1 × 3 crossline slope'
   parameters.extraInlines=opt.margins?.rows.length||0
+  if(D.inlineCount&&(selected===11||selected===18||selected===14)){
+   const plan=inlineMargins(D)
+   if(plan){
+    parameters.adjacentInlines=plan.rows.map(marginLabel)
+    parameters.usedInlines=opt.margins?parameters.adjacentInlines.slice():[]
+   }
+  }
  }
  const vertical=D.depthStep?{unit:'m',step:D.depthStep,origin:D.depthOrigin??0}:
   D.dt?{unit:'ms',step:D.dt,origin:originTime}:{unit:'sample',step:1,origin:0}
@@ -612,10 +619,12 @@ async function resultPanel(){
  })
  const {traces,samplesPerTrace,vertical}=method.scope
  $('resultMethod').textContent=processLabel+' · '+count(traces)+' traces × '+count(samplesPerTrace)+' samples · Step '+vertical.step+' '+vertical.unit
+ const {adjacentInlines,usedInlines}=method.parameters
+ if(adjacentInlines)$('resultMethod').textContent+=' · Adjacent IL '+(usedInlines.length?usedInlines.join(', '):'excluded ('+adjacentInlines.join(', ')+')')
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.28.0',layer:'B',...method,statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.29.0',layer:'B',...method,statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -631,6 +640,13 @@ function inlineMargins(d){
  if(offset+count<total)rows.push(offset+count)
  const bytes=rows.length*X.length*d.n*4
  return {source,start,stride,offset,total,fmt,little,rows,bytes,descending:d.options.axes.inline[1]<0}
+}
+function marginLabel(row){
+ const [origin,step]=D.options.axes.inline
+ return origin+step*(row/X.length)
+}
+function adjoiningRow(plan,low){
+ return plan.rows.find(row=>((row<plan.offset)!==plan.descending)===low)
 }
 async function readMargins(plan,width,n,traceCount){
  const {source,start,stride,offset,total,fmt,little,rows,bytes,descending}=plan
@@ -1354,30 +1370,43 @@ function kernelFor(selected){
 }
 function showAperture(selected){
  const el=$('aperture')
- el.hidden=!lineAttribute(selected)&&selected!==18
+ el.hidden=kernelFor(selected)!==11
  if(el.hidden)return
  const line=lineAttribute(selected)
  if(!volume&&!line){el.textContent='A regular poststack volume is required.';return}
  const x=volume?B:trace,y=volume?A:0
  const start=line?0:-1,end=line?0:1
  const table=document.createElement('table')
- table.setAttribute('aria-label','Loaded traces at cursor')
+ const plan=line?null:inlineMargins(D)
+ const include=$('useMargins')?.checked
+ table.setAttribute('aria-label','Source traces at cursor')
  const header=table.insertRow()
  header.insertCell().textContent=volume?'IL / XL':'Order'
  for(let i=-1;i<=1;i++)header.insertCell().textContent=volume?X[x+i]??'—':['Previous','Current','Next'][i+1]
  for(let j=start;j<=end;j++){
   const row=table.insertRow()
-  row.insertCell().textContent=volume?Y[y+j]??'—':'Trace'
+  const outside=plan&&Y[y+j]===undefined
+  const adjacent=outside?adjoiningRow(plan,y+j<0):undefined
+  const label=row.insertCell()
+  label.textContent=volume?Y[y+j]??'—':'Trace'
+  if(outside){
+   label.textContent=adjacent===undefined?'Survey edge':marginLabel(adjacent)+(include?' · Adjacent':' · Excluded')
+   if(adjacent!==undefined&&include)row.className='adjacentRow'
+  }
   for(let i=-1;i<=1;i++){
    const k=x+i
    const id=volume?(k<0||k>=X.length?-1:at(k,y+j)):k
    const cell=row.insertCell()
    cell.textContent=id>=0&&id<D.count?sourceId(id):'—'
+   if(adjacent!==undefined&&include&&k>=0&&k<X.length){
+    // G maps sorted crosslines back to the source column, including descending XL.
+    cell.textContent=adjacent+G[k]%X.length+1
+   }
    if(!i&&!j)cell.className='centerBin'
   }
  }
  const title=document.createElement('h3')
- title.textContent='Source traces at cursor · Loaded window only'
+ title.textContent='Source traces at cursor'
  el.replaceChildren(title,table)
 }
 // A centered gate covers 2r sample intervals and includes 2r+1 sample centers.
@@ -1546,6 +1575,7 @@ function processPanel(attributes=false,preferred=null){
   $('attr').value=e.target.dataset.method
   warn('');attributeControls()
  }
+ if($('useMargins'))$('useMargins').onchange=()=>showAperture(num('attr'))
  $('attr').onchange=attributeControls
  attributeControls()
 }
@@ -1757,8 +1787,7 @@ function applyProcess(){
   newClip=clip=opt.attr===13?180:percentClip(processed,p)
   recordResult(selected,opt,dt,data.engine,newClip)
   if(opt.attr===14&&opt.margins){
-   const [origin,step]=d.options.axes.inline
-   slopeMargins.set(processed,opt.margins.rows.map(row=>origin+step*(row/X.length)))
+   slopeMargins.set(processed,opt.margins.rows.map(marginLabel))
   }
   if(opt.minBins)semblanceResults.set(processed,{line:opt.line,radius:opt.radius,minBins:opt.minBins,minValid:opt.minValid,margin:data.margin})
   delete $('linkedReadout').dataset.summary
@@ -2216,8 +2245,16 @@ function syncSliceCursor(){
     if(offsets.every(base=>Number.isFinite(base<D.values.length?D.values[base+z]:qc.margin.samples[base-D.values.length+z])))complete++
    }
    const required=Math.max(1,Math.ceil((end-start)*qc.minValid/100))
-   row('Loaded bins',offsets.length+(qc.line?' / 3':' / 9'))
+   row(qc.margin?'Aperture bins':'Loaded bins',offsets.length+(qc.line?' / 3':' / 9'))
    if(qc.margin)row('Outside group',offsets.filter(base=>base>=D.values.length).length)
+   if(!qc.line&&D.inlineCount&&(A===0||A===Y.length-1)){
+    const plan=inlineMargins(D)
+    if(plan){
+     const adjacent=adjoiningRow(plan,A===0)
+     if(adjacent===undefined)row('Boundary','Survey edge')
+     else row(qc.margin?'Adjacent inline':'Excluded inline',marginLabel(adjacent))
+    }
+   }
    row('Minimum bins',qc.minBins)
    row('Complete',complete+' / '+(end-start))
    row('Required',required+(required===1?' sample':' samples'))
@@ -2946,7 +2983,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.28.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.29.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3397,7 +3434,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.28.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.29.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

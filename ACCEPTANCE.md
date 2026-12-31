@@ -177,3 +177,7 @@ Run `python test_margins.py` and `python test_semblance.py`. The offline synthet
 Run `python test_slope_margins.py` and `python test_slope.py`. Compare eight boundary traces in each of two 300,600-trace annotated NPY fixtures with NumPy Pearson correlations and parabolic interpolation (rtol 1e−5, atol 1e−6). Verify both signs of inline numbering, descending crosslines, depth and time, trace identity, missing data, survey ends and short gates. Compare a two-row middle group to a full four-row calculation, including the mask when adjoining rows are unavailable.
 
 The offline workbench check compares RMS AGC and both spatial attributes with direct NumPy gates at 1e-6 relative or absolute tolerance respectively. It also checks an ordered synthetic line, row edges, missing samples, zero energy and layer switching.
+
+## 4.29.0 · Adjacent inline provenance
+
+Run `python test_margins.py` on the 4.17 fixture. Verify exact adjacent source IDs on both sides of the middle group, excluded and survey-edge labels, cursor coverage and the downloaded QC record. Compare all 12,024 discontinuity samples on the two middle-group boundaries with Float64 residual energy divided by total energy at 60% completeness. Require matching blank masks and absolute error at most 1e−6. Run `python test_slope_margins.py` to check inline slope.

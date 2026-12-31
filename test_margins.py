@@ -10,7 +10,7 @@ import numpy as np
 from playwright.sync_api import sync_playwright
 
 
-def reference(cube,row):
+def reference(cube,row,discontinuity=False):
     result=np.full(cube.shape[1:],np.nan)
     if row in (0,len(cube)-1):
         return result
@@ -18,12 +18,17 @@ def reference(cube,row):
     windows=np.lib.stride_tricks.sliding_window_view(stripe,3,axis=1)
     good=np.isfinite(windows).all(axis=(0,3))
     num=np.where(good,windows.sum(axis=(0,3))**2,0)
+    if discontinuity:
+        # Residual energy after removing the instantaneous nine-trace mean.
+        diff=windows-windows.mean(axis=(0,3),keepdims=True)
+        num=np.where(good,9*(diff**2).sum(axis=(0,3)),0)
     den=np.where(good,9*(windows**2).sum(axis=(0,3)),0)
     for z in range(cube.shape[-1]):
         gate=slice(max(z-2,0),z+3)
         power=den[:,gate].sum(1)
         np.divide(num[:,gate].sum(1),power,out=result[1:-1,z],
-                  where=(power>0)&np.isfinite(stripe[1,1:-1,z]))
+                  where=(power>0)&np.isfinite(stripe[1,1:-1,z])&
+                  (good[:,gate].mean(1)>=(.6 if discontinuity else 0)))
     return result
 
 
@@ -55,17 +60,23 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     def capture(i):
         if os.getenv('SEIS3D_LOG_DIR'):
             page.wait_for_timeout(300)
-            page.screenshot(path=Path(os.environ['SEIS3D_LOG_DIR'])/f'margin417{i}.png')
+            page.screenshot(path=Path(os.environ['SEIS3D_LOG_DIR'])/f'margin429{i}.png')
 
-    def process(enabled=True,shot=False):
+    def process(enabled=True,shot=False,disc=False):
         ev('processPanel(true)')
-        page.select_option('#attr','11')
+        page.select_option('#attr','18' if disc else '11')
+        if disc:
+            page.fill('#minComplete','60')
         page.fill('#windowRadius','2')
         page.fill('#minBins','9')
         assert page.is_checked('#useMargins')
         if not enabled:
             page.uncheck('#useMargins')
+            assert '3202 · Excluded' in page.inner_text('#aperture')
+            assert not page.locator('.adjacentRow').count()
         if shot:
+            assert page.locator('.adjacentRow td').all_text_contents()==[
+                '3202 · Adjacent','200101','200100','200099']
             capture(0)
         ev('applyProcess()')
         wait('!processor')
@@ -83,6 +94,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
             process(False)
             assert ev('Number.isNaN(amp(at(B,A),Z))')
             assert '6 / 9' in page.inner_text('#linkedReadout')
+            assert 'Excluded inline' in page.inner_text('#linkedReadout')
+            assert ev('resultMethods.get(backup).parameters.usedInlines')==[]
         process(shot=first==400)
         for row in [first,first+1,first+399]:
             values=ev('r=>Array.from(processed.slice(r*501*12,(r+1)*501*12))',row-first)
@@ -91,9 +104,36 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         if first==400:
             ev('setTheme(8);paint()')
             text=page.inner_text('#linkedReadout')
-            assert '9 / 9' in text and '1 / 5' in text and 'Outside group' in text,text
+            assert '9 / 9' in text and '1 / 5' in text and 'Aperture bins' in text and 'Outside group' in text,text
             assert ev('[Y[A],X[B],sourceId(trace)]')==[3200,1400,400*501+201]
+            assert 'Adjacent inline' in text and '3202' in text
             capture(1)
+            ev('A=0;B=150;Z=5;paint()')
+            page.set_viewport_size(dict(width=1200,height=760))
+            process(disc=True)
+            for row in (400,799):
+                actual=ev('r=>Array.from(processed.slice(r*501*12,(r+1)*501*12))',row-first)
+                np.testing.assert_allclose(np.array(actual,float).reshape(501,12),
+                                           reference(cube,row,True),rtol=0,atol=1e-6)
+            assert '2400' in page.inner_text('#linkedReadout')
+            ev('resultPanel()')
+            page.wait_for_function("!$('saveResult').disabled")
+            assert '3202, 2400' in page.inner_text('#resultMethod')
+            with page.expect_download() as dl:
+                page.click('#saveResult')
+            params=json.loads(dl.value.path().read_text())['parameters']
+            assert params['usedInlines']==params['adjacentInlines']==[3202,2400]
+            ev('closeLab();processPanel(true,18)')
+            assert page.locator('.adjacentRow td').all_text_contents()==[
+                '2400 · Adjacent','401152','401151','401150']
+            capture(2)
+            ev('setTheme(0)')
+            capture(3)
+            ev('closeLab()')
+        else:
+            ev('A=' + ('399' if first==0 else '0') + ';switchTab(0);processPanel(true,11)')
+            assert 'Survey edge' in page.inner_text('#aperture')
+            ev('closeLab()')
         print('Verified source rows',first,first+399,flush=True)
     assert ev("""async()=>{
       const n=2049,width=2048,stride=n*4,total=width*4
