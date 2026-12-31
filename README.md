@@ -1,8 +1,18 @@
-# Seis3D 4.39.0 · Survey workstation
+# Seis3D 4.40.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.40.0 · Linked amplitude review
+
+**3D volume → Slices, Block, Linked or Volume** switches the display directly. The grid locator follows the selected sample. Click a bin or use the arrow keys to move the intersection. The preview samples up to 480 × 320 cells in grid order. It is a navigation aid without geographic projection. The 3D orientation marker follows grid axes. Display properties now dock separately from 1180 CSS pixels in supported layouts.
+
+**Section → Inspect** keeps the section open on a click. Pick mode and Shift-click retain priority. Click the waveform under **Trace gate** or focus it and use the arrow keys. Set a radius of 0–500 samples. The centered gate clips to the trace ends. RMS and absolute peak use finite samples before display gain and polarity, with the valid count shown. The auto-scaled waveform and measurements follow the primary survey's active original or processed buffer, independently of any comparison overlay.
+
+**3D volume → RMS map** replaces the linked horizontal slice with the root mean square across that gate at each loaded bin. Select a map position to compare both vertical sections and its trace. The independent color key spans zero to the current maximum and rescales when the gate changes. Missing bins or any nonfinite gate sample appear gray. Toggle RMS map again to return to the sample slice. The grid locator always shows the sample slice.
+
+The map uses CPU computation on up to 1.5 million grid cells and 24 million sample visits per gate. Above either limit the display falls back to the sample slice. Mixed timing and variable lengths are excluded. Gate settings are session controls. The map does not replace survey samples or create an exportable attribute volume. [Illustrated guide](docs/feature-log/4.40.0.pdf)
 
 ## 4.39.0 · Selective horizon recovery
 
@@ -220,7 +230,7 @@ Open **Setup → Interface → Workspace layout**. Preview a layout and adjust i
 | B · Focus | Vertical icon rail | Explorer initially hidden on wide screens. Press F9 to toggle it. |
 | C · Engineering ribbon | Larger icons over labels | Horizontal slice strip and left-side properties |
 
-At widths below 1280 CSS pixels, the explorer holds display properties. Use F9 on desktop to reopen it. Phones use a horizontal command bar. Labels can collapse or scroll on narrow screens. **Find command** (Ctrl+K or Command+K) searches the menus. Type `process attr` and press Enter to open Generate attributes. Enter activates the first enabled match.
+At widths below 1180 CSS pixels, the explorer holds display properties. Use F9 on desktop to reopen it. Phones use a horizontal command bar. Labels can collapse or scroll on narrow screens. **Find command** (Ctrl+K or Command+K) searches the menus. Type `process attr` and press Enter to open Generate attributes. Enter activates the first enabled match.
 
 ## 4.6.0 · Reflector slopes
 
@@ -234,7 +244,7 @@ Choose a radius of 3–64 samples and L of 2–12. Work is capped at 300 million
 
 ## 4.5.0 · Desktop panes and installed window layout
 
-On displays at least 1280 CSS pixels wide, **Window → Hide display properties** (F8) and **Hide survey explorer** (F9) control opposite panes. Drag a pane edge or focus it and use the arrow keys. Double-click the right divider to restore its width. The left divider resets both panes. **Window → Reset pane layout** restores both panes. Pane settings stay in the browser profile. Narrower windows keep display controls with the survey explorer.
+On displays at least 1180 CSS pixels wide, **Window → Hide display properties** (F8) and **Hide survey explorer** (F9) control opposite panes. Drag a pane edge or focus it and use the arrow keys. Double-click the right divider to restore its width. The left divider resets both panes. **Window → Reset pane layout** restores both panes. Pane settings stay in the browser profile. Narrower windows keep display controls with the survey explorer.
 
 Open **App** to check installation and offline readiness. Installed browsers supporting Window Controls Overlay can show the active survey beside the application name in a draggable title bar. The regular standalone window remains available on other hosts. [Illustrated desktop guide](docs/feature-log/4.5.0.pdf) includes simulated title-bar examples. Native Windows controls and display scaling await device validation.
 

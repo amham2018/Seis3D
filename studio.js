@@ -14,6 +14,7 @@ function intervalConflict(j){
  return D.binaryDt>0&&us>0&&Math.abs(us-D.binaryDt*1000)>1e-6
 }
 function prepare(d){
+ gateCache=null;locatorCache=null;mapGate=false;trackSection=false
  gatherSelection='';receiverSelection=false
  stopProcessor();clearInterval(shotTimer);shotTimer=null;if(gpu){gpu.source=null;gpu.mask=null}
  processed=overlayData=stats=fold=backup=null;pipeline='';undo=[];picks=horizons[0].values;pathIds=[];order=0;showProcessed=true
@@ -696,7 +697,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.39.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.40.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -2653,45 +2654,88 @@ function sceneCursor(parts,center){
 }
 function linked(){
  const fixed=!$('structureKey').hidden
- if(fixed)c.imageSmoothingEnabled=false
  const nx=X.length,ny=Y.length,n=D.n,w=W/2-60,h=L/2-65,j=syncSliceCursor()
  if(w<80||h<40){label('Enlarge viewport for linked slices',10,30);return}
- function caption(text,x,y){
-  c.fillStyle=theme[6];c.textAlign='left';c.font='12px monospace'
-  c.fillText(text,x,y,w+20)
+ const surface=mapGate&&!D.variable&&!timingIssue&&!D.preview?gateSurface():null
+ const cursor=theme[7]?'#b34a00':'#ffc35c'
+ function title(k,text,detail){
+  const x=k%2*W/2,y=Math.floor(k/2)*L/2
+  c.fillStyle=theme[2];c.fillRect(x,y,W/2,30)
+  c.fillStyle=theme[6];c.fillRect(x+9,y+8,3,14)
+  c.font='600 13px '+uiFonts[uiState.font];c.textAlign='left';c.fillStyle=theme[4]
+  c.fillText(text,x+20,y+20,k===2&&surface?Math.max(50,w-94):w+18)
+  if(c.measureText(text).width+detail.length*7.4<w+15)label(detail,x+W/2-12,y+20,undefined,'right')
+ }
+ function ticks(a,b,size,len,vertical,format){
+  const steps=Math.min(len-1,Math.max(1,Math.floor(size/(vertical?59:90))))
+  for(let k=0;k<=steps;k++){
+   const i=steps?Math.round(k*(len-1)/steps):0,p=size*(i+.5)/len
+   if(vertical){
+    c.fillStyle=theme[5];c.font='10px monospace';c.textAlign='right'
+    c.fillText(format(i),a-5,b+p+3,30)
+    line([a-3,b+p],[a,b+p],theme[5])
+   }else{
+    label(format(i),a+p,b+h+16,undefined,'center')
+    line([a+p,b+h],[a+p,b+h+4],theme[5])
+   }
+  }
  }
  const tiles=[
   ['Inline '+Y[A],nx,n,(x,z)=>amp(at(x,A),z),(x,z)=>[x,A,z],B,Z],
   ['Crossline '+X[B],ny,n,(y,z)=>amp(at(B,y),z),(y,z)=>[B,y,z],A,Z],
-  [slicePosition(Z),nx,ny,(x,y)=>amp(at(x,y),Z),(x,y)=>[x,y,Z],B,A]
+  [surface?(w<200?'RMS':'RMS · '+gateText(surface.a,surface.b)):slicePosition(Z),nx,ny,
+   (x,y)=>surface?surface.data[y*nx+x]/(surface.max||1):amp(at(x,y),Z),(x,y)=>[x,y,Z],B,A]
  ]
- tiles.forEach(([name,u,v,get,loc,i,j],k)=>{
-  let a=36+k%2*W/2,b=40+Math.floor(k/2)*L/2
-  caption(name,a,b-12);c.drawImage(raster(u,v,get,fixed),a,b,w,h)
-  let x=a+w*(i+.5)/u,y=b+h*(j+.5)/v
-  line([x,b],[x,b+h],theme[6]);line([a,y],[a+w,y],theme[6])
+ tiles.forEach(([name,u,v,get,loc,i,t],k)=>{
+  const a=36+k%2*W/2,b=40+Math.floor(k/2)*L/2,mapped=k===2&&surface
+  title(k,name,mapped?'':k===2?'XL / IL':(k?'IL':'XL')+' / '+verticalTitle())
+  if(mapped){
+   const end=a+w+10,span=Math.min(68,w*.16)
+   for(let p=0;p<span;p++){
+    c.fillStyle='rgb('+structureLut[Math.round(p*1023/span)]+')';c.fillRect(end-span-60+p,b-28,1,7)
+   }
+   label('0',end-span-65,b-20,undefined,'right')
+   label(+surface.max.toPrecision(3),end,b-20,undefined,'right')
+   if(w<200){c.fillStyle=theme[2];c.fillRect(a+33,b-40,w-10,30);label('0–'+(+surface.max.toPrecision(3)),end,b-20,undefined,'right')}
+  }
+  c.imageSmoothingEnabled=!(fixed||mapped)
+  c.drawImage(raster(u,v,get,!!mapped||fixed),a,b,w,h)
+  ticks(a,b,w,u,false,k===1?i=>Y[i]:i=>X[i])
+  ticks(a,b,h,v,true,k===2?i=>Y[i]:verticalValue)
+  let x=a+w*(i+.5)/u,y=b+h*(t+.5)/v
+  c.save()
+  c.strokeStyle='#07121e99';c.lineWidth=2.5;c.beginPath();c.moveTo(x,b);c.lineTo(x,b+h);c.moveTo(a,y);c.lineTo(a+w,y);c.stroke()
+  c.lineWidth=1;c.strokeStyle='#ffca62';c.stroke()
+  c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.stroke();c.restore()
  })
  const x=W/2+36,y=L/2+40,sampleX=k=>x+(k+.5)*w/n
- caption(j<0?'Missing bin':'Source trace '+sourceId(j),x,y-12)
+ title(3,j<0?'Missing bin':'Trace '+sourceId(j),j<0?'':sampleQuantity()+' '+sliceAmplitude(j,Z))
  if(j>=0){
-  if(fixed){
-   for(const v of [0,.5,1]){
-    const level=y+h*(.98-.96*v)
-    line([x,level],[x+w,level],halo)
-    label(String(v),x-5,level+4,theme[5],'right')
+  const [lo,hi]=gateBounds()
+  c.fillStyle=mix(theme[1],theme[6],.14)
+  c.fillRect(x+w*lo/n,y,w*(hi-lo+1)/n,h)
+  for(let i=0;i<=4;i++){
+   const level=y+h*i/4
+   line([x,level],[x+w,level],i===2?gridInk:halo)
+   if(i%2===0){
+    c.fillStyle=theme[5];c.font='10px monospace';c.textAlign='right'
+    c.fillText(fixed?1-i/4:+((1-i/2)*limit*($('flip').checked?-1:1)).toPrecision(3),x-4,level+3,30)
    }
-  }else line([x,y+h/2],[x+w,y+h/2])
+   line([x+w*i/4,y],[x+w*i/4,y+h],halo)
+  }
+  ticks(x,y,w,n,false,verticalValue)
   c.strokeStyle=theme[6];c.beginPath()
   let connected=false
   for(let k=0;k<n;k++){
    const v=amp(j,k)
    if(!Number.isFinite(v)){connected=false;continue}
-   c[connected?'lineTo':'moveTo'](sampleX(k),y+h/2-(fixed?2*v-1:Math.max(-1,Math.min(1,v/limit)))*h*.48)
+   const q=fixed?2*v-1:Math.max(-1,Math.min(1,v/limit))*($('flip').checked?-1:1)
+   c[connected?'lineTo':'moveTo'](sampleX(k),y+h*(1-q)/2)
    connected=true
   }
-  c.stroke();line([sampleX(Z),y],[sampleX(Z),y+h],'#ffa052')
-  caption('Sample '+Z+' · '+(semblanceResults.has(processed)?sampleQuantity():'Amp')+' '+sliceAmplitude(j,Z),x,y+h+18)
- }else caption('Choose a populated cell',x,y+25)
+  c.stroke();line([sampleX(Z),y],[sampleX(Z),y+h],cursor)
+ }else label('Choose a populated cell',x,y+25)
+ line([W/2,0],[W/2,L],gridInk);line([0,L/2],[W,L/2],gridInk)
  probe=(x,y,click)=>{
   const k=+(x>=W/2)+2*(y>=L/2),fx=(x%(W/2)-36)/w,fy=(y%(L/2)-40)/h
   if(fx<0||fy<0||fx>=1||fy>=1||k===3&&j<0)return ''
@@ -2699,6 +2743,7 @@ function linked(){
   const [xx,yy,z]=tile?tile[4](Math.floor(fx*tile[1]),Math.floor(fy*tile[2])):[B,A,Math.floor(fx*n)]
   if(click==='inspect')return {j:at(xx,yy),z}
   if(click){B=xx;A=yy;Z=z;switchTab(0)}
+  if(k===2&&surface)return 'IL '+Y[yy]+' · XL '+X[xx]+' · RMS '+gateNumber(surface.data[yy*nx+xx])+' · '+gateText(surface.a,surface.b)
   return describeSample(xx,yy,z)
  }
 }
@@ -3332,7 +3377,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.39.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.40.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3783,7 +3828,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.39.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.40.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -4415,4 +4460,179 @@ function planMask(plan,text){
  let count=0
  for(let i=0;i<nx;i++){if(i)columns[i]+=columns[i-1];if(columns[i])count++}
  return {rows,columns,total,expected:[lines,count],rings,original,registration}
+}
+// Gate calculations use the primary survey's active buffer before display gain.
+let trackSection=false,gateRadius=12,mapGate=false,gateCache=null
+function sceneModes(){
+ const icons=['M2 5l10-3v13L2 18zM7 2l11 4v12L7 14z','M2 5l8-4 8 4v10l-8 4-8-4zM2 5l8 4 8-4M10 9v10','M2 2h16v16H2zM2 10h16M10 2v16','M1 6l9-4 9 4-9 4zM1 10l9 4 9-4M1 14l9 4 9-4']
+ return '<div class=sceneModes>'+['Slices','Block','Linked','Volume'].map((name,i)=>
+  '<button title="'+$('mode').options[i].text+'" aria-label="'+name+'" aria-pressed="'+($('mode').selectedIndex===i)+'" onclick="setSceneMode('+i+')"><svg viewBox="0 0 20 20"><path d="'+icons[i]+'"/></svg><span>'+name+'</span></button>').join('')+'</div>'
+}
+function setSceneMode(i){$('mode').selectedIndex=i;switchTab(0)}
+function gateBounds(){
+ return [Math.max(0,Z-gateRadius),Math.min(D.n-1,Z+gateRadius)]
+}
+function traceGate(values,j,n,start,end){
+ let sum=0,count=0,peak=0
+ if(j>=0)for(let k=j*n+start;k<=j*n+end;k++){
+  const value=values[k]
+  if(!Number.isFinite(value))continue
+  sum+=value*value;count++;peak=Math.max(peak,Math.abs(value))
+ }
+ return {count,rms:count?Math.sqrt(sum/count):NaN,peak:count?peak:NaN}
+}
+function gateUnit(){return depthVelocity?' ≈m':D.depthStep?' m':D.dt?' ms':' samples'}
+function gateText(a,b){return verticalValue(a)+'–'+verticalValue(b)+gateUnit()}
+function gateNumber(v){return Number.isFinite(v)?String(+v.toPrecision(5)):'—'}
+function gateSurface(){
+ const [a,b]=gateBounds(),values=processed||D.values
+ if(G.length>1500000||G.length*(b-a+1)>24000000)return null
+ if(gateCache&&gateCache.grid===G&&gateCache.values===values&&gateCache.a===a&&gateCache.b===b)return gateCache
+ const data=new Float32Array(G.length)
+ let max=0
+ for(let i=0;i<G.length;i++){
+  const {rms,count}=traceGate(values,G[i],D.n,a,b)
+  // Never compare partially populated gates with complete gates on the map.
+  data[i]=count===b-a+1?rms:NaN
+  if(Number.isFinite(data[i]))max=Math.max(max,data[i])
+ }
+ return gateCache={grid:G,values,a,b,data,max}
+}
+function drawTraceGate(){
+ if($('traceDock').hidden)return
+ const j=volume&&(tab===0||tab===1&&[0,1,4].includes(sectionType))?at(B,A):trace
+ const [a,b]=gateBounds(),values=processed||D.values
+ const {count,rms,peak}=traceGate(values,j,D.n,a,b)
+ $('gateSource').textContent=j>=0?'#'+sourceId(j):'Missing bin'
+ $('gateRms').textContent=gateNumber(rms)
+ $('gatePeak').textContent=gateNumber(peak)
+ $('gateValid').textContent=count+' / '+(b-a+1)
+ $('gateCenter').textContent=Z
+ $('traceIntervalText').textContent=(processed?'Result':'Original')+' · '+gateText(a,b)
+ if(gateCache&&gateCache.values!==values)gateCache=null
+ const activeMap=mapGate&&tab===0&&$('mode').selectedIndex===2
+ if($('quickRms'))$('quickRms').setAttribute('aria-pressed',String(activeMap))
+ $('rmsSurfaceToggle').hidden=!volume
+ $('rmsSurfaceToggle').setAttribute('aria-pressed',String(activeMap))
+ $('rmsSurfaceToggle').textContent=activeMap?'Return to sample slice':'Show RMS map'
+ $('gateError').textContent=activeMap?(gateSurface()?'Gray = missing or incomplete gate.':'Limit exceeded. Reduce the radius or open a smaller grid. Showing the sample slice.') :''
+ const el=$('gateWave'),w=el.clientWidth,h=el.clientHeight
+ if(!w||!h)return
+ el.setAttribute('aria-valuemax',D.n-1);el.setAttribute('aria-valuenow',Z)
+ const d=Math.min(2,devicePixelRatio),ctx=el.getContext('2d')
+ el.width=w*d;el.height=h*d;ctx.scale(d,d)
+ ctx.fillStyle=mix(theme[1],theme[6],.22);ctx.fillRect(a*w/D.n,0,Math.max(1,(b-a+1)*w/D.n),h)
+ ctx.fillStyle=gridInk;ctx.fillRect(0,h/2,w,1)
+ if(j<0)return
+ const start=j*D.n
+ let max=0,pen=false
+ for(let i=0;i<D.n;i++)if(Number.isFinite(values[start+i]))max=Math.max(max,Math.abs(values[start+i]))
+ ctx.strokeStyle=theme[6];ctx.beginPath()
+ for(let i=0;i<D.n;i++){
+  const v=values[start+i]
+  if(!Number.isFinite(v)){pen=false;continue}
+  ctx[pen?'lineTo':'moveTo']((i+.5)*w/D.n,h*(.5-.45*v/(max||1)))
+  pen=true
+ }
+ ctx.stroke();ctx.fillStyle=theme[7]?'#ae4900':'#ffb446';ctx.fillRect((Z+.5)*w/D.n,0,1.5,h)
+}
+function gateLocate(z){
+ z=Math.max(0,Math.min(D.n-1,z))
+ if($('rZ'))moveAxis('Z',z)
+ else{Z=z;paint()}
+}
+$('gateWave').onclick=e=>gateLocate(Math.floor(e.offsetX*D.n/e.currentTarget.clientWidth))
+$('gateWave').onkeydown=e=>{
+ const target={ArrowLeft:Z-1,ArrowRight:Z+1,ArrowDown:Z-1,ArrowUp:Z+1,Home:0,End:D.n-1}[e.key]
+ if(target!=null){e.stopPropagation();e.preventDefault();gateLocate(target)}
+}
+$('gateRadius').onchange=e=>{
+ const field=e.target
+ if(field.validity.valid&&Number.isInteger(field.valueAsNumber))gateRadius=field.valueAsNumber
+ field.value=gateRadius;paint()
+}
+$('rmsSurfaceToggle').onclick=()=>{
+ mapGate=!(mapGate&&tab===0&&$('mode').selectedIndex===2)
+ if(!mapGate)gateCache=null
+ setSceneMode(2)
+}
+function sectionPlate(a,b,w,h,m,n,id,k,flat,line2D){
+ const title=['Inline '+Y[A],'Crossline '+X[B],'Shot gather','Trace section',slicePosition(Z),'Random line'][k]
+ const axis=line2D?'CDP / trace':['Crossline','Inline','Channel','Trace','Crossline','Line'][k]
+ const top=Math.max(0,b),bottom=Math.min(L,b+h)
+ c.save()
+ if(zoom===1&&V===1&&dx===0&&dy===0&&W>340){
+  c.fillStyle=theme[2];c.fillRect(0,0,W,33)
+  c.fillStyle=theme[6];c.fillRect(12,9,3,15)
+  c.fillStyle=theme[4];c.font='600 13px '+uiFonts[uiState.font];c.textAlign='left'
+  c.fillText(title,23,22,W*.43)
+  label(axis+'  /  '+(flat?'Inline':verticalTitle()),W-16,22,undefined,'right')
+  const count=Math.min(40,Math.max(5,5*Math.floor(w/95)))
+  for(let i=0;i<=count;i++){
+   const x=a+w*i/count
+   line([x,b],[x,b-(i%(count/5)?4:8)],gridInk)
+  }
+  for(let i=0;i<=25;i++){
+   const y=b+h*i/25
+   line([a-(i%5?4:8),y],[a,y],gridInk)
+   line([a+w,y],[a+w+(i%5?4:8),y],gridInk)
+  }
+  label(m+' × '+n+'  ·  '+sampleQuantity(),a,L-23)
+  if(W>650)label(trackSection?'Inspect  ·  click to position':flat?'Click for trace':'Click for trace  ·  Shift-click to pick',a+w,L-23,theme[5],'right')
+ }
+ if(trackSection){
+  let i=k===0||flat?B:k===1?A:-1
+  if(i<0)for(let p=0;p<m;p++)if(id(p,0)===trace){i=p;break}
+  const x=a+w*(i+.5)/m,y=b+h*((flat?A:Z)+.5)/n
+  if(i>=0&&top<bottom){
+   c.beginPath();c.rect(a,b,w,h);c.clip()
+   c.strokeStyle='#142336';c.lineWidth=2.5;c.beginPath()
+   c.moveTo(x,top);c.lineTo(x,bottom);c.moveTo(a,y);c.lineTo(a+w,y);c.stroke()
+   c.strokeStyle='#ffc155';c.lineWidth=1;c.stroke()
+  }
+ }
+ c.restore()
+}
+// This thumbnail uses grid indices. It is not a projected survey map.
+let locatorCache=null
+function drawLocator(){
+ const el=$('surveyLocator')
+ if(locatorCache&&locatorCache.values!==(processed||D.values))locatorCache=null
+ $('locatorGroup').hidden=!volume||D.preview||![0,1].includes(tab)||tab===1&&![0,1,4].includes(sectionType)
+ if($('locatorGroup').hidden||!el.clientWidth)return
+ const nx=X.length,ny=Y.length,values=processed||D.values
+ const fixed=!$('structureKey').hidden
+ const key=[Z,limit,$('palette').selectedIndex,$('flip').checked,fixed,JSON.stringify(ramps[$('palette').selectedIndex])].join('/')
+ if(!locatorCache||locatorCache.values!==values||locatorCache.grid!==G||locatorCache.key!==key){
+  const m=Math.min(nx,480),n=Math.min(ny,320)
+  const image=raster(m,n,(i,k)=>amp(at(Math.floor((i+.5)*nx/m),Math.floor((k+.5)*ny/n)),Z),fixed)
+  locatorCache={values,grid:G,key,image}
+ }
+ const w=el.clientWidth,h=el.clientHeight,d=Math.min(2,devicePixelRatio)
+ el.width=w*d;el.height=h*d
+ const ctx=el.getContext('2d')
+ ctx.scale(d,d);ctx.imageSmoothingEnabled=false;ctx.drawImage(locatorCache.image,0,0,w,h)
+ const x=(B+.5)*w/nx,y=(A+.5)*h/ny
+ ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.moveTo(x,0);ctx.lineTo(x,h)
+ ctx.strokeStyle='#152536';ctx.lineWidth=3;ctx.stroke()
+ ctx.strokeStyle='#ffd262';ctx.lineWidth=1;ctx.stroke()
+ $('locatorCaption').textContent='IL '+Y[A]+'   XL '+X[B]
+ $('locatorDepth').textContent=verticalValue(Z)+gateUnit()
+}
+function locateBin(x,y){
+ x=Math.max(0,Math.min(X.length-1,x));y=Math.max(0,Math.min(Y.length-1,y))
+ const j=at(x,y)
+ if(j<0)return say('Missing bin · IL '+Y[y]+' · XL '+X[x])
+ linkTrace(j)
+ if(tab===0&&![0,2].includes($('mode').selectedIndex))setSceneMode(0)
+ else switchTab(tab,true)
+}
+$('surveyLocator').onclick=e=>{
+ const el=e.currentTarget
+ locateBin(Math.floor(e.offsetX*X.length/el.clientWidth),Math.floor(e.offsetY*Y.length/el.clientHeight))
+}
+$('surveyLocator').onkeydown=e=>{
+ if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key))return
+ e.stopPropagation();e.preventDefault()
+ locateBin(B+(e.key==='ArrowRight')-(e.key==='ArrowLeft'),A+(e.key==='ArrowDown')-(e.key==='ArrowUp'))
 }

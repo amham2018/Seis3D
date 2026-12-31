@@ -459,7 +459,7 @@ const syncDesktop=(()=>{
   if(persist)storeDock()
  }
  function toggle(){hide(!document.body.classList.contains('focusDisplay'))}
- const wide=matchMedia('(min-width:1280px)'),right=$('rightSplit')
+ const wide=matchMedia('(min-width:1180px)'),right=$('rightSplit')
  const inspect=$('inspectToggle'),fields=$('displayFields')
  $('toggleDock').innerHTML='<svg class="glyph" aria-hidden="true" viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 2h18v14H1zM7 2v14"/></svg>'
  inspect.innerHTML=$('toggleDock').innerHTML.replace('M7','M13')
@@ -552,7 +552,7 @@ const syncDesktop=(()=>{
       <table><thead><tr><th>Setting</th><th>Current</th><th>Selected</th></tr></thead><tbody id=profileDetails></tbody></table>
      </div>
     </div>
-    <small>Stored on this device. Applying a layout also sets the next startup appearance. Survey data, cursor and seismic colors stay unchanged. Properties share the explorer below 1280 px and in ribbon mode.</small>
+    <small>Stored on this device. Applying a layout also sets the next startup appearance. Survey data, cursor and seismic colors stay unchanged. Properties share the explorer below 1180 px and in ribbon mode.</small>
     <div class=actions><button id=profileRemove>Delete</button><button id=profileUpdate>Replace with current</button>
      <button class=push onclick="closeLab()">Close</button><button class=primary id=profileApply>Apply layout</button></div>
    </div>`)

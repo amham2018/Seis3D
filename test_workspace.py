@@ -41,11 +41,11 @@ with sync_playwright() as p:
     assert ev("$('inspector').offsetWidth===264")
     t.click('#moreGain')
     gain=t.input_value('#gain')
-    for w in [1024,390,1280]:
+    for w in [1024,390,1180,1200,1280]:
         t.set_viewport_size(dict(width=w,height=820))
-        t.wait_for_function("id=>$(id).contains($('gain'))",arg='dock' if w<1280 else 'inspector')
+        t.wait_for_function("id=>$(id).contains($('gain'))",arg='dock' if w<1180 else 'inspector')
         assert t.input_value('#gain')==gain
-        assert t.is_visible('#inspectToggle')==(w>=1280)
+        assert t.is_visible('#inspectToggle')==(w>=1180)
         assert ev('document.documentElement.scrollWidth<=innerWidth')
     t.keyboard.press('F9')
     ev('setTheme(8);switchTab(1)')
