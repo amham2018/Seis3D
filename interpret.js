@@ -1179,7 +1179,7 @@ function axesPanel(){
  <h3>Vertical coordinates and wiggles</h3><div class=fields>${input('vDepth','Velocity (m/s)',depthVelocity)} ${input('wigSpace','Spacing (px)',wiggleSpace)} ${input('wigGain','Swing (×)',wiggleGain)}</div>
  <small>Set velocity to zero to display travel time.</small>
  <div class=row><button class=primary onclick="saveDisplay()">Apply</button><button onclick="wiggleSpace=12;wiggleGain=1;depthVelocity=0;syncAppearance();rememberAppearance();closeLab();paint()">Defaults</button></div>
- <h3>PNG redraw</h3><div class=row><label>Image scale ${choice('imageScale',['1×','2×','3×','4×'],1)}</label><button onclick="saveImage(1+num('imageScale'))">Render PNG</button></div><p>Redraws the visible canvas with scaled lines and text. Source raster and GPU sampling limits still apply.</p>`)
+ <div class=row><button onclick="imagePanel()">Export display as PNG…</button></div>`)
 }
 function saveDisplay(){
  let v=num('vDepth'),g=num('wigGain'),s=num('wigSpace')
@@ -1189,12 +1189,70 @@ function saveDisplay(){
 }
 function verticalTitle(){return depthVelocity?'Depth ≈ m':zlabel()}
 function verticalValue(k){return +(((D.depthOrigin??originTime)+k*(D.depthStep||D.dt||1))*(depthVelocity?depthVelocity/2000:1)).toFixed(4)}
-function saveImage(scale=0){
- if(tab==2||tab==3)return warn('Choose a graphical view first')
- if(cv.clientWidth*cv.clientHeight*scale*scale>32000000)return warn('Select a smaller scale')
- if(scale){exportScale=scale;paint()}
- cv.toBlob(blob=>{if(blob)download(blob,'Seis3D.png');else say('Image too large')})
- if(scale){exportScale=0;paint();closeLab()}
+function imagePlan(scale,keyed){
+ const width=scale?W*scale:cv.width,body=scale?L*scale:cv.height
+ const height=body+(keyed?Math.ceil(78*width/W):0)
+ const pixels=width*height
+ const error=!width||!body?'Enlarge the viewport.':
+  keyed&&W<320?'A color key needs at least 320 pixels of viewport width.':
+  pixels>32000000?'Above 32 MP. Choose a lower resolution or reduce the viewport.':''
+ return {width,height,body,pixels,error}
+}
+function imagePanel(){
+ if(tab===2||tab===3)return warn('Choose a graphical view first')
+ panel('Export display as PNG',`<div id=imageDesk>
+ <section><h3>Viewport preview</h3><div id=previewMat><canvas id=imagePreview aria-label="Approximate PNG layout"></canvas></div>
+ <small>Preview uses screen detail. Redrawing scales text and lines within the source sampling limits.</small></section>
+ <section><h3>Output</h3>
+ <label>Resolution ${choice('imageScale',['Current pixels','1× redraw','2× redraw','3× redraw','4× redraw'])}</label>
+ <label class=row><input type=checkbox id=imageKey> Include structural color key</label>
+ <small id=imageHint></small>
+ <h3>Image size</h3>
+ <dl aria-live=polite><dt>Pixels</dt><dd id=imageSize></dd><dt>Area</dt><dd id=imageArea></dd><dt>RGBA buffer</dt><dd id=imageBuffer></dd></dl>
+ <small>One uncompressed buffer. Rendering and encoding need additional memory.</small></section></div>
+ <div class=actions><button class=push onclick="closeLab()">Cancel</button><button class=primary id=writeImage>Save PNG</button></div>`)
+ $('imageScale').onchange=$('imageKey').onchange=previewImage
+ $('writeImage').onclick=()=>saveImage(num('imageScale'),$('imageKey').checked)
+ previewImage()
+}
+function previewImage(){
+ const display=structuralDisplay(),key=$('imageKey')
+ key.disabled=!display
+ if(!display)key.checked=false
+ $('imageHint').textContent=display?sampleQuantity()+' · '+display.mode+' scale':'Available for layer B semblance or discontinuity in density and slice views.'
+ const {width,height,body,pixels,error}=imagePlan(num('imageScale'),key.checked)
+ $('imageSize').textContent=width+' × '+height
+ $('imageArea').textContent=(pixels/1e6).toFixed(2)+' MP'
+ $('imageBuffer').textContent=(pixels/262144).toFixed(1)+' MiB'
+ $('writeImage').disabled=!!error
+ warn(error)
+ if(!width||!height)return
+ // Bound the preview independently of output resolution.
+ const canvas=$('imagePreview'),factor=Math.min(1024/width,720/height)
+ canvas.width=Math.max(1,Math.round(width*factor))
+ canvas.height=Math.max(1,Math.round(height*factor))
+ const ctx=canvas.getContext('2d')
+ ctx.drawImage(cv,0,0,canvas.width,Math.round(body*factor))
+ if(key.checked&&W>=320){
+  ctx.translate(0,Math.round(body*factor))
+  ctx.scale(canvas.width/W,canvas.width/W)
+  drawResultKey(ctx,W,resultMethods.get(processed),display)
+ }
+}
+function saveImage(scale=0,keyed=false){
+ if(tab===2||tab===3)return warn('Choose a graphical view first')
+ const plan=imagePlan(scale,keyed)
+ if(plan.error)return warn(plan.error)
+ if(keyed&&!structuralDisplay())return warn('Select a structural density or slice view.')
+ try{
+  if(scale){exportScale=scale;paint()}
+  if(cv.width!==plan.width||cv.height!==plan.body)return warn('Viewport changed. Check the dimensions again.')
+  if(keyed)saveKeyedResult(resultMethods.get(processed),structuralDisplay())
+  else cv.toBlob(blob=>blob?download(blob,'Seis3D.png'):say('Image too large'))
+  if(lab.open)closeLab()
+ }finally{
+  if(scale){exportScale=0;paint()}
+ }
 }
 // Manual seeds, event snapping and bounded, non-extrapolating interpolation.
 function currentHorizonValue(j){

@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 55 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 56 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -185,3 +185,7 @@ Run `python test_margins.py` on the 4.17 fixture. Verify exact adjacent source I
 ## 4.30.0 · Structural image scale
 
 Run `python test_structure_scale.py` and `python test_result.py`. Decode each keyed PNG in Chromium. Require exact agreement with all visible canvas pixels above the footer. Check fixed endpoints, the gray missing swatch, reversed grayscale with 165% gain, scale metadata and a 2× redraw. Layer A must retain layer B statistics without supplying a layer B display record.
+
+## 4.31.0 · PNG export preview
+
+Run `python test_image_export.py` and `python test_structure_scale.py`. Match the PNG header dimensions to the displayed estimate at native resolution, 1×, 2× and 3×. Verify optional key height, RGBA estimates, restoration after redraw, the 32 MP rejection at 4× and recovery at a smaller scale. Check dialog width in both themes at 1200 and 1440 pixels.

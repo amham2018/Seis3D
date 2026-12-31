@@ -1,8 +1,14 @@
-# Seis3D 4.30.0 · Survey workstation
+# Seis3D 4.31.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.31.0 · PNG export preview
+
+Choose **File → Export display as PNG** or **PNG** in the viewport toolbar. Review the layout, pixel dimensions and estimated memory before saving. **Current pixels** uses the current canvas resolution. The 1× to 4× options redraw relative to the viewport size in CSS pixels. Higher settings scale lines and text within the existing raster and GPU sampling limits. [Illustrated examples](docs/feature-log/4.31.0.pdf)
+
+For eligible structural density or slice views, check **Include structural color key** to append the legend at the selected resolution. The size estimate includes the key. **Save PNG** is disabled above 32 million pixels. The preview uses screen detail. The memory estimate covers one uncompressed RGBA buffer only. Rendering and encoding require additional memory, and compressed file sizes vary. **Result QC → Save keyed PNG** still saves directly.
 
 ## 4.30.0 · Structural PNG with color key
 

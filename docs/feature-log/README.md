@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.31.0 PDF](4.31.0.pdf) | Preview a PNG, choose resolution and check memory before saving |
 | 2026-12-31 | [4.30.0 PDF](4.30.0.pdf) | Export structural images with a color key and scale metadata |
 | 2026-12-31 | [4.29.0 PDF](4.29.0.pdf) | Preview neighboring traces and verify inline boundaries in Result QC |
 | 2026-12-31 | [4.28.0 PDF](4.28.0.pdf) | Read structural attributes on a fixed scale with explicit data gaps |
