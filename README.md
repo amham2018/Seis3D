@@ -1,8 +1,14 @@
-# Seis3D 4.25.0 · Survey workstation
+# Seis3D 4.26.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.26.0 · Fortran-order NumPy surveys
+
+Use **Open file** to read a samples-last line or cube saved with NumPy in Fortran order, including an NPY member inside NPZ. For a standalone NPY, select its optional .npy.json axis file at the same time. Check **Survey → Survey info** for storage order and byte order. The JSON report records the input order under `encoding.arrayOrder`.
+
+Storage order changes how samples are packed on disk. The axis meanings stay the same. Fortran-order surveys must fit one load, at most 300,000 traces and at most 192,000,000 bytes counting 260 bytes per trace plus four per sample. Use C-order NPY for larger surveys and regional reads. Paired export writes C-order float32 with axis metadata. [Illustrated example](docs/feature-log/4.26.0.pdf)
 
 ## 4.25.0 · Spectral attributes by frequency
 
@@ -392,7 +398,7 @@ Unknown sampling, conflicting headers, unlabelled array axes, irregular spacing,
 
 ## Python survey axes in 0.9.7
 
-Select a C-contiguous NPY array and its matching **.npy.json** file together in **Open file**, or drop both files on the viewer. The following Python example creates a small synthetic survey with decreasing inline numbers, three-unit crossline spacing and a time axis starting at −4 ms.
+Select an NPY array and its matching **.npy.json** file together in **Open file**, or drop both files on the viewer. The following Python example creates a small synthetic survey with decreasing inline numbers, three-unit crossline spacing and a time axis starting at −4 ms.
 
 ```python
 import json
@@ -613,7 +619,7 @@ Choose **Open file** or drag files onto the viewer. The bundled readers decode l
 | ZGY | One .zgy file | VBS revisions 2–4, float32 or scaled signed 8/16-bit storage, constant and ordinary bricks, standard float ZFP. Full resolution only. Check Headers for annotation increments, vertical domain, SI factors and control points. Missing bricks are deliberately reported as non-finite. Older VCS and revision 1 files are unsupported. |
 | Madagascar | An inline .rsf or a detached .rsf and its named binary file | Pick both together or pick the header first. Native little-endian float32 and XDR float32 accepted. Axis 1 is samples. Axes 2 and 3 use indices. Recognized time units are s, ms and us. Depth in m or ft displays in metres. |
 | Parquet | One .parquet file | One row per trace with an equal-length numeric list named samples. Optional ns, inline and crossline integers, uniform dt_us and delay_ms. Null samples and variable trace lengths are rejected. A unique, sufficiently populated grid enables 3D. Other columns remain in the original. |
-| Python / AI | Numeric .npy or .npz, or raw data with dimensions | Use Open file for a primary volume or ML overlay for a prediction. Executable Python files are not seismic data. |
+| Python / AI | C-order or bounded Fortran-order numeric .npy or .npz, or raw data with dimensions | Use Open file for a primary volume or ML overlay for a prediction. Executable Python files are not seismic data. |
 
 For large ZGY, RSF and Parquet inputs choose a rectangle using **1-based positions**. The limit is 300,000 traces or approximately 192 MB of decoded data. Parquet row groups, scratch buffers and graphics need additional memory. Change region reads again from the original file. Inspect and save results before switching. QC findings identify source rows. Viewer navigation is local to the region. QC does not automatically cover unseen areas.
 
@@ -680,7 +686,7 @@ SEG-Y rev 0/1 and conventional 2.0/2.1 layouts with standard 240-byte headers, k
 
 Larger surveys open as bounded windows of up to 300,000 traces or approximately 192 MB decoded including a header allowance. Reading, caches, exports, rendering and processing can require additional memory. Eligible SEG-Y windows render in 3D. Coverage and uniqueness apply only to the current window. Next, Previous and Start retain the import settings. Use Index whole file for a specific region. Variable-length indexing scans header offsets for missing binary sample counts on non-fixed records, nonintegral record counts and unflagged rev 1+ files under 300 MB. Scans stop at two million traces. Some variable or corrupt layouts are rejected. Record delays are applied for uniform timing. Mixed timing uses sample indices in sections. Variable lengths are padded with blanks. Only the loaded window is checked.
 
-NumPy must be C-contiguous real numeric f4/f8 or 1, 2 or 4 byte integer data shaped [trace, sample] or [inline, crossline, sample]. NPZ supports stored or deflated NPY members up to 192 MB uncompressed. Raw arrays require explicit shape and dtype. A portable cache always reopens as a snapshot.
+NumPy must be real numeric f4/f8 or 1, 2 or 4 byte integer data shaped [trace, sample] or [inline, crossline, sample]. NPZ supports stored or deflated NPY members up to 192 MB uncompressed. Raw arrays require explicit shape and dtype. A portable cache always reopens as a snapshot.
 
 Section overview textures reduce cells by absolute peak. Magnify to inspect original samples. The display is designed for desktop use. This build does not implement a disk-backed arbitrary-axis 3D tile engine, full GIS, general multi-record SEG-D, CST, commercial activation or a signed installer.
 

@@ -1,6 +1,7 @@
 # Optional batch workflow
 
 Open ZGY, RSF, Parquet and NumPy files directly in Seis3D using Open file. See [supported layouts](README.md). The steps below are only for separate batch conversion and CSV generation.
+For samples-last NumPy lines and cubes, use C order for windowed reads. Fortran order requires a complete load. Confirm the input order in Survey info.
 
 ## Local seismic deliverable checks
 

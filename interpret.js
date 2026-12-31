@@ -553,7 +553,7 @@ function surveyFacts(code,hints){
  return {schema:'seis3d.survey.v1',name:d.name,format,scope,segy,arrayAxes:opt.axes??null,region:d.region||null,
   counts:{source:total,loaded:d.count,selected:pool.length},
   sourceRange:d.region?null:[(d.offset||0)+1,(d.offset||0)+d.count],
-  encoding:{revision:bin?d.rev:zgy?.revision??null,byteOrder:headers||format==='NumPy'?d.little?'Little':'Big':null,
+  encoding:{...(d.arrayOrder?{arrayOrder:d.arrayOrder}:{}),revision:bin?d.rev:zgy?.revision??null,byteOrder:headers||format==='NumPy'?d.little?'Little':'Big':null,
    sampleFormat:zgy?.storage??(headers||format==='NumPy'?d.fmt:null)},
   overrides:{intervalUs:opt.interval||null,samples:opt.n||null,firstTraceByte:opt.start?opt.start+1:null,
    format:opt.fmt||null,revision:opt.rev??null,byteOrder:bin&&opt.little!=null?opt.little?'Little':'Big':null},
@@ -753,6 +753,7 @@ function surveyInformation(f){
  ...(f.segy?[['Declared traces',f.segy.declaredTraces??'Unknown'],['Count check',f.segy.countStatus],
  ['Byte marker',f.segy.marker],['Declared offset',f.segy.declaredOffset],['Effective offset',f.segy.effectiveOffset],
  ['Extended text count',f.segy.extendedTextCount],['Survey type code',f.segy.surveyType]]:[]),
+ ...(e.arrayOrder?[['Array order',e.arrayOrder],['Sample layout','Samples last']]:[]),
  ...(f.arrayAxes?[['Axis file',f.arrayAxes.file],['IL origin / step',f.arrayAxes.inline.join(' / ')],['XL origin / step',f.arrayAxes.crossline.join(' / ')]]:[]),
  ['Sample format',e.sampleFormat],['Layout overrides',overrides.join(', ')||'None recorded']])}</section>
  <section><h3>Vertical axis</h3>${rows([
