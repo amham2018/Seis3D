@@ -1,8 +1,14 @@
-# Seis3D 4.21.0 · Survey workstation
+# Seis3D 4.22.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.22.0 · Adaptive command bar
+
+Resize the window or change text size under **Setup → Interface**. Commands that no longer fit move to **More** at the end of the toolbar or the three dots at the foot of the vertical rail. The menu retains command icons, group separators and availability. Focus **More**, press ↓ to open, use arrow keys and Enter to choose, or Esc to return. Ctrl+K still searches the complete menu set. [Illustrated workflow](docs/feature-log/4.22.0.pdf)
+
+The command order is fixed. The available space depends on font metrics, window size and layout. Compact and icon-only layouts use tooltips and accessible command names.
 
 ## 4.21.0 · Named desktop layouts
 

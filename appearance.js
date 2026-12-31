@@ -436,7 +436,6 @@ const syncDesktop=(()=>{
  tools.forEach((el,i)=>{
   const label=el.textContent
   el.title=label.replace(' (0)','');el.setAttribute('aria-label',el.title)
-  el.classList.add([2,3,6,12,14,15].includes(i)?'secondary':[5,7,11].includes(i)?'aux':'common')
   const span=document.createElement('span')
   span.append(...el.childNodes);el.innerHTML=icon(glyphs[i]);el.append(span)
  })
@@ -743,12 +742,13 @@ const syncDesktop=(()=>{
  function show(anchor,items,x,y,caption=''){
   close();owner=anchor
   if(owner.hasAttribute('aria-haspopup'))owner.setAttribute('aria-expanded','true')
-  popup.setAttribute('aria-label',anchor.closest('#menus')?anchor.textContent:'Display commands')
+  popup.setAttribute('aria-label',anchor.closest('#menus')?anchor.textContent:anchor===more?'More commands':'Display commands')
   if(caption){const h=document.createElement('strong');h.textContent=caption;popup.append(h)}
   for(const item of items){
    if(!item){popup.append(document.createElement('hr'));continue}
    const b=document.createElement('button')
    b.setAttribute('role','menuitem');b.disabled=!!item.disabled;b.textContent=item.label
+   if(item.glyph)b.prepend(item.glyph.cloneNode(true))
    if(item.hint){const k=document.createElement('kbd');k.textContent=item.hint;b.append(k)}
    b.onclick=()=>{close(true);item.run()}
    popup.append(b)
@@ -758,6 +758,70 @@ const syncDesktop=(()=>{
   popup.style.top=Math.max(3,Math.min(y,innerHeight-popup.offsetHeight-4))+'px'
   popup.scrollTop=0;popup.querySelector('button:enabled')?.focus({preventScroll:true})
  }
+ // Fit complete commands, including group separators, to the current font and pane.
+ const bench=$('bench'),strip=bench.querySelector('.grid')
+ const more=document.createElement('button')
+ more.id='moreTools'
+ more.setAttribute('aria-label','More commands')
+ more.setAttribute('aria-haspopup','menu')
+ more.setAttribute('aria-expanded','false')
+ more.title='More commands'
+ more.innerHTML='<svg class="glyph" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="16" cy="10" r="1.6"/></svg><span>More</span>'
+ more.hidden=true
+ bench.append(more)
+ // Defer overlays and editing first. Keep scan, processing, attributes and QC longest.
+ const removeOrder=[12,14,15,6,4,5,11,2,3,1,13,7,0,9,10,8]
+ function fitCommands(){
+  const vertical=rail()&&!narrow.matches
+  const style=getComputedStyle(bench)
+  const available=vertical?bench.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom):
+   bench.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)
+  if(available<=0)return
+  const focused=document.activeElement
+  for(const b of tools)b.hidden=false
+  more.hidden=false
+  const gap=parseFloat(getComputedStyle(strip).gap)||0
+  function size(b){
+   const box=b.getBoundingClientRect(),css=getComputedStyle(b)
+   return vertical?box.height+parseFloat(css.marginTop)+parseFloat(css.marginBottom):
+    box.width+parseFloat(css.marginLeft)+parseFloat(css.marginRight)
+  }
+  const sizes=tools.map(size)
+  let used=sizes.reduce((sum,v)=>sum+v,0)+gap*(tools.length-1)
+  more.hidden=used<=available
+  if(!more.hidden){
+   const limit=available-size(more)-2
+   for(const i of removeOrder){
+    if(used<=limit)break
+    tools[i].hidden=true
+    used-=sizes[i]+gap
+   }
+  }
+  if(tools.includes(focused)&&focused.hidden)more.focus({preventScroll:true})
+  if(focused===more&&more.hidden)tools[0].focus({preventScroll:true})
+ }
+ more.onclick=()=>{
+  if(owner===more)return close(true)
+  const items=[]
+  let group='',last=''
+  tools.forEach((b,i)=>{
+   if(b.dataset.group)group=b.dataset.group
+   if(!b.hidden)return
+   if(last&&last!==group)items.push(null)
+   items.push({...tool(i),glyph:b.querySelector('.glyph')});last=group
+  })
+  const r=more.getBoundingClientRect()
+  show(more,items,rail()&&!narrow.matches?r.right:r.left,rail()&&!narrow.matches?r.top:r.bottom,'More commands')
+ }
+ more.onkeydown=e=>{
+  if(e.key==='ArrowDown'){e.preventDefault();more.click()}
+ }
+ new ResizeObserver(fitCommands).observe(bench)
+ const refresh=new MutationObserver(fitCommands)
+ refresh.observe(document.body,{attributes:true,attributeFilter:['style','class','data-layout']})
+ refresh.observe($('projectCount'),{childList:true,characterData:true,subtree:true})
+ document.fonts.ready.then(fitCommands)
+ fitCommands()
  function openMenu(el){
   el.scrollIntoView({block:'nearest',inline:'nearest'})
   const r=el.getBoundingClientRect()
@@ -816,7 +880,7 @@ const syncDesktop=(()=>{
   context(r.right-250,r.top+4)
  }
  $('moreDisplay').onclick=displayMenu
- document.addEventListener('pointerdown',e=>{if(!popup.contains(e.target)&&!menus.contains(e.target))close()},true)
+ document.addEventListener('pointerdown',e=>{if(!popup.contains(e.target)&&!menus.contains(e.target)&&!more.contains(e.target))close()},true)
  stage.addEventListener('wheel',()=>close(),{capture:true,passive:true})
  window.addEventListener('resize',()=>close())
  window.addEventListener('blur',()=>close())
