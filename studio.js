@@ -515,6 +515,7 @@ function recordResult(selected,opt,dt,engine,threshold){
   if(opt[key]!==undefined)parameters[key]=opt[key]
  }
  if(selected<7)parameters.intervalMs=dt
+ if(opt.gate)parameters.gate=opt.gate
  if(opt.grid){
   parameters.aperture=opt.line?(volume?'1 × 3 inline':'3 ordered traces'):
    selected===14?'3 × 1':'3 × 3'
@@ -614,7 +615,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.22.0',layer:'B',...method,statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.23.0',layer:'B',...method,statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -858,7 +859,7 @@ const binError='Minimum bins must be a whole number from 2 to 9.'
 function attributeControls(){
  const selected=num('attr'),kind=kernelFor(selected),windowed=kind>=7
  for(const b of $('methodList').querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.method===selected)
- $('agcTools').hidden=selected!==16
+ $('agcTools').hidden=$('limitField').hidden=selected!==16
  $('confirmLine').hidden=selected!==17||volume
  showAperture(selected)
  if(selected===16)previewGain()
@@ -1263,6 +1264,57 @@ function showAperture(selected){
  title.textContent='Source traces at cursor · Loaded window only'
  el.replaceChildren(title,table)
 }
+// A centered gate covers 2r sample intervals and includes 2r+1 sample centers.
+function gateAxis(){
+ if(D.variable||timingIssue)return null
+ if(D.depthStep>0)return {step:D.depthStep,unit:'m'}
+ if(D.dt>0)return {step:traceStep(0),unit:'ms'}
+ return null
+}
+function gateSpec(){
+ const axis=gateAxis(),radius=$('windowRadius').valueAsNumber
+ if(!Number.isInteger(radius)||radius<0||radius>=D.n||radius>2000000)return null
+ const samples=2*radius+1
+ return {samples,maxSamples:Math.min(samples,D.n),unit:axis?.unit||'sample',
+  step:axis?.step||1,requestedSpan:axis?$('gateSpan').valueAsNumber:null,
+  appliedSpan:2*radius*(axis?.step||1)}
+}
+function editGate(physical=false){
+ const axis=gateAxis(),r=$('windowRadius'),span=$('gateSpan')
+ if(physical&&axis){
+  const x=span.valueAsNumber/(2*axis.step)
+  // Resolve exact half steps upward despite decimal interval roundoff.
+  const nearest=Math.round(x+Number.EPSILON*Math.max(1,x))
+  r.value=x>=0&&nearest<D.n&&nearest<=2000000?nearest:''
+ }else if(axis){
+  span.value=r.value&&r.valueAsNumber>=0?+(2*r.valueAsNumber*axis.step).toPrecision(14):''
+ }
+ const spec=gateSpec()
+ const out=$('gateSize')
+ out.textContent=!spec?'Enter a valid radius from 0 to '+Math.min(D.n-1,2000000)+' samples.':
+  spec.samples+' samples'+(axis?' · '+(+spec.appliedSpan.toPrecision(12))+' '+axis.unit+' applied at '+axis.step+' '+axis.unit+' spacing':' · Sample index only')+
+  (spec.samples===1?' · Single sample':'')+
+  (spec.maxSamples<spec.samples?' · Limited to '+spec.maxSamples+' on this trace':'')
+ if($('warning').textContent.startsWith('Radius must be'))warn('')
+ describeCoverage()
+}
+function bindGainCursor(){
+ const plot=$('gainPlot')
+ plot.dataset.center=Math.max(0,Math.min(D.n-1,Number.isInteger(Z)?Z:0))
+ function move(k){
+  plot.dataset.center=Math.max(0,Math.min(D.n-1,k))
+  previewGain()
+ }
+ plot.onclick=e=>{
+  const rect=plot.getBoundingClientRect()
+  move(Math.round(((e.clientX-rect.left)*plot.width/rect.width-90)/1080*(D.n-1)))
+ }
+ plot.onkeydown=e=>{
+  const z=+plot.dataset.center
+  const k={ArrowRight:z+1,ArrowLeft:z-1,Home:0,End:D.n-1}[e.key]
+  if(Number.isInteger(k)){e.preventDefault();e.stopPropagation();move(k)}
+ }
+}
 function previewGain(){
  if($('agcTools').hidden)return
  const j=volume&&tab===0?at(B,A):trace,n=D.n
@@ -1275,8 +1327,18 @@ function previewGain(){
  }
  const raw=D.values.subarray(j*n,(j+1)*n)
  const result=windowAttribute(raw,n,{attr:7,radius,agcMode:true,gainLimit,minValid})
- caption.textContent='Trace '+sourceId(j)+'   ·   '+Math.min(n,2*radius+1)+' samples max   ·   Independent peak scales'
- const style=getComputedStyle(c)
+ const z=+c.dataset.center,lo=Math.max(0,z-radius),hi=Math.min(n-1,z+radius)
+ let valid=0
+ for(let k=lo;k<=hi;k++)if(Number.isFinite(raw[k]))valid++
+ const value=Number.isFinite(result[z])?+result[z].toPrecision(6):'blank'
+ const axis=gateAxis()
+ const position=axis?' ('+(+((D.depthOrigin??originTime)+z*axis.step).toPrecision(10))+' '+axis.unit+')':''
+ caption.textContent='Trace '+sourceId(j)+' · Sample '+z+position+' · Gate '+lo+'–'+hi+' · '+valid+'/'+(hi-lo+1)+' valid · AGC '+value
+ const style=getComputedStyle(c),dx=1080/Math.max(1,n-1)
+ ctx.fillStyle=style.getPropertyValue('--tint')
+ ctx.fillRect(90+lo*dx,0,Math.max(2,(hi-lo)*dx),c.height)
+ ctx.fillStyle=style.getPropertyValue('--a')
+ ctx.fillRect(90+z*dx,0,2,c.height)
  ;[raw,result].forEach((data,i)=>{
   const y=64+i*120
   let peak=0
@@ -1305,12 +1367,16 @@ function processPanel(attributes=false,preferred=null){
  ${methods.map(([title,...ids])=>'<h3>'+title+'</h3>'+ids.map(id=>'<button type=button data-method="'+id+'">'+(labels[id]||attributeNames[id])+'</button>').join('')).join('')}
  </nav><div class=methodEditor>
  <label class=singleField>Output ${choice('attr',attributeNames,preferred??(attributes?7:0))}</label>
- <div id=agcTools hidden><h3>Trace preview · Sample order →</h3>
- <canvas id=gainPlot width=1180 height=246 aria-label="Input and normalized amplitude"></canvas>
- <small id=gainCaption></small>
- <label class=singleField>Gain limit (×)<input id=gainLimit type=number min=0 step=any value=12></label></div>
+ <div id=agcTools hidden><h3>Trace preview · Independent peak scales</h3>
+ <canvas id=gainPlot width=1180 height=246 tabindex=0 title="Click or use ← → to inspect a gate" aria-describedby=gainCaption aria-label="Input and AGC. Use left and right arrows to inspect samples."></canvas>
+ <small id=gainCaption aria-live=polite></small></div>
  <label id=confirmLine hidden><input id=lineOrdered type=checkbox> I verified one ordered poststack line with uniform trace spacing.</label>
- <div id=windowTools><h3>Analysis window</h3><div class=fields>${input('windowRadius','Radius (samples)',Math.min(8,D.n-1),1)}<label class=parameter id=binField hidden>Minimum bins (2–9)<input id=minBins type=number min=2 max=9 step=1 value=2></label><label class=parameter id=completeField hidden>Minimum complete (%)<input id=minComplete type=number value=0 min=0 max=100 step=1></label><label class=parameter id=coverageField>Minimum valid (%)<input type=number id=rmsCoverage value=0 min=0 max=100 step=1></label></div><p id=attributeHelp></p></div>
+ <div id=windowTools><h3>Analysis window</h3>
+ <div class=fields>
+ <label class=parameter id=spanField ${gateAxis()?'':'hidden'} title="First to last sample center. Nearest centered gate, ties upward.">Span (${gateAxis()?.unit||'samples'})<input id=gateSpan type=number step=any min=0></label>
+ ${input('windowRadius','Radius (samples)',Math.min(8,D.n-1),1)}<label class=parameter id=binField hidden>Minimum bins (2–9)<input id=minBins type=number min=2 max=9 step=1 value=2></label><label class=parameter id=completeField hidden>Minimum complete (%)<input id=minComplete type=number value=0 min=0 max=100 step=1></label><label class=parameter id=coverageField>Minimum valid (%)<input type=number id=rmsCoverage value=0 min=0 max=100 step=1></label>
+ <label class=parameter id=limitField hidden>Gain limit (×)<input id=gainLimit type=number min=0 step=any value=12></label>
+ </div><output id=gateSize></output><p id=attributeHelp></p></div>
  ${margins?`<div id=marginField hidden><label><input type=checkbox id=useMargins ${margins.bytes<=16777216?'checked':'disabled'}> Include adjacent source inlines</label>
  <p>${margins.bytes<=16777216?margins.rows.length+(margins.rows.length===1?' extra inline':' extra inlines')+' for calculation only. Output stays within this group.':'Adjacent samples exceed the 16 MiB limit. Only this group will be used.'}</p></div>`:''}
  <p id=coverageNote role=status hidden></p><div id=rmsEngine hidden>
@@ -1336,9 +1402,12 @@ function processPanel(attributes=false,preferred=null){
  <p>Press B to compare with the original. Export uses the active result.</p></div></div>
  <div class=actions><button onclick="clearProcess()">Restore original</button><button class=push onclick="toggleProcess()">Compare A / B</button><button class=primary onclick="applyProcess()">Apply</button></div>`)
  $('spectralTools').oninput=spectralSettings
- $('minComplete').oninput=$('rmsCoverage').oninput=$('windowRadius').oninput=describeCoverage
+ bindGainCursor()
+ $('minComplete').oninput=$('rmsCoverage').oninput=describeCoverage
+ $('windowRadius').oninput=()=>editGate()
+ $('gateSpan').oninput=()=>editGate(true)
+ editGate()
  $('minBins').oninput=()=>{if($('warning').textContent===binError&&$('minBins').validity.valid)warn('')}
- $('gainLimit').oninput=previewGain
  $('windowTools').oninput=previewGain
  $('methodList').onclick=e=>{
   if(!e.target.matches('button'))return
@@ -1382,7 +1451,7 @@ function applyProcess(){
   const radius=num('windowRadius')
   if(!$('windowRadius').value||!Number.isInteger(radius)||radius<0||radius>=D.n)return warn('Radius must be a whole number from 0 to '+(D.n-1))
   if(radius>2000000)return warn('Window workspace exceeds 80 MB. Choose a smaller radius.')
-  opt={attr:opt.attr,radius,webgpu:opt.attr===7&&num('computeMode')===1}
+  opt={attr:opt.attr,radius,gate:gateSpec(),webgpu:opt.attr===7&&num('computeMode')===1}
   if(opt.attr===7||opt.attr===11){
    opt.minValid=gateCoverage()
    if(opt.minValid===null)return warn(coverageError)
@@ -2612,7 +2681,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.22.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.23.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3063,7 +3132,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.22.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.23.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

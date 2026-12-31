@@ -1,8 +1,16 @@
-# Seis3D 4.22.0 · Survey workstation
+# Seis3D 4.23.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.23.0 · Centered time and depth gates
+
+Open **Signal analysis → RMS AGC**. Enter the span between the first and last sample centers in milliseconds or metres, or set a whole radius in samples. A centered gate of radius r includes 2r + 1 samples and spans 2r sampling intervals. The nearest radius wins, with ties rounded upward. At 4 ms sampling, requesting 100 ms selects radius 13, spanning 104 ms across 27 samples. A zero radius normalizes a single sample. Indexed arrays without spacing use sample controls only.
+
+Click the AGC preview or focus it and use the arrow keys, Home or End. The band shows the gate at the selected sample. The readout shows valid sample coverage and the output value. The two waveforms scale independently. This cursor stays separate from the main survey position. Apply still processes the entire loaded window.
+
+The span editor also covers window RMS, mean absolute amplitude, energy, standard deviation, 2D and 3D semblance and 3D discontinuity. Gates shorten at trace ends. **Result QC → Save QC JSON** includes the requested and applied spans, sample spacing, nominal sample count and maximum available count. Spectral windows, slope searches and the AGC option under Trace filters retain their own controls. [Illustrated workflow](docs/feature-log/4.23.0.pdf)
 
 ## 4.22.0 · Adaptive command bar
 

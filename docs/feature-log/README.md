@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.23.0 PDF](4.23.0.pdf) | Inspect AGC windows and set centered gates in time or depth |
 | 2026-12-31 | [4.22.0 PDF](4.22.0.pdf) | Reach toolbar commands in narrow windows and short tool rails |
 | 2026-12-31 | [4.21.0 PDF](4.21.0.pdf) | Save, compare and restore named desktop layouts offline |
 | 2026-12-31 | [4.20.0 PDF](4.20.0.pdf) | Measure processed layer coverage and save a result QC record |
