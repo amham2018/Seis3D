@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 62 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 63 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -213,3 +213,7 @@ Run `test_region_recall.py` with the local server. Two extractions from a 601 ×
 ## 4.37.0 · Protect picks on indexed region changes
 
 Run `test_region_picks.py` offline after initial launch. Verify that Stay here and Escape preserve both layers, undo depth, cursor and region. Check three CSV records against synthetic bin and sample positions including sample zero on a hidden layer. Switch regions, reopen the original bounds and reimport the picks. Companion checks are `test_region_recall.py` and `test_inline_window.py`.
+
+## 4.38.0 · Portable horizon backup
+
+Run `test_horizon_backup.py` against the local server. Check an offline regional round trip after reload and a 2D line. Compare hidden and active layers, colors and trace/sample pairs including sample zero. Reject a different region, changed amplitude, duplicate picks and invalid JSON without changing current picks. Cancel a valid preview and check the existing interpretation. Companion checks cover CSV exchange and saved view identity.

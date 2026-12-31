@@ -1,8 +1,14 @@
-# Seis3D 4.37.0 · Survey workstation
+# Seis3D 4.38.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.38.0 · Portable horizon backup
+
+Choose **Horizons → Exchange → Horizon backup → Save backup** to download a local JSON file. Keep the original files, mapping and region bounds. Reopen that selection and choose **Review file** to check loaded records and preview the layers. **Back to horizons** cancels. **Replace layers** replaces all layers, restores the active horizon and clears pick undo history. Save the current interpretation first.
+
+The 8 MiB file limit and 250,000-pick limit apply to 12 layers combined. Backups include survey and horizon names, colors, visibility, trace and sample positions, region information and a fingerprint. They omit seismic amplitudes, processing and undo history. Treat these files as private. Verification covers loaded data only and cannot establish authorship. CSV exchange remains available. [Illustrated guide](docs/feature-log/4.38.0.pdf)
 
 ## 4.37.0 · Protect horizon picks when changing regions
 

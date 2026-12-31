@@ -575,7 +575,7 @@ async function viewFingerprint(settings){
  const ids=Float64Array.from({length:d.count},(_,j)=>sourceId(j))
  const parts=[settings,d.name,d.format,d.su,d.demo,d.region,d.offset,d.total,d.sourceTotal,d.layout,
   d.mapping,d.options?.axes,d.n,d.dt,originTime,d.depthOrigin,d.depthStep,d.fmt,d.little,d.rev]
- for(const a of [new Float64Array(Y),new Float64Array(X),grid,ids,d.headers,d.values]){
+ for(const a of [new Float64Array(Y),new Float64Array(X),volume?grid:new Int32Array(0),ids,d.headers,d.values]){
   parts.push(a.byteLength)
   const block=4*1024*1024
   for(let i=0;i<a.byteLength;i+=block){
@@ -1372,6 +1372,106 @@ function currentHorizonValue(j){
  let z=picks[j]
  return z===undefined?NaN:(D.dt?originTime+z*D.dt:z)
 }
+function horizonBackup(){
+ panel('Horizon backup',`<div id=layerBackup>
+ <div class=scopeLine><strong>${escapeText(D.name)}</strong> · ${escapeText(D.region||D.count.toLocaleString()+' traces')}</div>
+ <h3 id=backupTitle>Current interpretation</h3>
+ <div id=backupLayers></div>
+ <p id=backupState role=status>Includes hidden layers, colors, picks and the active layer. Keep the original survey and reopen the same region to restore.</p>
+ <small>Local JSON · 8 MiB maximum · 250,000 picks. Contains survey and horizon names. Excludes seismic samples, processing and undo history.</small>
+ <input hidden type=file id=backupInput accept=".json">
+ <div class=actions><button id=writeBackup>Save backup…</button><button id=readBackup>Review file…</button>
+ <button hidden class=primary id=applyBackup>Replace layers</button><button class=push id=leaveBackup>Back to horizons</button></div>
+ </div>`)
+ const host=$('layerBackup'),survey=D,status=$('backupState'),input=$('backupInput')
+ const write=$('writeBackup'),read=$('readBackup'),apply=$('applyBackup')
+ const schema='seis3d.horizons.v1',limit=8*1024*1024
+ const current=()=>lab.open&&host.isConnected&&survey===D
+ function list(layers,index){
+  $('backupLayers').innerHTML=layers.map((h,i)=>{
+   const count=Object.keys(h.values).length
+   return `<div>
+   <i class=swatch style="background:${h.color}"></i><strong>${escapeText(h.name)}</strong>
+   <span>${i===index?'Active':''}</span><span>${h.visible?'Visible':'Hidden'}</span>
+   <b>${count.toLocaleString()} ${count===1?"pick":"picks"}</b></div>`
+  }).join('')
+ }
+ list(horizons,active)
+ $('leaveBackup').onclick=horizonPanel
+ write.onclick=()=>transfer()
+ read.onclick=()=>input.click()
+ input.onchange=()=>{if(input.files[0])transfer(input.files[0])}
+ async function transfer(file){
+  write.disabled=read.disabled=true
+  input.value=''
+  warn('')
+  status.textContent='Checking layers and loaded survey records…'
+  try{
+   if(!globalThis.crypto?.subtle||D.preview)throw Error('Use a secure connection and finish loading the survey.')
+   if(file&&file.size>limit)throw Error('Backup exceeds 8 MiB.')
+   let total=0
+   const data=file?JSON.parse(await file.text()):{
+    schema,name:D.name,region:D.region||null,active,
+    layers:horizons.map(({name,color,visible,values})=>{
+     const points=[]
+     values.forEach((z,j)=>{
+      if(++total>250000)throw Error('Backup exceeds 250,000 picks.')
+      points.push(j,z)
+     })
+     return {name,color,visible,points}
+    })
+   }
+   if(!current())return
+   if(data?.schema!==schema||!Array.isArray(data.layers)||!data.layers.length||data.layers.length>12||
+      !Number.isInteger(data.active)||data.active<0||data.active>=data.layers.length)
+    throw Error('Invalid Seis3D horizon backup.')
+   if(data.name!==D.name||data.region!==(D.region||null))throw Error('Survey or region mismatch. Reopen the original selection.')
+   const names=new Set()
+   total=0
+   const layers=data.layers.map(({name,color,visible,points})=>{
+    if(typeof name!=='string'||!validLayerName(name)||names.has(name)||typeof color!=='string'||
+       !/^#[0-9a-f]{6}$/i.test(color)||typeof visible!=='boolean'||!Array.isArray(points)||points.length%2)
+     throw Error('Invalid horizon layer.')
+    names.add(name)
+    total+=points.length/2
+    if(total>250000)throw Error('Backup exceeds 250,000 picks.')
+    const values=[]
+    for(let i=0;i<points.length;i+=2){
+     const j=points[i],z=points[i+1]
+     if(!Number.isInteger(j)||j<0||j>=D.count||(i&&j<=points[i-2])||!Number.isInteger(z)||z<0||z>=D.n)
+      throw Error('Invalid or repeated pick in '+name+'.')
+     values[j]=z
+    }
+    return {name,color,visible,values}
+   })
+   const fingerprint=await viewFingerprint({schema,active:data.active,layers:data.layers})
+   if(!current())return
+   if(!file){
+    const blob=new Blob([JSON.stringify({...data,fingerprint})],{type:'application/json'})
+    if(blob.size>limit)throw Error('Backup exceeds 8 MiB.')
+    download(blob,'horizons.json')
+    status.textContent='Download requested. Check horizons.json before leaving this survey.'
+    return
+   }
+   if(data.fingerprint!==fingerprint)throw Error('Survey or backup mismatch. Check the loaded data and original file.')
+   list(layers,data.active)
+   $('backupTitle').textContent='Verified backup · '+total.toLocaleString()+(total===1?' pick':' picks')
+   status.textContent='Replace the current interpretation and clear pick undo history? Back to horizons cancels.'
+   write.hidden=read.hidden=true
+   apply.hidden=false
+   apply.onclick=()=>{
+    if(!current())return
+    horizons=layers;active=data.active;picks=horizons[active].values;historyOps=[]
+    paint();horizonPanel()
+   }
+  }catch(e){
+   if(current())status.textContent=(e instanceof SyntaxError?'Invalid JSON.':e.message)+' Current layers unchanged.'
+  }finally{write.disabled=read.disabled=false}
+ }
+}
+function validLayerName(name){
+ return /^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,47}$/u.test(name)
+}
 function horizonPanel(){
  horizons[active].values=picks
  panel('Horizon manager',`<p>Shift-click on a vertical section to pick, or enable Pick. Click an existing sample again to remove it. Visible layers appear in sections and as projected guides on intersecting slices.</p>
@@ -1380,7 +1480,7 @@ function horizonPanel(){
  <h3>Event tracking</h3><div class=fields><label>Snap ${choice('snapMode',['Off','Peak','Trough','Largest |amplitude|'],snap)}</label> ${input('snapGate','± samples',snapGate,1)}</div><div class=row><button onclick="startPicking()">Pick in section</button></div>
  <div class=row><button onclick="fillHorizon()">Fill between picks</button><button onclick="undoPicks()">Undo</button><button onclick="clearCurrent();horizonPanel()">Clear active</button><button onclick="horizonMap()">Map active</button></div>
  <p>Fill follows linear interpolation along the displayed trace order with optional event snap. Only bounded gaps are filled. Map units are ${D.dt?'ms':'sample index'}.</p>
- <h3>Exchange</h3><div class=row><button onclick="horizonCSV()">Export all CSV</button><label>Import CSV <input type=file accept=".csv" id=hFile onchange="importPicks(this.files[0])"></label></div>
+ <h3>Exchange</h3><div class=row><button id=backupHorizon onclick="horizonBackup()">Horizon backup…</button><button onclick="horizonCSV()">Export all CSV</button><label>Import CSV <input type=file accept=".csv" id=hFile onchange="importPicks(this.files[0])"></label></div>
  <small>Save before opening another survey or changing regions. CSV uses one-based trace numbers and zero-based samples. Verify that source and target match.</small>`)
 }
 function activateHorizon(i){
@@ -1388,7 +1488,7 @@ function activateHorizon(i){
 }
 function nameHorizon(add){
  let name=$('hName').value.trim()||('Horizon '+(horizons.length+1))
- if(!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,47}$/u.test(name)||horizons.some(h=>h.name===name))return warn('Choose a unique name starting with a letter or number. Use spaces, dots, dashes or underscores.')
+ if(!validLayerName(name)||horizons.some(h=>h.name===name))return warn('Choose a unique name starting with a letter or number. Use spaces, dots, dashes or underscores.')
  if(add){
   if(horizons.length>=12)return warn('Up to 12 horizons per survey')
   horizons.push({name,color:colorSet[horizons.length%colorSet.length],visible:true,values:[]});activateHorizon(horizons.length-1)
@@ -1507,7 +1607,7 @@ async function importPicks(file){
   if(lines.shift()!=='Horizon,Trace,Inline,Crossline,Sample,Time_ms')throw Error('Use a Seis3D horizons CSV')
   for(let line of lines){
    let [name,t,il,xl,s,ms]=line.split(','),j=Number(t)-1-(D.offset||0),z=Number(s)
-   if(!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,47}$/u.test(name)||!s||!Number.isInteger(z)||z<0||z>=D.n||!Number.isInteger(j)||j<0||j>=D.count||String(val(j,20))!==il||String(val(j,21))!==xl||D.dt&&ms&&Math.abs(originTime+z*D.dt-Number(ms))>1e-5)throw Error('Invalid or mismatched picks near trace '+t)
+   if(!validLayerName(name)||!s||!Number.isInteger(z)||z<0||z>=D.n||!Number.isInteger(j)||j<0||j>=D.count||String(val(j,20))!==il||String(val(j,21))!==xl||D.dt&&ms&&Math.abs(originTime+z*D.dt-Number(ms))>1e-5)throw Error('Invalid or mismatched picks near trace '+t)
    if(!incoming.has(name))incoming.set(name,[])
    if(incoming.size>12)throw Error('Too many layers')
    incoming.get(name)[j]=z
