@@ -1,8 +1,16 @@
-# Seis3D 4.19.0 · Survey workstation
+# Seis3D 4.20.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.20.0 · Result QC
+
+Apply a workbench method and open **QC → Result QC** or **Survey explorer → Result QC**. The inspector always measures the retained B layer, even when A is displayed. Closing the window stops the scan. [Illustrated workflow](docs/feature-log/4.20.0.pdf)
+
+**Save QC JSON** records the method, parameters, actual engine, loaded extent, original result clip and statistics. Keep it alongside the original input. It excludes file names and sample arrays but includes survey line ranges and source trace numbers. Review before sharing. This record does not identify a unique input or replay a project.
+
+Statistics use all finite output samples in the loaded window before display adjustments. Standard deviation uses the population denominator. Above clip counts absolute values strictly greater than the threshold set when processing finished. Histogram bins have equal width from minimum through maximum, with the maximum in the last bin. Constant output occupies bin zero. Without finite values, moments are null. Empty traces contain no finite samples. Blank counts alone cannot distinguish input gaps from masks.
 
 ## 4.19.0 · Signal analysis workbench
 

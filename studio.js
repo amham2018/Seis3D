@@ -31,6 +31,7 @@ function prepare(d){
 }
 function summary(){
  $('activeLayer').hidden=!backup
+ $('inspectResult').hidden=!resultMethods.has(backup)
  $('rawLayer').setAttribute('aria-pressed',!processed)
  $('resultLayer').setAttribute('aria-pressed',!!processed)
  $('layerInfo').textContent=backup?processLabel:''
@@ -506,6 +507,117 @@ const attributeNames=['Amplitude','Derivative','Integral','Hilbert','Envelope','
  'Window RMS','Mean absolute amplitude','Window energy','Amplitude standard deviation','3D semblance','Spectral amplitude · Hann','Spectral phase · Hann (°)',
  'Inline slope (samples/bin)','Crossline slope (samples/bin)','RMS AGC','2D line semblance','3D discontinuity']
 let processLabel='',spatialResult=false
+// Keep the method with layer B across A/B toggles. Do not retain worker arrays or file handles.
+const resultMethods=new WeakMap()
+function recordResult(selected,opt,dt,engine,threshold){
+ const parameters={}
+ for(const key of ['radius','lag','bin','hz','minValid','minBins','gainLimit','agc','dc','rms','timeGain','low','high','notch','band','phase']){
+  if(opt[key]!==undefined)parameters[key]=opt[key]
+ }
+ if(selected<7)parameters.intervalMs=dt
+ if(opt.grid){
+  parameters.aperture=opt.line?(volume?'1 × 3 inline':'3 ordered traces'):
+   selected===14?'3 × 1':'3 × 3'
+  if(selected===15)parameters.aperture='1 × 3 crossline slope'
+  parameters.extraInlines=opt.margins?.rows.length||0
+ }
+ const vertical=D.depthStep?{unit:'m',step:D.depthStep,origin:D.depthOrigin??0}:
+  D.dt?{unit:'ms',step:D.dt,origin:originTime}:{unit:'sample',step:1,origin:0}
+ const grid=volume?{inline:[Y[0],Y.at(-1),Y.length],crossline:[X[0],X.at(-1),X.length]}:null
+ const unit=selected<7?'processed units':({9:'amplitude squared',11:'unitless',13:'degrees',
+  14:'samples/bin',15:'samples/bin',16:'unitless',17:'unitless',18:'unitless'})[selected]||'amplitude'
+ resultMethods.set(backup,{method:attributeNames[selected],unit,parameters,engine,threshold,
+  scope:{traces:D.count,samplesPerTrace:D.n,vertical,grid,firstSourceTrace:sourceId(0),lastSourceTrace:sourceId(D.count-1)}})
+}
+// Two exact passes with bounded work per event-loop turn, no volume copy.
+async function resultDistribution(values,n,threshold,progress){
+ const bins=Array(64).fill(0)
+ let valid=0,emptyTraces=0,hasData=false,above=0,min=Infinity,max=-Infinity,mean=0,m2=0,power=0
+ for(let pass=0;pass<2;pass++){
+  for(let start=0;start<values.length;start+=524288){
+   if(!progress((pass+start/values.length)/2))return null
+   const end=Math.min(values.length,start+524288)
+   for(let i=start;i<end;i++){
+    const v=values[i]
+    if(pass){
+     if(Number.isFinite(v))bins[max===min?0:Math.min(63,Math.floor((v-min)/(max-min)*64))]++
+     continue
+    }
+    if(Number.isFinite(v)){
+     hasData=true
+     if(Math.abs(v)>threshold)above++
+     min=Math.min(min,v);max=Math.max(max,v)
+     const delta=v-mean
+     valid++;mean+=delta/valid
+     m2+=delta*(v-mean);power+=v*v
+    }
+    if((i+1)%n===0){
+     if(!hasData)emptyTraces++
+     hasData=false
+    }
+   }
+   if(end<values.length)await new Promise(resolve=>setTimeout(resolve,0))
+  }
+  if(!valid)break
+ }
+ return {total:values.length,valid,missing:values.length-valid,emptyTraces,above,
+  min:valid?min:null,max:valid?max:null,mean:valid?mean:null,
+  rms:valid?Math.sqrt(power/valid):null,stdDev:valid?Math.sqrt(m2/valid):null,bins}
+}
+async function resultPanel(){
+ const result=backup,method=resultMethods.get(result)
+ if(!method)return warn('Apply a processing workbench method first.')
+ panel('Result QC',`<div id=resultReview>
+ <div class=scopeLine><strong>${method.method}</strong>Layer B · Loaded window · ${method.unit} · ${escapeText(method.engine)}</div>
+ <div id=scanResult role=status>Scanning samples…</div>
+ <div id=resultStats hidden>
+ <div class=distribution><div class=row><strong>Sample distribution</strong><small class=push id=binPeak></small></div>
+ <div id=frequencyBars role=img aria-label="Linear histogram of finite samples"></div>
+ <div class=row><span id=leftBound></span><span class=push id=rightBound></span></div></div>
+ <div class=resultColumns><div><h3>Coverage</h3><dl id=resultCounts></dl></div><div><h3>Finite samples</h3><dl id=resultMoments></dl></div></div>
+ <h3>Processing record</h3><p id=resultMethod></p>
+ <small>All loaded traces before display gain and filtering by trace selection. Above clip counts absolute values exceeding the original result display threshold. Blank samples include masked edges and undefined values.</small>
+ </div></div><div class=actions><button onclick="closeLab()">Close</button><button class="primary push" disabled id=saveResult>Save QC JSON</button></div>`)
+ const status=$('scanResult')
+ const current=()=>lab.open&&status.isConnected&&backup===result
+ const s=await resultDistribution(result,method.scope.samplesPerTrace,method.threshold,p=>{
+  if(!current())return false
+  status.textContent='Scanning samples · '+Math.floor(100*p)+'%'
+  return true
+ })
+ if(!s||!current()){
+  status.textContent='Result changed. Reopen Result QC.'
+  return
+ }
+ const count=x=>x.toLocaleString('en-US')
+ const value=x=>x===null?'—':String(+x.toPrecision(7))
+ const rows=(id,items)=>$(id).innerHTML=items.map(([key,v])=>'<dt>'+key+'</dt><dd>'+v+'</dd>').join('')
+ status.hidden=true
+ $('resultStats').hidden=false
+ rows('resultCounts',[['Valid',count(s.valid)+' · '+(100*s.valid/s.total).toFixed(2)+'%'],['Blank',count(s.missing)],
+  ['Empty traces',count(s.emptyTraces)],['Above clip',count(s.above)],['Clip ±',value(method.threshold)]])
+ rows('resultMoments',[['Minimum',value(s.min)],['Maximum',value(s.max)],['Mean',value(s.mean)],['RMS',value(s.rms)],['Std. deviation',value(s.stdDev)]])
+ const peak=Math.max(...s.bins)
+ $('binPeak').textContent=peak?(s.min===s.max?'Constant value':'64 bins')+' · Peak count '+count(peak):'No finite samples'
+ $('leftBound').textContent=value(s.min)
+ $('rightBound').textContent=s.min===s.max?'':value(s.max)
+ if(peak)s.bins.forEach((qty,i)=>{
+  if(s.max===s.min&&i)return
+  const bar=document.createElement('span')
+  bar.style.height=100*qty/peak+'%'
+  const edge=j=>value(s.min+(s.max-s.min)*j/64)
+  bar.title=edge(i)+' to '+edge(i+1)+' · '+count(qty)+' samples'
+  $('frequencyBars').append(bar)
+ })
+ const {traces,samplesPerTrace,vertical}=method.scope
+ $('resultMethod').textContent=processLabel+' · '+count(traces)+' traces × '+count(samplesPerTrace)+' samples · Step '+vertical.step+' '+vertical.unit
+ $('saveResult').disabled=false
+ $('saveResult').onclick=()=>{
+  if(!current())return warn('Result changed. Reopen Result QC.')
+  const report={schema:'seis3d.result.v1',version:'4.20.0',layer:'B',...method,statistics:s}
+  download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
+ }
+}
 const semblanceResults=new WeakMap(),slopeMargins=new WeakMap()
 // Fixed spatial aperture per central trace. Skip empty bins, never cross a row boundary.
 // Read only the rows needed by the 3 × 3 stencil. Keep source order in
@@ -1318,6 +1430,7 @@ function applyProcess(){
   if(!backup)originalClip=clip
   processed=backup=data.result
   newClip=clip=opt.attr===13?180:percentClip(processed,p)
+  recordResult(selected,opt,dt,data.engine,newClip)
   if(opt.attr===14&&opt.margins){
    const [origin,step]=d.options.axes.inline
    slopeMargins.set(processed,opt.margins.rows.map(row=>origin+step*(row/X.length)))
@@ -2499,7 +2612,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.19.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.20.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -2950,7 +3063,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.19.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.20.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
