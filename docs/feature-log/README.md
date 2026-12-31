@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.42.0 PDF](4.42.0.pdf) | Review and export three gate maps with native sampling, trace numbers and a bin status mask for Python |
 | 2026-12-31 | [4.41.0 PDF](4.41.0.pdf) | Compare RMS, peak and mean absolute amplitude with cancellable gate maps |
 | 2026-12-31 | [4.40.0 PDF](4.40.0.pdf) | Grid locator, section inspection, linked trace gates and RMS amplitude maps |
 | 2026-12-31 | [4.39.0 PDF](4.39.0.pdf) | Recover selected horizon layers without replacing active work |

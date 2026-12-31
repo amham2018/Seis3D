@@ -335,7 +335,7 @@ function queryPanel(){
  ${[0,1,2].map(i=>listFields('q'+i,[-1,20,21][i])+'<input type=number step=any id=from'+i+' aria-label="Minimum '+(i+1)+'"><input type=number step=any id=to'+i+' aria-label="Maximum '+(i+1)+'">').join('')}</div>
  <p>Leave a bound blank to keep that end open.</p>
  <h3>Sort order</h3><div class=fields><label>Sort by ${listFields('sortBy',-1)}</label><label>Direction ${choice('direction',['Ascending','Descending'])}</label></div>
- <p>Selection applies to the trace table, map, All traces section, exports and QC.</p>
+ <p>Selection applies to the trace table, survey map, All traces section, trace exports and QC. Gate maps use the full loaded grid.</p>
  <div id=hist></div><div class=actions><button onclick="distribution()">First field histogram</button><button class=push onclick="chooseAll()">Clear</button><button class=primary onclick="filterTraces()">Apply</button></div>`)
  for(let i=0;i<3;i++)$('q'+i).setAttribute('aria-label','Trace field '+(i+1))
 }
@@ -697,7 +697,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.41.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.42.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -2271,7 +2271,7 @@ function attach(d){
  summary();switchTab(1);say('Prediction overlay • yellow ≥ '+threshold)
 }
 function npHeader(shape,fmt='<f4'){
- let h="{'descr': '"+fmt+"', 'fortran_order': False, 'shape': ("+shape.join(', ')+"), }"
+ let h="{'descr': '"+fmt+"', 'fortran_order': False, 'shape': ("+shape.join(', ')+(shape.length===1?',':'')+"), }"
  let data=new TextEncoder().encode(h.padEnd(Math.ceil((h.length+11)/64)*64-11,' ')+'\n')
  return new Uint8Array([147,78,85,77,80,89,1,0,data.length&255,data.length>>8,...data])
 }
@@ -2296,6 +2296,8 @@ async function convertArray(f,overlay){
    p+=46+len+d.getUint16(p+30,true)+d.getUint16(p+32,true)
   }
   if(!entries.length)throw Error('No NumPy arrays found')
+  if(entries.some(e=>e.name==='seis3d_gate_json.npy')&&entries.some(e=>e.name==='peak_abs.npy'))
+   throw Error('Gate maps contain grid cells instead of sample traces. Open this NPZ in Python.')
   pendingArray.entries=entries;panel('Choose an array','<div class=row><select id=entry></select><button onclick="unpack()">Open</button></div>')
   entries.forEach((e,i)=>$('entry').add(new Option(e.name,i)))
  }catch(e){warn(e.message)}
@@ -2363,11 +2365,14 @@ function exportAxes(start,n){
   inline:[y,dy],crossline:[x,dx],vertical:[origin,step,D.depthStep?'m':'ms']}
 }
 
-// Two stored ZIP32 members. Compute checksums across blocks without joining sample buffers.
+// Stored ZIP32 members. Compute checksums across blocks without joining sample buffers.
 function numpyPair(parts,axes){
+ return storedArchive([['survey.npy',parts],['survey.npy.json',[new TextEncoder().encode(JSON.stringify(axes,null,2))]]])
+}
+function storedArchive(members){
  const encoder=new TextEncoder(),body=[],directory=[]
  let offset=0,size=0
- for(const [name,blocks] of [['survey.npy',parts],['survey.npy.json',[encoder.encode(JSON.stringify(axes,null,2))]]]){
+ for(const [name,blocks] of members){
   let sum=-1,length=0
   for(const block of blocks){
    const bytes=block instanceof Uint8Array?block:new Uint8Array(block)
@@ -2393,11 +2398,99 @@ function numpyPair(parts,axes){
  }
  const end=new DataView(new ArrayBuffer(22))
  end.setUint32(0,0x06054b50,true)
- end.setUint16(8,2,true)
- end.setUint16(10,2,true)
+ end.setUint16(8,members.length,true)
+ end.setUint16(10,members.length,true)
  end.setUint32(12,size,true)
  end.setUint32(16,offset,true)
  return new Blob([...body,...directory,end],{type:'application/zip'})
+}
+// Gate maps follow the displayed grid, including holes, independently of trace selection.
+function gateExportMeta(){
+ if(!sameGate(gateCache))throw Error('Wait for the active gate map to finish.')
+ if(D.variable||D.preview||timingIssue||D.intervalConflicts||D.lengthConflicts||
+    D.options?.interval&&!D.shape&&G.some(j=>j>=0&&val(j,17)&&Math.abs(val(j,17)-D.dt*1000)>1e-6))
+  throw Error('Resolve trace length and timing conflicts before exporting maps.')
+ if(![X,Y].every(axis=>axis.every((v,i)=>Number.isFinite(v)&&(!i||v>axis[i-1]))))
+  throw Error('Map export requires distinct, finite grid labels.')
+ const {a,b,missing,incomplete}=gateCache
+ const vertical=D.depthStep?{unit:'m',origin:D.depthOrigin??0,step:D.depthStep}:
+  D.dt?{unit:'ms',origin:originTime,step:D.dt}:{unit:'sample',origin:0,step:1}
+ const atSample=k=>vertical.origin+k*vertical.step
+ if(!(vertical.step>0)||![atSample(a),atSample(b)].every(Number.isFinite)||atSample(a+1)<=atSample(a)||atSample(b-1)>=atSample(b))
+  throw Error('Invalid sampling. Check the vertical axis.')
+ const method=processed&&resultMethods.get(processed)
+ const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
+  D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
+ return {schema:'seis3d.gate-maps.v1',version:'4.42.0',scope:'loaded grid',shape:[Y.length,X.length],
+  order:['inline','crossline'],axes,
+  buffer:processed?'processed':'original',quantity:sampleQuantity(),
+  processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
+  samplesPerTrace:D.n,gate:{center:Z,radius:gateRadius,first:a,last:b,indexBase:0,inclusive:true},
+  vertical:{...vertical,first:atSample(a),last:atSample(b)},sourceTrace:{base:1,missing:0},
+  status:{0:'complete',1:'missing',2:'incomplete'},counts:{complete:G.length-missing-incomplete,missing,incomplete}}
+}
+function gateArchive(meta){
+ // Preserve typed array byte order. ZIP headers are always little endian.
+ const members=[],order=new Uint8Array(new Uint16Array([1]).buffer)[0]?'<':'>'
+ function array(name,shape,values,fmt){
+  const bytes=new Uint8Array(values.buffer,values.byteOffset,values.byteLength)
+  members.push([name+'.npy',[npHeader(shape,fmt==='u1'?'|u1':order+fmt),bytes]])
+ }
+ const status=new Uint8Array(G.length),ids=new Float64Array(G.length)
+ for(let i=0;i<G.length;i++){
+  const j=G[i]
+  if(j<0){status[i]=1;continue}
+  ids[i]=sourceId(j)
+  if(!Number.isSafeInteger(ids[i])||ids[i]<1)throw Error('Source trace number is out of range.')
+  if(!Number.isFinite(gateCache.maps[0].data[i]))status[i]=2
+ }
+ const json=new TextEncoder().encode(JSON.stringify(meta))
+ array('seis3d_gate_json',[json.length],json,'u1')
+ array('inline',[Y.length],Float64Array.from(Y),'f8')
+ array('crossline',[X.length],Float64Array.from(X),'f8')
+ array('source_trace',meta.shape,ids,'f8')
+ array('status',meta.shape,status,'u1')
+ const names=['rms','peak_abs','mean_abs']
+ names.forEach((name,i)=>array(name,meta.shape,gateCache.maps[i].data,'f4'))
+ return storedArchive(members)
+}
+function gateExportPanel(){
+ let meta
+ try{meta=gateExportMeta()}catch(e){return warn(e.message)}
+ const {vertical:v,counts,gate}=meta
+ const key=gateCache.exportKey??=Symbol()
+ const fmt=n=>n.toLocaleString('en-US')
+ panel('Export gate maps',`<div id=gatePackage>
+ <div class=scopeLine><strong>NumPy archive · NPZ</strong> Full loaded grid · Trace filters excluded</div>
+ <div id=gatePreviews></div>
+ <dl>
+ <dt>Input</dt><dd>${processed?'Result · '+escapeText(pipeline):'Original samples'}</dd>
+ <dt>Rows × columns</dt><dd>${fmt(Y.length)} IL × ${fmt(X.length)} XL · ${meta.axes}</dd>
+ <dt>Grid limits</dt><dd>IL ${Y[0]} – ${Y.at(-1)} &nbsp; XL ${X[0]} – ${X.at(-1)}</dd>
+ <dt>Sample gate</dt><dd>${gate.first} – ${gate.last} inclusive · Center ${Z} ± ${gateRadius}</dd>
+ <dt>Native axis</dt><dd>${v.first} – ${v.last} ${v.unit} · Step ${v.step} ${v.unit}</dd>
+ <dt>Bin status</dt><dd>${fmt(counts.complete)} complete · ${fmt(counts.missing)} missing · ${fmt(counts.incomplete)} incomplete</dd>
+ </dl>
+ <p>Includes grid labels, source trace numbers and a status mask. Gray bins contain NaN. Each preview has its own scale.</p>
+ <small>For Python analysis. Excludes display gain, depth conversion, file names, world coordinates and CRS.</small>
+ <div class=actions><button onclick="closeLab()">Close</button><output role=status id=gateSaved></output><button class="primary push" id=saveGateMaps>Download NPZ</button></div></div>`)
+ for(const map of gateCache.maps){
+  const figure=document.createElement('figure'),title=document.createElement('figcaption')
+  title.textContent=map.name+' · 0 – '+gateNumber(map.max)
+  const w=Math.min(360,X.length),h=Math.min(240,Y.length)
+  const canvas=raster(w,h,(x,y)=>map.data[Math.floor((y+.5)*Y.length/h)*X.length+Math.floor((x+.5)*X.length/w)]/(map.max||1),true)
+  figure.append(canvas,title)
+  $('gatePreviews').append(figure)
+ }
+ $('saveGateMaps').onclick=()=>{
+  try{
+   if(gateCache?.exportKey!==key||JSON.stringify(meta)!==JSON.stringify(gateExportMeta()))
+    throw Error('The gate changed. Reopen Export gate maps.')
+   const file=gateArchive(meta)
+   download(file,'Seis3D-gate-'+gate.first+'-'+gate.last+'.npz')
+   $('gateSaved').textContent='Prepared '+fmt(file.size)+' bytes'
+  }catch(e){warn(e.message)}
+ }
 }
 function traceMap(){
  const xy=worldTransform(D),m=lineMapping()
@@ -3378,7 +3471,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.41.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.42.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3829,7 +3922,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.41.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.42.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -4564,6 +4657,7 @@ function gateStatus(active){
  $('rmsSurfaceToggle').setAttribute('aria-pressed',String(active))
  $('rmsSurfaceToggle').textContent=pending?'Cancel map':active?'Return to sample slice':'Show '+name+' map'
  $('gateProgress').hidden=!pending
+ $('exportGateMaps').hidden=!active||!sameGate(gateCache)
  const info=$('gateError')
  if(!active){info.textContent='';return}
  if(pending){

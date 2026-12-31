@@ -1,8 +1,36 @@
-# Seis3D 4.41.0 · Survey workstation
+# Seis3D 4.42.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.42.0 · Export gate maps for Python
+
+Choose **3D volume → RMS map**. Once the calculation finishes, open **Display properties → Trace gate → Export maps · NPZ**. Check the three previews, source buffer, gate bounds and bin counts. **Download NPZ** writes one local file with the entire loaded grid, including holes. A trace table filter does not restrict this export. [Illustrated guide](docs/feature-log/4.42.0.pdf)
+
+For the synthetic demo, select sample 126 with radius 12. The inclusive gate runs from samples 114 to 138 (456–552 ms).
+
+```python
+import json
+import numpy as np
+
+with np.load("Seis3D-gate-114-138.npz", allow_pickle=False) as maps:
+    meta = json.loads(maps["seis3d_gate_json"].tobytes())
+    valid = maps["status"] == 0
+    rms = np.ma.array(maps["rms"], mask=~valid)
+    print(meta["vertical"], rms.shape, rms.max())
+    print(maps["inline"][0], maps["crossline"][0], maps["source_trace"][0, 0])
+```
+
+| NPZ member | Meaning |
+| --- | --- |
+| `rms`, `peak_abs`, `mean_abs` | Float32 maps in ascending inline row and crossline column order. Each uses the active primary buffer before display gain or polarity. |
+| `inline`, `crossline` | Float64 label vectors for the loaded grid. Index-only inputs retain indices. Absent entire lines are not inferred. |
+| `status` | UInt8 codes. 0 means complete, 1 means no loaded trace, 2 means one or more gate samples are nonfinite. Both invalid states have NaN map values. |
+| `source_trace` | One-based source trace numbers stored as exact Float64 integers. Zero marks an absent trace. |
+| `seis3d_gate_json` | UTF-8 JSON bytes, schema `seis3d.gate-maps.v1`. Includes original or processed attribution, available processing parameters, requested center and radius, actual zero-based inclusive indices, native sampling and bin counts. |
+
+Use the archive as a set of maps in Python. Seis3D prevents opening the maps as seismic trace sections. The file omits source names, original samples, world coordinates and CRS. The native vertical unit is ms, m or sample index, independent of any display depth conversion. The grid limit is 1.5 million cells. Resolve header timing and length conflicts first.
 
 ## 4.41.0 · Compare gate attributes
 
