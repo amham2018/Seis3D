@@ -759,7 +759,31 @@ body.iconTools #bench button span{display:none}
  #traceDock .gateRow{display:flex;justify-content:space-between;align-items:center;margin:4px 0;font-size:var(--minor);gap:4px;flex-wrap:wrap}
  #traceDock .gateRow b{font:var(--minor) var(--digits);color:var(--ink)}
  #traceDock #traceIntervalText{display:block;margin:4px 0;color:var(--mut);font-size:var(--minor)}
- #traceDock :is(#rmsSurfaceToggle,#exportGateMaps){width:100%;margin-top:4px}
+ #traceDock #rmsSurfaceToggle{width:100%;margin-top:4px}
+ #traceDock #mapFiles:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px}
+ #traceDock #mapFiles button{width:100%;margin:0;padding-inline:2px;min-width:0}
+ #lab:has(#gateReview){width:min(1020px,96vw)}
+ #gateTriptych{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+ #gateTriptych figure{margin:0}
+ #gateTriptych figcaption,.gateBar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;margin:5px 0}
+ #gateTriptych figcaption b,.gateBar,#gatePoint{font:var(--minor) var(--digits)}
+ .gateBar em{height:7px;flex:auto}
+ .gatePlot{position:relative;height:clamp(110px,27vh,340px);overflow:hidden}
+ .gatePlot canvas{position:static;width:100%;height:100%;image-rendering:pixelated;display:block;cursor:crosshair}
+ .gatePlot i{position:absolute;inset:0;pointer-events:none}
+ .gatePlot i:before,.gatePlot i:after{content:"";position:absolute;background:#ffce52;box-shadow:0 0 0 1px #0914249e}
+ .gatePlot i:before{height:100%;width:1px;left:var(--gx)}
+ .gatePlot i:after{width:100%;height:1px;top:var(--gy)}
+ .gatePlot:focus-within{outline:2px solid var(--a);outline-offset:1px}
+ #gateResults .row{margin:6px 0;gap:12px;flex-wrap:wrap}
+ .gateStats{overflow:auto}
+ #gateReview table{width:100%;font:var(--minor) var(--digits);border-collapse:collapse}
+ #gateReview :is(th,td){text-align:right;padding:4px 10px;white-space:nowrap;border-bottom:1px solid var(--line)}
+ #gateReview :is(th,td):first-child{text-align:left}
+ #gateReview tr:has([aria-pressed=true]){background:var(--tint)}
+ #gateReview td button{width:100%;text-align:left;padding:2px 8px}
+ #gateReview button[aria-pressed=true]{border-color:var(--a);color:var(--a)}
+ @media(max-width:650px){#gateTriptych{grid-template-columns:1fr}}
  #lab:has(#gatePackage){width:min(720px,96vw)}
  #gatePreviews{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
  #gatePreviews figure{margin:0}
@@ -769,7 +793,6 @@ body.iconTools #bench button span{display:none}
  #gatePackage :is(dt,dd){border-bottom:1px solid var(--line);padding:6px 0;margin:0;overflow-wrap:anywhere}
  #gatePackage dt{padding-right:18px;color:var(--mut)}
  #gatePackage #gateSaved{color:var(--mut);font-size:var(--minor)}
- @media(max-height:810px){#traceDock #exportGateMaps{margin-top:2px}}
  #traceDock #rmsSurfaceToggle[aria-pressed=true]{background:var(--tint);color:var(--a);border-color:var(--a)}
  #traceDock #gateError{display:block;color:var(--mut);font-size:var(--minor);margin-top:4px;line-height:1.35}
  #traceDock .property:has(#gateAttribute){grid-template-columns:auto 1fr}
@@ -845,7 +868,9 @@ body.iconTools #bench button span{display:none}
 <div class=gateRow>Mean |A| <b id=gateMean></b>Valid <b id=gateValid></b></div>
 <div id=gateAttributeRow class=property hidden><label for=gateAttribute>Map</label><select id=gateAttribute><option>RMS</option><option>Peak |A|</option><option>Mean |A|</option></select></div>
 <button id=rmsSurfaceToggle aria-pressed=false>Show RMS map</button>
-<button hidden id=exportGateMaps onclick="gateExportPanel()">Export maps · NPZ…</button>
+<div id=mapFiles hidden>
+<button id=exportGateMaps onclick="gateExportPanel()">Export NPZ…</button>
+<button id=compareGateBtn onclick="compareGateMaps()">Compare…</button></div>
 <progress hidden id=gateProgress aria-label="Gate map completion"></progress>
 <span id=gateError role=status></span>
 </section>
@@ -855,7 +880,7 @@ body.iconTools #bench button span{display:none}
 <div id=rightSplit tabindex=0 role=separator aria-label="Display properties width" aria-orientation=vertical aria-valuemin=232 aria-valuemax=360 title="Drag or use arrow keys · Double-click to reset"></div>
 <div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button><button id=inspectToggle aria-label="Toggle display properties" title="Toggle display properties (F8)" aria-controls=inspector></button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=sliceStrip></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article>
 <aside id=inspector aria-label="Display properties"><div id=inspectTitle>Display properties<button id=inspectClose aria-label="Hide display properties" title="Hide display properties (F8)">›</button></div></aside></main>
-<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.42</button><em>●</em><button hidden id=cancelProcessing onclick="stopProcessor();say('Processing canceled')">Cancel processing</button><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
+<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.43</button><em>●</em><button hidden id=cancelProcessing onclick="stopProcessor();say('Processing canceled')">Cancel processing</button><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
 onmessage=async({data:{f,offset=0,inlineCount=0,overlay=false,options={},probe=false,lookup=null,region=null,gate=null,stream=null}})=>{
 try{
@@ -1687,12 +1712,12 @@ window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;i
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
  panel('Workstation setup',setupNav(false)+`
- <div class=row><strong>Seis3D · 4.42.0</strong><em class=push id=windowMode></em></div>
+ <div class=row><strong>Seis3D · 4.43.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
  <div class=row><button id=verifyShell>Check files</button><button hidden id=repairShell>Restore app files</button></div>
- <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.42.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
+ <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.43.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
  installState()
  const button=$('installApp'),status=$('shellStatus'),verify=$('verifyShell'),repair=$('repairShell')
  button.onclick=async()=>{
@@ -1719,7 +1744,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'4.42.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'4.43.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response

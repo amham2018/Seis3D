@@ -697,7 +697,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.42.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.43.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -2297,7 +2297,7 @@ async function convertArray(f,overlay){
   }
   if(!entries.length)throw Error('No NumPy arrays found')
   if(entries.some(e=>e.name==='seis3d_gate_json.npy')&&entries.some(e=>e.name==='peak_abs.npy'))
-   throw Error('Gate maps contain grid cells instead of sample traces. Open this NPZ in Python.')
+   throw Error('Gate maps contain grid cells. Open this NPZ in Python or use Trace gate → Compare.')
   pendingArray.entries=entries;panel('Choose an array','<div class=row><select id=entry></select><button onclick="unpack()">Open</button></div>')
   entries.forEach((e,i)=>$('entry').add(new Option(e.name,i)))
  }catch(e){warn(e.message)}
@@ -2421,7 +2421,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.42.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.43.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -2439,10 +2439,10 @@ function gateArchive(meta){
  const status=new Uint8Array(G.length),ids=new Float64Array(G.length)
  for(let i=0;i<G.length;i++){
   const j=G[i]
-  if(j<0){status[i]=1;continue}
+  status[i]=activeGateStatus(i)
+  if(j<0)continue
   ids[i]=sourceId(j)
   if(!Number.isSafeInteger(ids[i])||ids[i]<1)throw Error('Source trace number is out of range.')
-  if(!Number.isFinite(gateCache.maps[0].data[i]))status[i]=2
  }
  const json=new TextEncoder().encode(JSON.stringify(meta))
  array('seis3d_gate_json',[json.length],json,'u1')
@@ -2453,6 +2453,231 @@ function gateArchive(meta){
  const names=['rms','peak_abs','mean_abs']
  names.forEach((name,i)=>array(name,meta.shape,gateCache.maps[i].data,'f4'))
  return storedArchive(members)
+}
+// Read only the eight stored, numeric NPY members in a gate archive.
+// No decompression or object decoding. The caller bounds file size before reading.
+function readGateArchive(buffer,expected){
+ const zip=new DataView(buffer),end=zip.byteLength-22,decoder=new TextDecoder('utf-8',{fatal:true})
+ const u16=p=>zip.getUint16(p,true),u32=p=>zip.getUint32(p,true)
+ const text=(p,n)=>decoder.decode(new Uint8Array(buffer,p,n))
+ function check(ok,reason='Invalid gate archive. Choose a stored Seis3D gate NPZ.'){
+  if(!ok)throw Error(reason)
+ }
+ check(end>0&&u32(end)===0x06054b50&&!u32(end+4)&&u16(end+8)===8&&u16(end+10)===8&&!u16(end+20))
+ let pos=u32(end+16),next=0
+ const directory=pos,parts=new Map()
+ check(directory+u32(end+12)===end)
+ for(let i=0;i<8;i++){
+  check(pos+46<=end&&u32(pos)===0x02014b50)
+  const offset=u32(pos+42),length=u32(pos+24),n=u16(pos+28),crc=u32(pos+16)
+  check(n<=64&&pos+46+n<=end&&offset===next&&offset+30<=directory&&u32(offset)===0x04034b50)
+  const name=text(pos+46,n)
+  check(!parts.has(name)&&u16(offset+26)===n&&text(offset+30,n)===name)
+  check(!u32(pos+8)&&!u32(offset+6)&&u32(pos+20)===length&&u32(offset+14)===crc,
+    'Use the uncompressed NPZ from Export maps or numpy.savez.')
+  const start=offset+30+n+u16(offset+28)
+  next=start+length
+  check(length>=10&&next<=directory)
+  const bytes=new Uint8Array(buffer,start,length)
+  let sum=-1
+  for(let k=0;k<length;k++)sum=(sum>>>8)^crcTable[(sum^bytes[k])&255]
+  check((~sum>>>0)===crc,'Checksum mismatch. Export the reference again.')
+  parts.set(name,{start,length})
+  pos+=46+n+u16(pos+30)+u16(pos+32)
+ }
+ check(pos===end&&next===directory)
+ function array(name,fmt,shape){
+  const part=parts.get(name+'.npy'),start=part?.start
+  check(start!=null&&zip.getUint8(start)===147&&text(start+1,5)==='NUMPY'&&u16(start+6)===1)
+  const size=u16(start+8),length=part.length-10-size
+  check(size<=512&&length>=0)
+  const match=/^\{'descr': '([<>|][fu][148])', 'fortran_order': False, 'shape': \((\d+), *(\d*)\), *\} *\n$/.exec(text(start+10,size))
+  check(match&&match[1].slice(1)===fmt&&(fmt==='u1'?match[1][0]==='|':match[1][0]!=='|'),'Unsupported NPY layout in '+name+'.')
+  const dims=match[3]?[+match[2],+match[3]]:[+match[2]]
+  const count=dims.reduce((a,b)=>a*b)
+  check(count*Number(fmt[1])===length)
+  if(shape)check(shape.length===dims.length&&shape.every((n,i)=>n===dims[i]),'Grid shape differs in '+name+'.')
+  else check(dims.length===1&&length<=65536)
+  const p=start+10+size
+  if(fmt==='u1')return new Uint8Array(buffer,p,length)
+  const f32=fmt==='f4',little=match[1][0]==='<'
+  const out=f32?new Float32Array(count):new Float64Array(count)
+  for(let i=0;i<count;i++)out[i]=f32?zip.getFloat32(p+i*4,little):zip.getFloat64(p+i*8,little)
+  return out
+ }
+ const meta=JSON.parse(decoder.decode(array('seis3d_gate_json','u1')))
+ function equal(a,b){
+  if(a===b)return true
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false
+  return Object.keys(a).length===Object.keys(b).length&&Object.keys(b).every(k=>Object.hasOwn(a,k)&&equal(a[k],b[k]))
+ }
+ check(meta?.schema===expected.schema,'Choose a Seis3D gate map archive.')
+ for(const field of ['shape','order','axes','scope','samplesPerTrace','vertical','gate','buffer','quantity','processing','status','sourceTrace']){
+  check(equal(meta[field],expected[field]),'Reference mismatch · '+field+'. Check the original survey, processing and gate.')
+ }
+ for(const [name,labels] of [['inline',Y],['crossline',X]]){
+  const saved=array(name,'f8',[labels.length])
+  const i=saved.findIndex((value,i)=>value!==labels[i])
+  check(i<0,'Reference '+name+' differs at position '+(i+1)+'.')
+ }
+ const status=array('status','u1',expected.shape),ids=array('source_trace','f8',expected.shape)
+ const maps=['rms','peak_abs','mean_abs'].map(name=>array(name,'f4',expected.shape))
+ const counts=[0,0,0]
+ let changed=0,common=0
+ for(let i=0;i<status.length;i++){
+  const s=status[i]
+  check(s<=2&&Number.isSafeInteger(ids[i])&&(s===1?ids[i]===0:ids[i]>0),'Invalid bin status or trace number.')
+  counts[s]++
+  for(const map of maps)check(s?Number.isNaN(map[i]):Number.isFinite(map[i])&&map[i]>=0,'Map value disagrees with bin status.')
+  const active=activeGateStatus(i)
+  if(active!==s)changed++
+  if(!active&&!s)common++
+ }
+ check(equal(meta.counts,{complete:counts[0],missing:counts[1],incomplete:counts[2]}),'Reference coverage counts disagree with its mask.')
+ check(common,'No complete bins in common. Comparison unavailable.')
+ return {maps,status,common,changed}
+}
+function activeGateStatus(i){
+ return G[i]<0?1:Number.isFinite(gateCache.maps[0].data[i])?0:2
+}
+function gateDifference(live,ref,count){
+ let sum=0,squares=0,max=0,scale=0,peak=-1
+ for(let i=0;i<live.length;i++){
+  const a=live[i],b=ref[i],delta=a-b
+  if(Number.isFinite(a))scale=Math.max(scale,a)
+  if(Number.isFinite(b))scale=Math.max(scale,b)
+  if(!Number.isFinite(delta))continue
+  sum+=delta;squares+=delta*delta
+  if(peak<0||Math.abs(delta)>max){peak=i;max=Math.abs(delta)}
+ }
+ return {mean:sum/count,rms:Math.sqrt(squares/count),max,peak,scale}
+}
+function compareGateMaps(){
+ let expected
+ try{expected=gateExportMeta()}catch(e){return warn(e.message)}
+ const key=gateCache.exportKey??=Symbol(),v=expected.vertical
+ panel('Compare gate maps',`<div id=gateReview>
+  <div class=scopeLine><strong>XL ${X[0]} → ${X.at(-1)} &nbsp; IL ${Y[0]} ↓ ${Y.at(-1)}</strong>
+   <span>${v.first} – ${v.last} ${v.unit} · ${escapeText(expected.quantity)}</span>
+   <button id=chooseGate class=push>Choose reference NPZ…</button><input type=file id=gateFile hidden accept=".npz"></div>
+  <p id=gateCheck role=status>Choose an archive saved with Export NPZ. Use the same grid labels, native sampling, processing and gate.</p>
+  <div hidden id=gateResults>
+   <div id=gateTriptych>${['Active','Reference','Active − reference'].map((label,i)=>`
+    <figure><figcaption>${label} <b id=gateVal${i}></b></figcaption>
+    <div class=gatePlot><canvas tabindex=0 aria-label="${label} map. Click or use arrow keys to select a bin."></canvas><i></i></div>
+    <div class=gateBar><span></span><em></em><span></span></div></figure>`).join('')}</div>
+   <div class=row><strong id=gatePoint aria-live=polite></strong><small id=gatePairStatus></small>
+    <button id=gateGap class=push>Next status change</button><button id=gateLargest>Largest |Δ|</button></div>
+   <div class=gateStats><table><thead><tr><th>Attribute</th><th>Mean Δ</th><th>RMS Δ</th><th>Max |Δ|</th><th>Peak IL / XL</th></tr></thead>
+    <tbody id=gateDifferences></tbody></table></div>
+  </div>
+  <p>Comparison uses grid labels. Verify survey identity, coordinates and amplitude units separately.</p>
+  <div class=actions><button onclick="closeLab()">Close</button><button id=visitGate class="primary push" disabled>Open linked bin</button></div>
+ </div>`)
+ const file=$('gateFile'),results=$('gateResults'),check=$('gateCheck'),visit=$('visitGate')
+ const plots=[...results.querySelectorAll('canvas')],bars=results.querySelectorAll('.gateBar')
+ const nx=X.length,ny=Y.length,deltaColors=['#2157ae','#f6f6f4','#bb371e'],deltaLut=ramp(deltaColors)
+ let saved=null,stats=null,k=$('gateAttribute').selectedIndex,x=B,y=A,serial=0
+ function current(){
+  try{
+   if(gateCache?.exportKey===key&&JSON.stringify(gateExportMeta())===JSON.stringify(expected))return true
+  }catch{}
+  saved=null;results.hidden=visit.disabled=true
+  check.textContent='The active gate changed. Reopen Compare maps.'
+  return false
+ }
+ function point(xx,yy){
+  x=Math.max(0,Math.min(nx-1,xx));y=Math.max(0,Math.min(ny-1,yy))
+  const i=y*nx+x,a=gateCache.maps[k].data[i],b=saved.maps[k][i]
+  results.style.setProperty('--gx',100*(x+.5)/nx+'%')
+  results.style.setProperty('--gy',100*(y+.5)/ny+'%')
+  const values=[a,b,a-b],states=['complete','missing','incomplete']
+  values.forEach((value,j)=>$('gateVal'+j).textContent=gateNumber(value))
+  $('gatePairStatus').textContent='Active '+states[activeGateStatus(i)]+' · Reference '+states[saved.status[i]]
+  $('gatePoint').textContent='IL '+Y[y]+' · XL '+X[x]+' · '+gateNames[k]
+  visit.disabled=G[i]<0
+ }
+ function show(index){
+  k=index
+  const {max,scale}=stats[k],live=gateCache.maps[k].data,ref=saved.maps[k]
+  results.querySelectorAll('tbody button').forEach((el,j)=>el.setAttribute('aria-pressed',String(j===k)))
+  plots.forEach((canvas,j)=>{
+   const w=canvas.width=Math.min(nx,1200),h=canvas.height=Math.min(ny,900)
+   const ctx=canvas.getContext('2d'),img=ctx.createImageData(w,h)
+   for(let row=0,p=0;row<h;row++)for(let col=0;col<w;col++,p+=4){
+    const i=Math.floor((row+.5)*ny/h)*nx+Math.floor((col+.5)*nx/w)
+    const value=j===0?live[i]:j===1?ref[i]:live[i]-ref[i]
+    const t=j===2 ? .5+.5*value/(max||1) : value/(scale||1)
+    img.data.set(Number.isFinite(t)?(j===2?deltaLut:structureLut)[Math.round(1023*t)]:noStructure,p)
+    img.data[p+3]=255
+   }
+   ctx.putImageData(img,0,0)
+   const bar=bars[j]
+   bar.firstElementChild.textContent=gateNumber(j===2?-max:0)
+   bar.lastElementChild.textContent=gateNumber(j===2?max:scale)
+   bar.children[1].style.background=(j===2?max:scale)?'linear-gradient(90deg,'+(j===2?deltaColors:structureColors).join()+')':(j===2?deltaColors[1]:structureColors[0])
+  })
+  $('gateLargest').disabled=max===0
+  point(x,y)
+ }
+ function load(data){
+  saved=data
+  stats=gateCache.maps.map((map,i)=>gateDifference(map.data,saved.maps[i],saved.common))
+  check.textContent=saved.common.toLocaleString()+' / '+G.length.toLocaleString()+' paired bins · '+saved.changed.toLocaleString()+' status differences · Statistics use complete pairs'
+  $('gateDifferences').innerHTML=stats.map(({mean,rms,max,peak},i)=>`<tr>
+    <td><button aria-pressed=false>${gateNames[i]}</button></td>
+    <td>${gateNumber(mean)}</td><td>${gateNumber(rms)}</td><td>${gateNumber(max)}</td>
+    <td>${max?Y[Math.floor(peak/nx)]+' / '+X[peak%nx]:'—'}</td></tr>`).join('')
+  results.querySelectorAll('tbody button').forEach((button,i)=>button.onclick=()=>{if(current())show(i)})
+  $('gateGap').disabled=!saved.changed
+  results.hidden=false;show(k)
+ }
+ for(const canvas of plots){
+  canvas.onclick=e=>{
+   if(current())point(Math.floor(e.offsetX*nx/canvas.clientWidth),Math.floor(e.offsetY*ny/canvas.clientHeight))
+  }
+  canvas.onkeydown=e=>{
+   if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return
+   e.preventDefault();e.stopPropagation()
+   if(current())point(x+(e.key==='ArrowRight')-(e.key==='ArrowLeft'),y+(e.key==='ArrowDown')-(e.key==='ArrowUp'))
+  }
+ }
+ $('gateGap').onclick=()=>{
+  if(!current()||!saved)return
+  const start=y*nx+x
+  for(let n=1;n<=G.length;n++){
+   const i=(start+n)%G.length
+   if(activeGateStatus(i)!==saved.status[i])return point(i%nx,Math.floor(i/nx))
+  }
+ }
+ $('gateLargest').onclick=()=>{
+  if(current())point(stats[k].peak%nx,Math.floor(stats[k].peak/nx))
+ }
+ visit.onclick=()=>{
+  if(!current()||!saved)return
+  $('gateAttribute').selectedIndex=k
+  closeLab();locateBin(x,y)
+ }
+ $('chooseGate').onclick=()=>file.click()
+ file.onchange=async()=>{
+  const blob=file.files[0]
+  if(!blob)return
+  file.value=''
+  const request=++serial
+  saved=stats=null;results.hidden=visit.disabled=true
+  check.textContent='Checking reference…'
+  try{
+   if(blob.size>48*1024*1024)throw Error('Choose a stored gate archive up to 48 MiB.')
+   const bytes=await blob.arrayBuffer()
+   if(request!==serial||!lab.open||!file.isConnected||!current())return
+   load(readGateArchive(bytes,expected))
+  }catch(e){
+   if(request!==serial)return
+   results.hidden=visit.disabled=true
+   check.textContent=e instanceof RangeError||e instanceof SyntaxError?'Invalid reference archive.':e.message
+  }
+ }
+ lab.addEventListener('close',()=>{saved=stats=null;serial++},{once:true})
 }
 function gateExportPanel(){
  let meta
@@ -3471,7 +3696,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.42.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.43.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3922,7 +4147,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.42.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.43.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -4657,7 +4882,7 @@ function gateStatus(active){
  $('rmsSurfaceToggle').setAttribute('aria-pressed',String(active))
  $('rmsSurfaceToggle').textContent=pending?'Cancel map':active?'Return to sample slice':'Show '+name+' map'
  $('gateProgress').hidden=!pending
- $('exportGateMaps').hidden=!active||!sameGate(gateCache)
+ $('mapFiles').hidden=!active||!sameGate(gateCache)
  const info=$('gateError')
  if(!active){info.textContent='';return}
  if(pending){

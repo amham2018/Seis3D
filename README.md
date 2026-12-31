@@ -1,12 +1,47 @@
-# Seis3D 4.42.0 · Survey workstation
+# Seis3D 4.43.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
+## 4.43.0 · Compare saved gate maps
+
+Choose **3D volume → RMS map → Trace gate → Compare → Choose reference NPZ**. Use a gate archive from **Export NPZ** with the same axis labels, native sampling, gate and processing. Comparing the same archive to its source gives zero differences. [Illustrated guide](docs/feature-log/4.43.0.pdf)
+
+- The active and reference maps use a common amplitude range per attribute. The signed difference is active minus reference. Blue is negative and red is positive, with a symmetric scale around zero. Select an attribute row to change all three panels.
+- Mean difference, RMS difference and maximum absolute difference use all bins with complete gates on both sides. The maps may be subsampled for display. Click a map or use its arrow keys to check exact values. **Largest |Δ|** takes you to the first maximum in grid order. **Open linked bin** returns to the active sections at the selected position.
+- Gray indicates missing or incomplete data. **Next status change** visits bins where the status codes differ, including changes between missing and incomplete. A missing active trace cannot open in the sections.
+- Alignment is by inline and crossline labels. Source trace order may differ. Verify survey identity, CRS, geographic registration and amplitude units separately. No resampling, coordinate conversion or automatic amplitude matching is performed.
+
+Use uncompressed Seis3D gate NPZ files up to 48 MiB with all eight numeric arrays, C order and NPY v1 headers. Ordinary NumPy `savez` output retaining that layout is supported. Compressed, object and general survey archives are excluded.
+
+### Reproduce the comparison in the guide
+
+Export the synthetic demo at sample 126 with radius 12 as described below. This Python example deliberately changes the amplitude in two areas and removes two complete bins. Keep the original survey open and compare the resulting reference against it.
+
+```python
+import json
+import numpy as np
+
+with np.load("Seis3D-gate-114-138.npz", allow_pickle=False) as archive:
+    maps = dict(archive)
+meta = json.loads(maps["seis3d_gate_json"].tobytes())
+y, x = np.indices(maps["status"].shape)
+factor = (1 + .35*np.exp(-((y-35)**2+(x-65)**2)/400)
+            - .24*np.exp(-((y-75)**2+(x-123)**2)/550))
+for key in ("rms", "peak_abs", "mean_abs"):
+    maps[key] *= factor
+    maps[key][0, :2] = np.nan
+maps["status"][0, :2] = [1, 2]
+maps["source_trace"][0, 0] = 0
+meta["counts"] = dict(complete=y.size-2, missing=1, incomplete=1)
+maps["seis3d_gate_json"] = np.frombuffer(json.dumps(meta).encode(), dtype="u1")
+np.savez("reference.npz", **maps)
+```
+
 ## 4.42.0 · Export gate maps for Python
 
-Choose **3D volume → RMS map**. Once the calculation finishes, open **Display properties → Trace gate → Export maps · NPZ**. Check the three previews, source buffer, gate bounds and bin counts. **Download NPZ** writes one local file with the entire loaded grid, including holes. A trace table filter does not restrict this export. [Illustrated guide](docs/feature-log/4.42.0.pdf)
+Choose **3D volume → RMS map**. Once the calculation finishes, open **Display properties → Trace gate → Export NPZ**. Check the three previews, source buffer, gate bounds and bin counts. **Download NPZ** writes one local file with the entire loaded grid, including holes. A trace table filter does not restrict this export. [Illustrated guide](docs/feature-log/4.42.0.pdf)
 
 For the synthetic demo, select sample 126 with radius 12. The inclusive gate runs from samples 114 to 138 (456–552 ms).
 
