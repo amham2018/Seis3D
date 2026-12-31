@@ -691,7 +691,7 @@ const syncDesktop=(()=>{
    entry('Shot gather QC…',()=>shotReview(),'',D.preview||headerMode(D)!=='Acquisition'),tool(11),tool(0),null,entry('Signal QC table',()=>{switchTab(3);$('columnGroup').selectedIndex=3;table()})],
   Process:()=>[tool(9),tool(10),tool(12),null,...[16,17,19,18].map(id=>entry(attributeNames[id]+'…',()=>processPanel(true,id),'',D.preview||id===18&&!volume)),null,...[['Moveout',gatherPanel],['Velocity analysis',velocityPanel]].map(([s,f])=>entry(s,()=>{sectionType=2;switchTab(1);f()},'',!shots.length||D.preview))],
   Interpret:()=>[tool(5),tool(15),tool(4)],
-  Window:()=>[entry("Desktop layouts…",desktopProfiles,"Ctrl+Shift+,"),null,entry(document.body.classList.contains('focusDisplay')?'Show survey explorer':'Hide survey explorer',toggle,'F9',narrow.matches),
+  Window:()=>[entry('Saved survey views…',viewManager),entry("Desktop layouts…",desktopProfiles,"Ctrl+Shift+,"),null,entry(document.body.classList.contains('focusDisplay')?'Show survey explorer':'Hide survey explorer',toggle,'F9',narrow.matches),
    entry(inspect.getAttribute('aria-expanded')==='true'?'Hide display properties':'Show display properties',showProperties,'F8',!separate()),
    entry('Reset pane layout',defaults),null,tool(6),entry('Theme…',themePanel),entry('Workstation setup…',interfacePanel,'Ctrl+,')]
  }

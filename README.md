@@ -1,8 +1,16 @@
-# Seis3D 4.34.0 · Survey workstation
+# Seis3D 4.35.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.35.0 · Saved survey views
+
+Select a populated bin on a raw 3D grid. In **Section**, choose an inline or crossline in Density style, or a horizontal slice. Open **Window → Saved survey views…**, select an empty row and press **Save view**. The three slots are shared with existing 3D views. **Replace view** overwrites the selected slot.
+
+After reload, use **Open survey…** to reopen the same files and region, then select the row and press **Restore**. The app checks the loaded records before returning to the saved position, palette, gain, polarity, clip, zoom and pan. Pan uses screen pixels. The check cannot detect changes outside the loaded region. Processing, comparison blends and interpretation edits are excluded.
+
+Slots store filenames, settings, location and a data fingerprint in this browser. They grant no file access. Clear slots on shared devices. [Illustrated guide](docs/feature-log/4.35.0.pdf)
 
 ## 4.34.0 · Portable processing presets
 
@@ -368,7 +376,7 @@ The map uses scaled source X and Y only when every selected record on the line d
 
 ## 1.2.0 · Saved 3D views
 
-Select a populated bin in **Intersecting slices**, **Solid block** or **Linked sections**. Open **Project → Saved 3D views**, choose one of three slots and press **Save view**. Reopen the same survey and region, choose the slot and press **Restore**. This restores inline, crossline, sample, mode, gain, vertical scale, polarity, palette and camera. Pan uses screen pixels. If the viewport changed, use **Reset** to recenter.
+Select a populated bin in **Intersecting slices**, **Solid block** or **Linked sections**. Open **Project → Saved survey views**, choose one of three slots and press **Save view**. Reopen the same survey and region, choose the slot and press **Restore**. This restores inline, crossline, sample, mode, gain, vertical scale, polarity, palette and camera. Pan uses screen pixels. If the viewport changed, use **Reset** to recenter.
 
 Use raw data with no prediction overlay or velocity depth conversion. Processing, GPU settings, filters and interpretation edits are outside the saved view. Changed custom palettes require the original colors. Each save and restore reads the loaded trace headers, decoded samples, grid, axes and source record order in memory. This may take time for large windows. A mismatch leaves the current view unchanged. The check covers loaded records only and cannot verify the entire source file or its CRS.
 

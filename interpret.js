@@ -586,14 +586,35 @@ async function viewFingerprint(settings){
  return (await digest(new TextEncoder().encode(JSON.stringify(parts)))).join('.')
 }
 
+function viewControls(){
+ return ` <p><small>Saving retains filename, position, display settings and a data fingerprint on this device. Reopen the same data to restore. Clear slots on shared devices.</small></p>
+ <div class=row style="flex-wrap:wrap"><select id=viewSlot aria-label="Saved view slot" style="width:auto"><option value=1>View 1</option><option value=2>View 2</option><option value=3>View 3</option></select>
+ <button id=saveView>Save view</button><button id=restoreView class=primary>Restore</button><button id=removeView>Clear slot</button></div>
+ <p id=viewStatus role=status style="overflow-wrap:anywhere"></p>`
+}
+function viewManager(){
+ panel('Saved survey views',`<div id=viewManager>
+ <div class=scopeLine>Current survey · <strong>${escapeText(D.name)}</strong></div>
+ <h3>View slots · This browser</h3>
+ <div id=viewRows role=group aria-label="Saved survey views"></div>
+ ${viewControls()}
+ <small>Restore checks the loaded region, samples, headers and source order. Reopen the same files and region first. Pan offsets use screen pixels.</small>
+ </div><div class=actions><button onclick="closeLab();$('file').click()">Open survey…</button><button class=push onclick="closeLab()">Close</button></div>`)
+ savedViews()
+}
 function savedViews(){
  const slot=$('viewSlot'),save=$('saveView'),restore=$('restoreView'),remove=$('removeView'),status=$('viewStatus')
  const key=()=>'seis3d.view.v1.'+slot.value
  const available=()=>volume&&!D.preview&&!processed&&!overlayData&&!depthVelocity&&!!globalThis.crypto?.subtle
- const canSave=()=>available()&&tab===0&&$('mode').selectedIndex<3&&at(B,A)>=0
+ const plain=()=>!reference||comparison==='a'
+ const canSave=()=>available()&&at(B,A)>=0&&(
+  tab===0&&$('mode').selectedIndex<3||
+  tab===1&&plain()&&(sectionType===4||style===0&&[0,1].includes(sectionType)))
+ const viewType=v=>v.version===1?$('mode').options[v.mode].text:
+  ({0:'Inline',1:'Crossline',4:'Horizontal slice'})[v.section]
  function valid(v){
   const range=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max
-  return v?.version===1&&typeof v.name==='string'&&typeof v.fingerprint==='string'&&
+  return (v?.version===1||v?.version===2&&[0,1,4].includes(v.section)&&Number.isFinite(v.clip)&&v.clip>0)&&typeof v.name==='string'&&typeof v.fingerprint==='string'&&
    [0,1,2].includes(v.mode)&&[v.il,v.xl].every(Number.isFinite)&&
    Number.isSafeInteger(v.source)&&v.source>0&&Number.isSafeInteger(v.sample)&&v.sample>=0&&
    typeof v.flip==='boolean'&&Number.isInteger(v.gain)&&range(v.gain,5,500)&&
@@ -602,18 +623,49 @@ function savedViews(){
    range(v.pitch,.05,1.52)&&[v.yaw,v.dx,v.dy].every(x=>range(x,-1e7,1e7))
  }
  let raw,view
+ function refreshRows(){
+  const rows=$('viewRows')
+  if(!rows)return
+  rows.replaceChildren()
+  for(const option of slot.options){
+   const button=document.createElement('button')
+   const selected=option.value===slot.value
+   let label='Empty slot',type='—',position='—'
+   const text=localStorage.getItem('seis3d.view.v1.'+option.value)
+   if(text!==null){
+    label='Unreadable view'
+    try{
+     const v=JSON.parse(text)
+     if(valid(v)){
+      label=v.name;type=viewType(v);position='IL '+v.il+' · XL '+v.xl+' · Sample '+v.sample
+     }
+    }catch{}
+   }
+   for(const value of [option.text,label,type,position]){
+    const cell=document.createElement('span')
+    cell.textContent=value;button.append(cell)
+   }
+   button.setAttribute('aria-pressed',String(selected))
+   button.onclick=()=>{
+    if(slot.disabled)return
+    slot.value=option.value;refreshSlot()
+    rows.children[slot.selectedIndex].focus()
+   }
+   rows.append(button)
+  }
+ }
  function refreshSlot(){
   save.disabled=restore.disabled=remove.disabled=true
   view=null
-  try{raw=localStorage.getItem(key())}catch{status.textContent='Local storage unavailable.';return}
+  try{raw=localStorage.getItem(key());refreshRows()}catch{status.textContent='Local storage unavailable.';return}
   save.disabled=!canSave()
   save.textContent=raw===null?'Save view':'Replace view'
   remove.disabled=raw===null
   if(raw!==null)try{view=JSON.parse(raw)}catch{}
   restore.disabled=!available()||!valid(view)
   status.textContent=(raw===null?'Empty slot':valid(view)?
-   view.name+' · '+$('mode').options[view.mode].text+' · IL '+view.il+' · XL '+view.xl+' · Sample '+view.sample+' · Source '+view.source:
-   'Unreadable view. Clear or replace it.')+(canSave()?'':' · Save from a populated raw 3D slice, block or linked view with no overlay or depth conversion.')
+   view.name+' · '+viewType(view)+' · IL '+view.il+' · XL '+view.xl+' · Sample '+view.sample+' · Source '+view.source:
+   'Unreadable view. Clear or replace it.')+(canSave()?'':' · Select a populated raw 3D view, density inline, crossline or horizontal slice without overlays or depth conversion.')
  }
  async function change(action){
   const name=key()
@@ -624,6 +676,7 @@ function savedViews(){
    const settings=action==='save'?{version:1,name:D.name,mode:$('mode').selectedIndex,il:Y[A],xl:X[B],
     sample:Z,source:sourceId(at(B,A)),gain:num('gain'),vert:num('vert'),flip:$('flip').checked,
     palette,colors:JSON.stringify(ramps[palette]),zoom,yaw,pitch,dx,dy}:{...view}
+   if(action==='save'&&tab===1)Object.assign(settings,{version:2,section:sectionType,mode:0,clip})
    delete settings.fingerprint
    const fingerprint=action==='clear'?null:await viewFingerprint(settings)
    if(!lab.open||slot!==$('viewSlot'))return
@@ -639,10 +692,13 @@ function savedViews(){
        a<0||b<0||at(b,a)<0||sourceId(at(b,a))!==v.source)
      throw Error('Survey mismatch. Reopen the same source, axes and loaded region.')
     if(JSON.stringify(ramps[v.palette])!==v.colors)throw Error('The saved palette has changed.')
+    if(v.version===2&&!plain())throw Error('Switch to the primary survey before restoring a section.')
     linkTrace(at(b,a));Z=v.sample
-    $('mode').selectedIndex=v.mode;$('palette').selectedIndex=v.palette
+    if(v.version===1)$('mode').selectedIndex=v.mode
+    $('palette').selectedIndex=v.palette
     $('gain').value=v.gain;$('vert').value=v.vert;$('flip').checked=v.flip
-    closeLab();switchTab(0)
+    if(v.version===2){sectionType=v.section;style=0;clip=v.clip;if(backup)originalClip=clip;pencil=false}
+    closeLab();switchTab(v.version===2?1:0)
     zoom=v.zoom;yaw=v.yaw;pitch=v.pitch;dx=v.dx;dy=v.dy;paint()
     say('Restored view · Source trace '+v.source+' · Sample '+Z)
     return
@@ -670,11 +726,8 @@ function projectReview(focusIndex=null,added=false,differences=false){
  <button id=saveProject ${count?'':'disabled'}>Download project JSON</button>
  <label><input type=checkbox id=changesOnly ${count>1?'':'disabled'}> Differences only</label></div>
  <p>Current survey · <strong>${escapeText(D.name)}</strong></p>
- <details id=viewShelf><summary style="cursor:pointer">Saved 3D views · this browser</summary>
- <p><small>Saving retains filename, position, display settings and a data fingerprint on this device. Reopen the same data to restore. Clear slots on shared devices.</small></p>
- <div class=row style="flex-wrap:wrap"><select id=viewSlot aria-label="Saved view slot" style="width:auto"><option value=1>View 1</option><option value=2>View 2</option><option value=3>View 3</option></select>
- <button id=saveView>Save view</button><button id=restoreView class=primary>Restore</button><button id=removeView>Clear slot</button></div>
- <p id=viewStatus role=status style="overflow-wrap:anywhere"></p></details>
+ <details id=viewShelf><summary style="cursor:pointer">Saved survey views · this browser</summary>
+ ${viewControls()}</details>
  <small>Pins capture metadata only. Reloading clears this list. Downloads include filenames and CRS hints. Matching labels alone cannot verify alignment.</small>
  <p id=projectStatus role=status></p>
  <div id=projectScroll tabindex=0 role=region aria-label="Survey comparison" ${count?'':'hidden'}></div></div>`)

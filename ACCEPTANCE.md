@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 59 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 60 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -201,3 +201,7 @@ Run `python test_presets.py` offline after initial page caching. Save and recall
 ## 4.34.0 · Portable processing presets
 
 Run `python test_preset_transfer.py` and `python test_presets.py`. Check export and restore of all 20 methods after offline reload. Compare the full settings records. Verify cancel, case-insensitive conflicts, capacity at 31 of 32 entries, unknown keys, invalid gain and oversized input. Check that import preserves the active editor and starts no processing. Repeat the independent NumPy AGC comparison after restore.
+
+## 4.35.0 · Saved survey views
+
+Run `test_section_views.py`, `test_views.py` and `test_project.py` against the local server. The synthetic grid check restores all three section orientations offline after reload, compares the selected amplitude and display settings, excludes wiggle saves and rejects a changed sample. The regional view and project checks cover existing 3D slots and project snapshots. This verifies the loaded region only.
