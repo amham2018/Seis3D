@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.18.0 PDF](4.18.0.pdf) | Track inline slope across group boundaries |
 | 2026-12-30 | [4.17.0 PDF](4.17.0.pdf) | Use adjoining source inlines for 3D semblance at group boundaries |
 | 2026-12-30 | [4.16.0 PDF](4.16.0.pdf) | Check complete time and depth samples in 3D semblance |
 | 2026-12-30 | [4.15.0 PDF](4.15.0.pdf) | Check loaded bins and mask sparse 3D semblance neighborhoods |

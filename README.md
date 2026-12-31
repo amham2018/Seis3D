@@ -1,9 +1,14 @@
-# Seis3D 4.17.0 · Survey workstation
+# Seis3D 4.18.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
+## 4.18.0 · Track inline slope across groups
+
+Open a large 3D NPY with matching axes JSON and choose **Survey explorer → View complete inlines in 3D**. Under **Process → Attributes → Inline slope**, leave **Include adjacent source inlines** selected. At an internal group edge the worker uses a neighboring source row to complete the three-trace correlation. In **3D volume → Intersecting slices**, the inspector identifies the adjacent inline. [Illustrated walkthrough](docs/feature-log/4.18.0.pdf)
+
+Positive slope means increasing sample index toward increasing inline labels. Units are samples per bin. True survey ends, ambiguous correlations, gaps and peaks at the search limit stay blank. Output covers the current group only. Clear the checkbox for group-only processing. The additional decoded samples are limited to 16 MiB. This option requires the attached original NPY and leaves crossline slope unchanged.
 ## 4.17.0 · Use neighboring inlines for 3D semblance
 
 Open a large annotated NPY and choose **Survey explorer → View complete inlines in 3D**. Under **Process → Attributes → 3D semblance**, leave **Include adjacent source inlines** checked. The worker reads one additional inline on each available side so an internal group boundary has the same neighborhood as the original survey. In intersecting slices, **Outside group** counts the additional bins used at the cursor. The displayed and exported result covers the current group. [Illustrated walkthrough](docs/feature-log/4.17.0.pdf)

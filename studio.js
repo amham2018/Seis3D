@@ -502,7 +502,7 @@ const attributeNames=['Amplitude','Derivative','Integral','Hilbert','Envelope','
  'Window RMS','Mean absolute amplitude','Window energy','Amplitude standard deviation','3D semblance','Spectral amplitude · Hann','Spectral phase · Hann (°)',
  'Inline slope (samples/bin)','Crossline slope (samples/bin)']
 let processLabel='',spatialResult=false
-const semblanceResults=new WeakMap()
+const semblanceResults=new WeakMap(),slopeMargins=new WeakMap()
 // Fixed spatial aperture per central trace. Skip empty bins, never cross a row boundary.
 // Read only the rows needed by the 3 × 3 stencil. Keep source order in
 // memory and use the sorted grid to translate displayed crosslines.
@@ -669,13 +669,20 @@ function spectralSettings(){
  return {attr:num('attr'),radius,bin,hz}
 }
 // Search a symmetric three-trace aperture. Each tile reads its own time halo.
-function slopeVolume(values,n,{grid,width,attr,radius:r,lag}){
+function slopeVolume(values,n,{grid,width,attr,radius:r,lag,margin}){
  const out=new Float32Array(values.length).fill(NaN)
  const stride=attr===14?width:1,edge=r+lag,size=2*r+1,tile=256
  const scores=new Float64Array((2*lag+1)*tile)
- for(let k=stride;k<grid.length-stride;k++){
+ const first=attr===14&&margin?.low!==undefined?0:stride
+ const stop=attr===14&&margin?.high!==undefined?grid.length:grid.length-stride
+ for(let k=first;k<stop;k++){
   if(stride===1&&(k%width===0||k%width===width-1))continue
-  const a=grid[k-stride]*n,b=grid[k]*n,c=grid[k+stride]*n
+  // Grid positions increase with line labels. Margin samples remain in file order.
+  const before=k<stride,after=k+stride>=grid.length
+  const left=before?margin.samples:values,right=after?margin.samples:values
+  const col=grid[k]%width,local=values.length/n
+  const a=(before?margin.low-local+col:grid[k-stride])*n,b=grid[k]*n
+  const c=(after?margin.high-local+col:grid[k+stride])*n
   if(a<0||b<0||c<0)continue
   for(let start=edge;start<n-edge;start+=tile){
    const end=Math.min(n-edge,start+tile)
@@ -683,7 +690,7 @@ function slopeVolume(values,n,{grid,width,attr,radius:r,lag}){
     let x=0,y=0,z=0,xx=0,yy=0,zz=0,xy=0,yz=0,bad=0
     // Removing an invalid triplet restores the sums for later valid windows.
     function update(i,sign){
-     const u=values[a+i-h],v=values[b+i],w=values[c+i+h]
+     const u=left[a+i-h],v=values[b+i],w=right[c+i+h]
      if(!Number.isFinite(u+v+w)){bad+=sign;return}
      x+=sign*u;y+=sign*v;z+=sign*w
      xx+=sign*u*u;yy+=sign*v*v;zz+=sign*w*w
@@ -725,7 +732,7 @@ function attributeControls(){
  const kind=num('attr'),windowed=kind>=7
  $('windowTools').hidden=!windowed||kind>=12
  if([binError,coverageError].includes($('warning').textContent))warn('')
- if($('marginField'))$('marginField').hidden=kind!==11
+ if($('marginField'))$('marginField').hidden=kind!==11&&kind!==14
  $('completeField').hidden=$('binField').hidden=kind!==11
  $('coverageField').hidden=$('rmsEngine').hidden=kind!==7
  $('coverageNote').hidden=kind!==7&&kind!==11
@@ -884,6 +891,7 @@ async function runTransform({data}){
   }
   if(opt.margins)opt.margin=await readMargins(opt.margins,opt.width,n,values.length/n)
   if(!result)result=transform(values,n,dt,opt)
+  if(opt.attr===14)delete opt.margin
   const transfer=[result.buffer]
   if(opt.margin)transfer.push(opt.margin.samples.buffer)
   postMessage({result,engine,margin:opt.margin},transfer)
@@ -1135,13 +1143,14 @@ function applyProcess(){
  if(opt.attr>=14){
   const radius=num('slopeRadius'),lag=num('slopeLag')
   const axis=opt.attr===14?Y:X
-  if(!volume||axis.length<3||!axis.every((v,i)=>i<2||v-axis[i-1]===axis[1]-axis[0]))
+  const margins=opt.attr===14&&$('useMargins')?.checked?inlineMargins(D):null
+  if(!volume||axis.length+(margins?.rows.length||0)<3||!axis.every((v,i)=>i<2||v-axis[i-1]===axis[1]-axis[0]))
    return warn('Select a regular poststack grid with at least three bins along the chosen axis.')
   if(!Number.isInteger(radius)||radius<3||radius>64||!Number.isInteger(lag)||lag<2||lag>12)
    return warn('Use a whole radius of 3–64 and a search limit of 2–12 samples.')
   if(2*(radius+lag)>=D.n)return warn('The trace is too short for this window and search limit.')
   if(D.values.length*(2*lag+1)>300000000)return warn('Reduce the search limit or load a smaller region.')
-  opt={attr:opt.attr,radius,lag,grid:G,width:X.length}
+  opt={attr:opt.attr,radius,lag,grid:G,width:X.length,margins}
  }else if(opt.attr>=12){
   opt=spectralSettings()
   if(!opt)return warn($('spectralInfo').textContent)
@@ -1184,6 +1193,10 @@ function applyProcess(){
   if(!backup)originalClip=clip
   processed=backup=data.result
   newClip=clip=opt.attr===13?180:percentClip(processed,p)
+  if(opt.attr===14&&opt.margins){
+   const [origin,step]=d.options.axes.inline
+   slopeMargins.set(processed,opt.margins.rows.map(row=>origin+step*(row/X.length)))
+  }
   if(opt.minBins)semblanceResults.set(processed,{radius:opt.radius,minBins:opt.minBins,minValid:opt.minValid,margin:data.margin})
   delete $('linkedReadout').dataset.summary
   pipeline=processLabel=label+(opt.margins?' · adjacent IL':'')+(opt.minBins?' · ≥'+opt.minBins+' bins':'')+(opt.minValid?' · ≥'+opt.minValid+(opt.minBins?'% complete':'% valid'):'')+(opt.webgpu?' · '+data.engine:'')
@@ -1624,6 +1637,12 @@ function syncSliceCursor(){
   }
   if(j<0)row('Missing bin','—')
   else{row('Source trace',sourceId(j));row(sampleQuantity(),sliceAmplitude(j,Z))}
+  const outside=slopeMargins.get(processed)
+  if(outside&&j>=0&&(A===0||A===Y.length-1)){
+   const line=Y[A]+(A===0?-1:1)*(Y[1]-Y[0])
+   if(outside.includes(line))row('Adjacent inline',line)
+   else row('QC','Survey edge')
+  }
   if(qc){
    // Inspect only the selected gate, without allocating another volume.
    const offsets=semblanceBins(G,X.length,A*X.length+B,D.n,qc.margin)
@@ -2354,7 +2373,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.17.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.18.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -2805,7 +2824,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.17.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.18.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
