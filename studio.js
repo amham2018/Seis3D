@@ -92,13 +92,21 @@ function goInline(){
 // cannot tell us if the browser actually saved the CSV.
 function changeSurveyWindow(offset,options,count=0,cursor=null){
  const current=D
- const proceed=()=>openFile(current.source,offset,false,options,count,cursor)
- const layers=horizons.map(h=>({name:h.name,size:Object.keys(h.values).length})).filter(h=>h.size)
- if(!layers.length)return proceed()
  const last=Math.min(current.total,offset+(count||current.capacity))
+ protectPicks('Source traces '+(offset+1).toLocaleString()+'–'+last.toLocaleString(),()=>{
+  closeLab()
+  openFile(current.source,offset,false,options,count,cursor)
+ })
+}
+function protectPicks(destination,proceed){
+ const current=D
+ const layers=horizons.map(h=>({name:h.name,size:Object.keys(h.values).length})).filter(h=>h.size)
+ if(!layers.length)return proceed(false)
+ const origin=current.region||'Source traces '+((current.offset||0)+1).toLocaleString()+'–'+((current.offset||0)+current.count).toLocaleString()
  panel('Protect horizon picks',`
-  <div class=scopeLine><strong>Source traces</strong> ${(current.offset+1).toLocaleString()}–${(current.offset+current.count).toLocaleString()}</div>
-  <p>Loading traces ${(offset+1).toLocaleString()}–${last.toLocaleString()} will clear these picks and reset local processing.</p>
+  <div class=pickRoute><span>Current</span><strong>${escapeText(origin)}</strong>
+  <span>Destination</span><strong>${escapeText(destination)}</strong></div>
+  <p>Switching clears these picks and resets local processing.</p>
   <div class=pickLedger>${layers.map(h=>'<div><span>'+escapeText(h.name)+'</span><b>'+h.size.toLocaleString()+(h.size===1?' pick':' picks')+'</b></div>').join('')}</div>
   <p id=pickAdvice role=status>Export all layers with picks, including hidden ones. Verify the CSV before leaving this window.</p>
   <div class=actions><button id=exportWindowPicks>Export all CSV</button>
@@ -108,13 +116,14 @@ function changeSurveyWindow(offset,options,count=0,cursor=null){
  $('stayWindow').focus()
  $('exportWindowPicks').onclick=()=>{
   horizonCSV()
-  $('pickAdvice').textContent='Download requested. Check horizons.csv before continuing. To restore, reopen these source traces and use Horizons → Import CSV.'
+  $('pickAdvice').textContent=current.region?
+   'Check horizons.csv before continuing. Trace numbers are local to this region. Reopen the same bounds and use Horizons → Import CSV.':
+   'Check horizons.csv before continuing. Reopen these source traces and use Horizons → Import CSV.'
  }
  $('discardWindowPicks').onclick=()=>{
   if(!lab.open||D!==current)return
   $('discardWindowPicks').onclick=null
-  closeLab()
-  proceed()
+  proceed(true)
  }
 }
 function openInlineGroup(plan,i,line){
@@ -687,7 +696,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.36.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.37.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -3323,7 +3332,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.36.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.37.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3774,7 +3783,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.36.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.37.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

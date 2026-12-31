@@ -1,8 +1,14 @@
-# Seis3D 4.36.0 · Survey workstation
+# Seis3D 4.37.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.37.0 · Protect horizon picks when changing regions
+
+With picks in any layer, **Survey scan → Open full-resolution region** and **First window** now show the current and requested locations before switching. **Stay here** or Escape keeps the current interpretation. **Export all CSV** includes hidden layers and leaves the decision open. Check the downloaded file before choosing **Discard and continue**.
+
+For an indexed extract, trace numbers start at 1 inside the region. Reopen the same survey, mapping and bounds before **Horizons → Import CSV**. Keep a separate record of the bounds. The CSV contains picks, excluding layer visibility, undo history and processing. This prompt applies to picks, so save other work separately. [Illustrated guide](docs/feature-log/4.37.0.pdf)
 
 ## 4.36.0 · Recall an indexed survey region
 

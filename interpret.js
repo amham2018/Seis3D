@@ -1081,7 +1081,9 @@ function regionControls(){
 function returnSource(){
  const {source,shape,mapping}=fileIndex
  const options=shape?D.options:{...D.options,mapping,mode:2}
- closeLab();openFile(source,0,false,options)
+ protectPicks('First window of '+source.name,()=>{
+  closeLab();openFile(source,0,false,options)
+ })
 }
 function readRegion(){
  try{
@@ -1099,17 +1101,26 @@ function readRegion(){
   }
   const gap=ids.indexOf(-1)
   if(gap>=0)throw Error('Missing bin at IL '+Y[y0+Math.floor(gap/cols)]+' XL '+X[x0+gap%cols]+'. Choose a complete rectangle.')
-  const job=decodeJob()
-  surveyJob(job,'Ordering '+ids.length.toLocaleString()+' source records',d=>{
-   d.gridConfirmed=true;d.mapping=mapping
-   d.region='IL '+Y[y0]+'–'+Y[y1]+' · XL '+X[x0]+'–'+X[x1]
-   d.extent=[Y[y0],Y[y1],X[x0],X[x1],Y.length,X.length,source.size]
-   fileIndex.current=d
-   if(shape)d.cropAxis={x:X.slice(x0,x1+1),y:Y.slice(y0,y1+1)}
-   closeLab();loadData(d)
+  const destination='IL '+Y[y0]+'–'+Y[y1]+' · XL '+X[x0]+'–'+X[x1]
+  protectPicks(destination,prompted=>{
+   if(prompted){
+    surveyPanel()
+    const bounds=[Y[y0],Y[y1],X[x0],X[x1]]
+    ;['iy0','iy1','ix0','ix1'].forEach((id,i)=>$(id).value=bounds[i])
+    $('iy0').dispatchEvent(new Event('input',{bubbles:true}))
+   }
+   const job=decodeJob()
+   surveyJob(job,'Ordering '+ids.length.toLocaleString()+' source records',d=>{
+    d.gridConfirmed=true;d.mapping=mapping
+    d.region=destination
+    d.extent=[Y[y0],Y[y1],X[x0],X[x1],Y.length,X.length,source.size]
+    fileIndex.current=d
+    if(shape)d.cropAxis={x:X.slice(x0,x1+1),y:Y.slice(y0,y1+1)}
+    closeLab();loadData(d)
+   })
+   job.postMessage({f:source,overlay:true,options:D.options,
+    region:{rows,cols,ids,total:fileIndex.total,start,stride}},[ids.buffer])
   })
-  job.postMessage({f:source,overlay:true,options:D.options,
-   region:{rows,cols,ids,total:fileIndex.total,start,stride}},[ids.buffer])
  }catch(e){warn(e.message)}
 }
 function showRegion(){
