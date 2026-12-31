@@ -1456,9 +1456,55 @@ function horizonBackup(){
    if(data.fingerprint!==fingerprint)throw Error('Survey or backup mismatch. Check the loaded data and original file.')
    list(layers,data.active)
    $('backupTitle').textContent='Verified backup · '+total.toLocaleString()+(total===1?' pick':' picks')
-   status.textContent='Replace the current interpretation and clear pick undo history? Back to horizons cancels.'
    write.hidden=read.hidden=true
    apply.hidden=false
+   const choose=document.createElement('button')
+   choose.textContent='Choose layers…'
+   choose.id='chooseLayers'
+   apply.before(choose)
+   apply.classList.remove('primary')
+   choose.className='primary'
+   apply.textContent='Replace all layers'
+   status.textContent='Choose layers to add to your interpretation. Replacing all layers clears existing picks and undo history.'
+   choose.onclick=()=>{
+    apply.hidden=true
+    choose.textContent='Add selected'
+    const rows=$('backupLayers')
+    rows.classList.add('selectLayers')
+    const taken=name=>horizons.some(h=>h.name.toLowerCase()===name.toLowerCase())
+    const boxes=layers.map((h,i)=>{
+     const box=document.createElement('input')
+     box.type='checkbox'
+     box.setAttribute('aria-label','Add '+h.name)
+     box.disabled=taken(h.name)
+     const row=rows.children[i]
+     row.prepend(box)
+     row.querySelector('span').textContent=box.disabled?'In use':''
+     box.onchange=update
+     return box
+    })
+    const selected=()=>layers.filter((_,i)=>boxes[i].checked)
+    function update(){
+     const items=selected(),room=12-horizons.length
+     const conflict=items.some(h=>taken(h.name))||new Set(items.map(h=>h.name.toLowerCase())).size!==items.length
+     const count=[...horizons,...items].reduce((n,h)=>n+Object.keys(h.values).length,0)
+     choose.disabled=!items.length||conflict||items.length>room||count>250000
+     status.textContent=items.length+' selected · '+room+(room===1?' slot available. ':' slots available. ')+(
+      conflict?'Select unique names.':items.length>room?'Exceeds the 12-layer limit.':
+      count>250000?'Combined picks exceed the backup limit of 250,000.':
+      'Names in use are locked. Current layers and pick undo history stay intact.')
+    }
+    choose.onclick=()=>{
+     if(!current())return
+     update()
+     if(choose.disabled)return
+     horizons.push(...selected())
+     paint();horizonPanel()
+    }
+    update()
+    const first=boxes.find(box=>!box.disabled)
+    ;(first||$('leaveBackup')).focus()
+   }
    apply.onclick=()=>{
     if(!current())return
     horizons=layers;active=data.active;picks=horizons[active].values;historyOps=[]

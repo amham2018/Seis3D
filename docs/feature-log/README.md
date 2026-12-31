@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.39.0 PDF](4.39.0.pdf) | Recover selected horizon layers without replacing active work |
 | 2026-12-31 | [4.38.0 PDF](4.38.0.pdf) | Back up and verify horizon layers on 2D lines and indexed regions |
 | 2026-12-31 | [4.37.0 PDF](4.37.0.pdf) | Protect and export horizon picks before switching indexed regions |
 | 2026-12-31 | [4.36.0 PDF](4.36.0.pdf) | Recall indexed survey bounds and verify the reopened extract |

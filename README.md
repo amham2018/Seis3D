@@ -1,8 +1,14 @@
-# Seis3D 4.38.0 · Survey workstation
+# Seis3D 4.39.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.39.0 · Selective horizon recovery
+
+Open **Horizons → Horizon backup → Review file**. After verification, use **Choose layers** and check the names to recover. **Add selected** appends their picks, colors and visibility while preserving the current active layer and pick undo history. **Back to horizons** cancels. The separate **Replace all layers** action still replaces the interpretation and clears pick history.
+
+Names in use are locked regardless of capitalization. The combined interpretation must fit 12 layers and 250,000 picks. Reopen the same survey and region before importing. [Illustrated guide](docs/feature-log/4.39.0.pdf)
 
 ## 4.38.0 · Portable horizon backup
 
