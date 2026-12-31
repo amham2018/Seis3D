@@ -1,8 +1,14 @@
-# Seis3D 4.33.0 · Survey workstation
+# Seis3D 4.34.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.34.0 · Portable processing presets
+
+In **Process → Attributes → Local presets**, choose **Back up all**. Keep the resulting Seis3D-presets.json file locally. It contains preset names, methods, sampling and parameters. Survey filenames and samples are excluded. Review names for confidential information before moving the file. [Illustrated workflow](docs/feature-log/4.34.0.pdf)
+
+On the destination workstation choose **Import JSON**, review incoming settings and uncheck unwanted rows. **Import selected** adds entries to browser storage. Matching names ignore case and keep the local version. Cancel leaves storage untouched. A backup must use the Seis3D v1 preset schema, contain 1–32 uniquely named entries and fit within 64 KiB. The destination holds up to 32 presets. A different sampling interval is flagged for review. **Load** checks compatibility with the current survey. **Apply** runs processing separately.
 
 ## 4.33.0 · Named local processing presets
 

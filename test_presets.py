@@ -55,9 +55,15 @@ with sync_playwright() as p:
     key='seis3d.processing.v1'
     raw=ev('k=>localStorage.getItem(k)',key)
     assert len(json.loads(raw))==21 and ev('D.name') not in raw
+    with page.expect_download() as backup:
+        page.click('#exportPresets')
+    ev('k=>localStorage.removeItem(k)',key)
     page.reload()
     page.wait_for_function('D.demo')
     presets(7)
+    page.set_input_files('#presetFile',backup.value.path())
+    page.click('#mergePresets')
+    assert json.loads(ev('k=>localStorage.getItem(k)',key))==json.loads(raw)
     for i in range(20):
         page.select_option('#presetList',str(i+1))
         page.click('#loadPreset')

@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.34.0 PDF](4.34.0.pdf) | Transfer processing presets and review name conflicts |
 | 2026-12-31 | [4.33.0 PDF](4.33.0.pdf) | Save, inspect and recall named local processing presets |
 | 2026-12-31 | [4.32.0 PDF](4.32.0.pdf) | Find processing methods and navigate the parameter editor by keyboard |
 | 2026-12-31 | [4.31.0 PDF](4.31.0.pdf) | Preview a PNG, choose resolution and check memory before saving |

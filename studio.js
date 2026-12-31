@@ -687,7 +687,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.33.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.34.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -1656,6 +1656,7 @@ function bindProcessingPresets(){
   return
  }
  function render(index){
+  $('exportPresets').disabled=!items.length
   list.replaceChildren(new Option('Choose a local preset',''))
   items.forEach((p,i)=>list.add(new Option(p.name+' · '+attributeNames[p.id],i)))
   list.value=index
@@ -1684,7 +1685,7 @@ function bindProcessingPresets(){
    const json=JSON.stringify(next)
    localStorage.setItem(key,json);raw=json;items=next
   }catch{return warn('Cannot write local presets. Check browser storage.')}
-  render(index);status.textContent=message;warn('')
+  render(index);status.textContent=message;warn('');return true
  }
  $('savePreset').onclick=()=>{
   const id=num('attr'),title=name.value.trim()
@@ -1732,6 +1733,99 @@ function bindProcessingPresets(){
   $('attr').onchange();editGate()
   status.textContent='Loaded · '+describe(p)+' · Review before Apply'
  }
+ const schema='seis3d.presets.v1',file=$('presetFile'),review=$('presetReview')
+ function portable({id,name,unit,step,margin,hz,values}){
+  const settings=Object.fromEntries(presetFields(id).map((field,i)=>[field,values[i]]))
+  return {name,method:attributeNames[id],unit,step,margin,hz,settings}
+ }
+ function decode(data){
+  const exact=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
+   Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k))
+  if(!exact(data,['schema','presets'])||data.schema!==schema||!Array.isArray(data.presets)||
+   !data.presets.length||data.presets.length>32)throw Error()
+  const seen=new Set()
+  return data.presets.map(entry=>{
+   if(!exact(entry,['name','method','unit','step','margin','hz','settings']))throw Error()
+   const {name,method,unit,step,margin,hz,settings:s}=entry,id=attributeNames.indexOf(method)
+   if(id<0||!exact(s,presetFields(id)))throw Error()
+   const p={name,id,unit,step,margin,hz,values:presetFields(id).map(k=>s[k])}
+   const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max
+   if(!valid(p)||name!==name.trim()||/[\u0000-\u001f\u007f]/.test(name)||seen.has(name.toLowerCase())||
+    unit==='sample'&&step!==1||margin!==null&&![11,14,18].includes(id)||
+    'percent' in s&&!(s.percent>0&&s.percent<=100)||
+    'windowRadius' in s&&!integer(s.windowRadius,0,2000000)||
+    'minBins' in s&&!integer(s.minBins,2,9)||
+    'minComplete' in s&&!integer(s.minComplete,0,100)||
+    'rmsCoverage' in s&&!integer(s.rmsCoverage,0,100)||
+    'computeMode' in s&&!integer(s.computeMode,0,1)||
+    'gainLimit' in s&&s.gainLimit!==0&&s.gainLimit<1||
+    'slopeRadius' in s&&(!integer(s.slopeRadius,3,64)||!integer(s.slopeLag,2,12))||
+    'spectralRadius' in s&&(unit!=='ms'||!integer(s.spectralRadius,2,512)||
+      !integer(s.spectralBin,1,s.spectralRadius-1)||s.spectralTarget<=0)||
+    id<7&&(Math.min(s.low,s.high,s.notch,s.taper,s.agc)<0||s.band<=0||Math.abs(s.tg)>6))throw Error()
+   seen.add(name.toLowerCase())
+   return p
+  })
+ }
+ $('exportPresets').onclick=()=>{
+  const data={schema,presets:items.map(portable)}
+  try{decode(data)}catch{return warn('Check local preset names and values before exporting.')}
+  download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'Seis3D-presets.json')
+ }
+ let request=0
+ function cancelReview(){
+  request++
+  review.hidden=true;status.hidden=false
+  $('presetRows').replaceChildren();$('presetRows').onchange=null
+  $('mergePresets').onclick=null
+  $('presetControls').disabled=false
+ }
+ $('cancelPresets').onclick=cancelReview
+ $('importPresets').onclick=()=>file.click()
+ file.onchange=async()=>{
+  const source=file.files[0]
+  file.value=''
+  if(!source)return
+  warn('')
+  if(source.size>65536)return warn('Preset files must be at most 64 KiB.')
+  const token=++request
+  let incoming
+  try{incoming=decode(JSON.parse(await source.text()))}
+  catch{if(token===request&&file.isConnected)warn('Invalid Seis3D preset backup. Nothing imported.');return}
+  if(!file.isConnected||token!==request||!lab.open)return
+  $('presetControls').disabled=true
+  review.hidden=false;status.hidden=true
+  const checks=incoming.map(p=>{
+   const conflict=items.some(q=>q.name.toLowerCase()===p.name.toLowerCase())
+   const row=document.createElement('label'),box=document.createElement('input')
+   box.type='checkbox';box.disabled=conflict;box.checked=!conflict
+   const title=document.createElement('strong'),info=document.createElement('span')
+   title.textContent=p.name
+   info.textContent=describe(p)
+   if(conflict)info.textContent='Keep existing · '+info.textContent
+   else if(p.unit!==axis.unit||p.step!==axis.step)info.textContent+=' · Different sampling'
+   row.append(box,title,info)
+   $('presetRows').append(row)
+   return box
+  })
+  const selected=()=>incoming.filter((_,i)=>checks[i].checked&&!checks[i].disabled)
+  function count(){
+   const n=selected().length,space=32-items.length
+   const conflicts=checks.filter(c=>c.disabled).length
+   $('mergeCount').textContent=n+' selected · '+space+' free · '+conflicts+' name conflict'+(conflicts===1?'':'s')+
+    (n>space?' · Deselect '+(n-space)+' to continue':'')
+   $('mergePresets').disabled=!n||n>space
+  }
+  $('presetRows').onchange=count
+  $('mergePresets').onclick=()=>{
+   const add=selected()
+   if(!add.length||items.length+add.length>32)return
+   if(storeItems(items.concat(add),items.length,'Imported '+add.length+' · Select Load to review settings'))cancelReview()
+  }
+  count()
+  $('presetRows').scrollTop=0
+  $('cancelPresets').focus()
+ }
  render('')
 }
 function processPanel(attributes=false,preferred=null){
@@ -1751,7 +1845,12 @@ function processPanel(attributes=false,preferred=null){
  <fieldset id=presetControls><select id=presetList aria-label="Saved processing presets"></select>
  <button id=loadPreset>Load</button><button id=deletePreset>Delete</button>
  <input id=presetName maxlength=48 placeholder="New preset name" aria-label="New preset name" autocomplete=off>
- <button id=savePreset>Save as new</button></fieldset>
+ <button id=savePreset>Save as new</button>
+ <div id=presetTransfer><button id=exportPresets>Back up all</button><button id=importPresets>Import JSON…</button>
+ <input type=file id=presetFile hidden accept=".json,application/json"></div></fieldset>
+ <div id=presetReview hidden><h3>Review incoming presets</h3>
+ <div id=presetRows></div><small id=mergeCount role=status></small>
+ <div class=row><button id=cancelPresets>Cancel import</button><button class=primary id=mergePresets>Import selected</button></div></div>
  <small role=status id=presetStatus></small></details>
  <div id=agcTools hidden><h3>Trace preview · Independent peak scales</h3>
  <canvas id=gainPlot width=1180 height=246 tabindex=0 title="Click or use ← → to inspect a gate" aria-describedby=gainCaption aria-label="Input and AGC. Use left and right arrows to inspect samples."></canvas>
@@ -3224,7 +3323,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.33.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.34.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3675,7 +3774,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.33.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.34.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
