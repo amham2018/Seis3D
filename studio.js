@@ -511,7 +511,7 @@ let processLabel='',spatialResult=false
 const resultMethods=new WeakMap()
 function recordResult(selected,opt,dt,engine,threshold){
  const parameters={}
- for(const key of ['radius','lag','bin','hz','minValid','minBins','gainLimit','agc','dc','rms','timeGain','low','high','notch','band','taper','phase']){
+ for(const key of ['radius','lag','bin','hz','requestedHz','binSpacingHz','minValid','minBins','gainLimit','agc','dc','rms','timeGain','low','high','notch','band','taper','phase']){
   if(opt[key]!==undefined)parameters[key]=opt[key]
  }
  if(selected<7)parameters.intervalMs=opt.intervalKnown?dt:null
@@ -615,7 +615,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.24.0',layer:'B',...method,statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.25.0',layer:'B',...method,statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -784,17 +784,120 @@ function spectralVolume(values,n,{radius:r,bin,attr}){
  }
  return out
 }
-function spectralSettings(){
- const radius=num('spectralRadius'),bin=num('spectralBin'),dt=traceStep(0)
- const fail=message=>{ $('spectralInfo').textContent=message;return null }
+function spectralSettings(event){
+ const radius=num('spectralRadius'),dt=traceStep(0)
+ const target=$('spectralTarget'),index=$('spectralBin'),info=$('spectralInfo')
+ const graph=$('localSpectrum'),readout=$('spectralReadout')
+ if(event){
+  warn('')
+  if(event.target===target||event.target===index)target.dataset.mode=event.target===target?'hz':'bin'
+ }
+ const fail=message=>{
+  graph.hidden=true;readout.textContent='';info.textContent=message
+  return null
+ }
  if(D.depthStep||!D.dt||!(dt>0)||timingIssue||D.variable)return fail('Requires time data with a known uniform interval and trace length.')
  const max=Math.min(512,Math.floor((D.n-1)/2))
  if(max<2)return fail('Requires at least five samples.')
  if(!Number.isInteger(radius)||radius<2||radius>max)return fail('Choose a radius of 2 to '+max+' samples.')
- if(!Number.isInteger(bin)||bin<1||bin>=radius)return fail('Choose a frequency bin from 1 to '+(radius-1)+'.')
- const step=500/(radius*dt),hz=bin*step
- $('spectralInfo').textContent=hz.toFixed(3)+' Hz · '+step.toFixed(3)+' Hz per bin · '+(2*radius+1)+' samples · '+(2*radius*dt)+' ms span'
- return {attr:num('attr'),radius,bin,hz}
+ const step=500/(radius*dt)
+ const byHz=target.dataset.mode==='hz'
+ if(byHz){
+  const ratio=target.valueAsNumber/step
+  const nearest=Math.round(ratio+Number.EPSILON*Math.max(1,ratio))
+  if(!(nearest>0&&nearest<radius)){
+   index.value=''
+   return fail('Choose a target near a usable bin from '+(+step.toPrecision(7))+' to '+(+(step*(radius-1)).toPrecision(7))+' Hz. DC and Nyquist are excluded.')
+  }
+  index.value=nearest
+ }
+ const bin=index.valueAsNumber
+ if(!Number.isInteger(bin)||bin<1||bin>=radius){
+  target.value=''
+  return fail('Choose a frequency bin from 1 to '+(radius-1)+'.')
+ }
+ const hz=bin*step,requestedHz=byHz?target.valueAsNumber:hz
+ if(!byHz)target.value=+hz.toPrecision(12)
+ const diff=hz-requestedHz
+ info.textContent=hz.toFixed(3)+' Hz applied'+(Math.abs(diff)>1e-9?' ('+(diff>0?'+':'')+diff.toFixed(3)+' Hz)':'')+
+  ' · '+step.toFixed(3)+' Hz per bin · '+(2*radius+1)+' samples · '+(+(2*radius*dt).toPrecision(9))+' ms span'
+ const settings={attr:num('attr'),radius,bin,hz,requestedHz,binSpacingHz:step}
+ drawLocalSpectrum(graph,readout,settings)
+ return settings
+}
+function drawLocalSpectrum(chart,readout,{radius:r,bin,binSpacingHz:step}){
+ const j=volume&&tab===0?at(B,A):trace,z=Z,n=2*r+1
+ if(j<0||j>=D.count||z<r||z+r>=D.n){
+  chart.hidden=true
+  readout.textContent='Move the survey cursor to a loaded trace with a full window for preview.'
+  return
+ }
+ const frame=D.values.subarray(j*D.n+z-r,j*D.n+z+r+1)
+ if(!frame.every(Number.isFinite)){
+  chart.hidden=true
+  readout.textContent='The cursor window contains missing samples. Output here will be blank.'
+  return
+ }
+ // Cache only this cursor window's interior Hann bins. Never scan the volume to preview.
+ let local=chart.local
+ if(!local||local.r!==r||local.j!==j||local.z!==z||local.source!==D.values){
+  const amplitudes=new Float64Array(r)
+  let peak=0
+  for(let k=1;k<r;k++){
+   let a=0,b=0
+   const delta=Math.PI*k/r,cos=Math.cos(delta),sin=Math.sin(delta)
+   let x=1,y=0
+   for(let i=1;i<2*r;i++){
+    const next=x*cos-y*sin
+    y=x*sin+y*cos;x=next
+    const v=frame[i]*(1-Math.cos(Math.PI*i/r))/r
+    a+=v*x;b+=v*y
+   }
+   amplitudes[k]=Math.hypot(a,b)
+   peak=Math.max(peak,amplitudes[k])
+  }
+  local=chart.local={amplitudes,peak,r,j,z,source:D.values}
+ }
+ const {amplitudes,peak}=local
+ const phase=spectralVolume(frame,n,{attr:13,radius:r,bin})[r]
+ readout.textContent='Trace '+sourceId(j)+' · Sample '+z+' · Amplitude '+(+amplitudes[bin].toPrecision(6))+
+  ' · Phase '+(Number.isFinite(phase)?phase.toFixed(2)+'°':'blank')
+ chart.hidden=false
+ const g=chart.getContext('2d'),style=getComputedStyle(chart)
+ const color=k=>style.getPropertyValue('--'+k)
+ g.clearRect(0,0,1200,240)
+ g.font='22px sans-serif';g.fillStyle=color('mut');g.textAlign='right'
+ for(let i=0;i<=2;i++){
+  const y=22+82*i
+  g.fillText((100-50*i)+'%',93,y+7)
+  g.fillStyle=color('line');g.fillRect(105,y,1010,1);g.fillStyle=color('mut')
+ }
+ g.textAlign='center'
+ for(let i=0;i<=4;i++){
+  g.fillText(+(step*r*i/4).toPrecision(5)+(i===4?' Hz':''),105+1010*i/4,221)
+ }
+ const dx=1010/r,w=Math.min(52,Math.max(1,dx*.75))
+ for(let k=1;k<r;k++){
+  const h=164*amplitudes[k]/(peak||1),x=105+dx*k
+  g.fillStyle=color(k===bin?'a':'mut')
+  if(k===bin){
+   g.save();g.globalAlpha=.18;g.fillRect(x-w/2,12,w,175);g.restore()
+   g.fillRect(x-1,12,2,175)
+  }
+  g.fillRect(x-w/2,186-h,w,h)
+ }
+ function select(k){
+  $('spectralBin').value=Math.min(r-1,Math.max(1,k))
+  spectralSettings({target:$('spectralBin')})
+ }
+ chart.onclick=e=>{
+  const rect=chart.getBoundingClientRect()
+  select(Math.round(((e.clientX-rect.left)*chart.width/rect.width-105)/dx))
+ }
+ chart.onkeydown=e=>{
+  const k={ArrowLeft:bin-1,ArrowRight:bin+1,Home:1,End:r-1}[e.key]
+  if(Number.isInteger(k)){e.preventDefault();e.stopPropagation();select(k)}
+ }
 }
 // Search a symmetric three-trace aperture. Each tile reads its own time halo.
 function slopeVolume(values,n,{grid,width,attr,radius:r,lag,margin}){
@@ -1367,8 +1470,8 @@ function previewGain(){
 }
 function processPanel(attributes=false,preferred=null){
  if(D.preview)return warn('Wait for the survey to finish loading.')
- const methods=[['Conditioning',0,16],['Trace and line',4,7,12,17],['Volume',11,18,14,15]]
- const labels={0:'Trace filters',12:'Spectral amplitude',14:'Inline slope',15:'Crossline slope'}
+ const methods=[['Conditioning',0,16],['Trace and line',4,7,12,13,17],['Volume',11,18,14,15]]
+ const labels={0:'Trace filters',12:'Spectral amplitude',13:'Spectral phase',14:'Inline slope',15:'Crossline slope'}
  const margins=inlineMargins(D)
  panel(attributes?'Generate attributes':'Trace processing',`
  <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window</div>
@@ -1396,10 +1499,15 @@ function processPanel(attributes=false,preferred=null){
  <div class=fields>${input('slopeRadius','Window radius (samples)',8,1)}${input('slopeLag','Search ± (samples/bin)',4,1)}</div>
  <p id=slopeAxis></p>
  <small>Use a regular poststack grid. Both neighbors must correlate at 0.65 or better. Gaps, ambiguous peaks and peaks at the search limit stay blank. Output is in samples per bin, independent of line numbering.</small></div>
- <div id=spectralTools hidden><h3>Spectral window</h3>
+ <div id=spectralTools hidden><h3>Local Hann spectrum · Relative amplitude</h3>
+ <canvas id=localSpectrum width=1200 height=240 tabindex=0 aria-label="Select a frequency bin by clicking or using arrow keys" aria-describedby=spectralReadout></canvas>
+ <output id=spectralReadout></output>
+ <h3>Frequency selection</h3>
+ <label class=singleField>Target (Hz)<input id=spectralTarget type=number step=any min=0></label>
  <div class=fields>${input('spectralRadius','Radius (samples)',Math.min(25,Math.floor((D.n-1)/2)),1)} ${input('spectralBin','Frequency bin',Math.max(1,Math.min(6,Math.floor((D.n-1)/2)-1)),1)}</div>
  <p><strong id=spectralInfo aria-live=polite></strong></p>
- <small id=spectralHelp></small></div>
+ <small>Targets snap to the nearest bin. A shorter window increases bin spacing. Nearby frequencies can leak into the selected bin.</small>
+ <p id=spectralHelp></p></div>
  <div id=filterTools>
  <div id=filterCompare><div class=filterKey><strong>Amplitude spectrum</strong><span>Input</span><span>Output</span></div>
  <div id=filterGraph><canvas id=filterPlot width=1200 height=250 tabindex=0 aria-label="Amplitude relative to the larger spectral peak. Click or use arrow keys to inspect FFT bins." aria-describedby=filterReadout></canvas><i id=filterMarker aria-hidden=true></i></div>
@@ -2824,7 +2932,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.24.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.25.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3275,7 +3383,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.24.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.25.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

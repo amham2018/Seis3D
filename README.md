@@ -1,8 +1,16 @@
-# Seis3D 4.24.0 · Survey workstation
+# Seis3D 4.25.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.25.0 · Spectral attributes by frequency
+
+Choose **Process → Attributes → Spectral amplitude** or **Spectral phase**. Enter a target in Hz to keep that target when changing the window radius. Editing the bin directly or picking a bar switches to a fixed bin. Use the arrow keys, Home or End on the chart to step through the available frequencies. [Illustrated workflow](docs/feature-log/4.25.0.pdf)
+
+The preview uses original samples at the survey cursor. Bars show amplitude relative to the strongest interior Hann bin. The readout gives the selected amplitude and center-referenced cosine phase. Apply computes the chosen attribute across the loaded line or volume. **Result QC → Save QC JSON** includes requestedHz, hz (applied), bin and binSpacingHz.
+
+Bins are spaced by 500 divided by the radius in samples and interval in milliseconds. Targets snap to the nearest bin, with ties rounded upward. DC and Nyquist are excluded. Nearby energy may leak into a bin. Missing or incomplete windows stay blank and weak phase is masked. Time data with a known uniform interval is required.
 
 ## 4.24.0 · Trace filter preview
 
