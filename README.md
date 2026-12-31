@@ -1,8 +1,14 @@
-# Seis3D 4.32.0 · Survey workstation
+# Seis3D 4.33.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.33.0 · Named local processing presets
+
+Choose **Process → Attributes** or **Process → RMS AGC**. Set the parameters, expand **Local presets**, enter a unique name and choose **Save as new**. Select an entry to inspect its method, sampling and key settings. Choose **Load** to populate the editor, review all parameters and choose **Apply** to process the loaded window. [Illustrated workflow](docs/feature-log/4.33.0.pdf)
+
+All 20 outputs support presets. Keep up to 32 names of 48 characters in this browser profile. Use nonsensitive names. Presets store the effective settings and sampling, without survey samples or source filenames. They use the applied gate radius, so a rounded physical span reopens at its effective value. Manual sampling interval overrides cannot be saved. Loading requires matching vertical units and spacing, compatible method geometry and applicable inline margin settings. Sample-index spacing alone cannot establish physical equivalence. Verify bin spacing and line order again before applying. Deleting requires a second click. Clearing site storage removes presets.
 
 ## 4.32.0 · Processing method browser
 

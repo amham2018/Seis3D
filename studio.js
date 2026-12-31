@@ -687,7 +687,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.32.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.33.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -1622,6 +1622,118 @@ function bindMethodBrowser(){
  }
  filter()
 }
+function presetFields(id){
+ const kind=kernelFor(id),fields=id===13?[]:['percent']
+ if(kind<7)return fields.concat('low','high','notch','band','taper','agc','tg','phase','dc','rms')
+ if(kind>=14)return fields.concat('slopeRadius','slopeLag')
+ if(kind>=12)return fields.concat('spectralRadius','spectralBin','spectralTarget')
+ fields.push('windowRadius')
+ if(kind===7)fields.push('rmsCoverage',id===16?'gainLimit':'computeMode')
+ if(kind===11){
+  fields.push('minComplete')
+  if(!lineAttribute(id))fields.push('minBins')
+ }
+ return fields
+}
+function bindProcessingPresets(){
+ const key='seis3d.processing.v1',list=$('presetList'),name=$('presetName'),status=$('presetStatus')
+ const axis=gateAxis()||{step:1,unit:'sample'}
+ const margins=id=>[11,14,18].includes(id)&&$('useMargins')?$('useMargins').checked:null
+ const valid=p=>p&&typeof p.name==='string'&&p.name.trim()&&p.name.length<=48&&
+  Number.isInteger(p.id)&&p.id>=0&&p.id<attributeNames.length&&
+  ['ms','m','sample'].includes(p.unit)&&Number.isFinite(p.step)&&p.step>0&&
+  [true,false,null].includes(p.margin)&&typeof p.hz==='boolean'&&Array.isArray(p.values)&&
+  p.values.length===presetFields(p.id).length&&p.values.every((v,i)=>
+   ['dc','rms'].includes(presetFields(p.id)[i])?typeof v==='boolean':Number.isFinite(v))
+ let raw,items
+ try{
+  raw=localStorage.getItem(key)
+  items=raw===null?[]:JSON.parse(raw)
+  if(!Array.isArray(items)||items.length>32||!items.every(valid))throw Error()
+ }catch{
+  $('presetControls').disabled=true
+  status.textContent='Local presets unavailable. Check storage access or saved data.'
+  return
+ }
+ function render(index){
+  list.replaceChildren(new Option('Choose a local preset',''))
+  items.forEach((p,i)=>list.add(new Option(p.name+' · '+attributeNames[p.id],i)))
+  list.value=index
+  list.onchange()
+ }
+ function describe(p){
+  const fields=presetFields(p.id),parts=[attributeNames[p.id],p.step+' '+p.unit+' spacing']
+  const value=k=>p.values[fields.indexOf(k)]
+  if(fields.includes('windowRadius'))parts.push((2*value('windowRadius')+1)+' samples')
+  if(p.id===16)parts.push(value('gainLimit')?'Limit '+value('gainLimit')+'×':'Unlimited gain')
+  if(fields.includes('minBins'))parts.push('≥'+value('minBins')+' bins')
+  if(fields.includes('spectralTarget'))parts.push(value('spectralTarget')+' Hz')
+  if(fields.includes('slopeLag'))parts.push('±'+value('slopeLag')+' samples/bin')
+  if(fields.includes('low'))parts.push('Low '+value('low')+' Hz','High '+value('high')+' Hz')
+  return parts.join(' · ')
+ }
+ list.onchange=()=>{
+  const p=items[list.value]
+  $('loadPreset').disabled=$('deletePreset').disabled=!p
+  $('deletePreset').textContent='Delete'
+  status.textContent=p?describe(p):'This browser only · Up to 32 presets'
+ }
+ function storeItems(next,index,message){
+  try{
+   if(localStorage.getItem(key)!==raw)return warn('Presets changed in another window. Reopen processing.')
+   const json=JSON.stringify(next)
+   localStorage.setItem(key,json);raw=json;items=next
+  }catch{return warn('Cannot write local presets. Check browser storage.')}
+  render(index);status.textContent=message;warn('')
+ }
+ $('savePreset').onclick=()=>{
+  const id=num('attr'),title=name.value.trim()
+  if(!title||items.some(p=>p.name.toLowerCase()===title.toLowerCase()))return warn('Enter a unique preset name.')
+  if(items.length>=32)return warn('Delete a preset before saving another.')
+  if(id<7&&num('dtp')!==(axis.unit==='ms'?axis.step:0))return warn('Use the survey sampling interval before saving a filter preset.')
+  if(!processingPlan(true))return
+  const values=presetFields(id).map(k=>$(k).type==='checkbox'?$(k).checked:$(k).value===''?null:num(k))
+  const p={name:title,id,unit:axis.unit,step:axis.step,margin:margins(id),hz:$('spectralTarget').dataset.mode==='hz',values}
+  if(!valid(p))return warn('Complete all numeric settings before saving.')
+  storeItems([...items,p],items.length,'Saved locally · '+title)
+ }
+ $('deletePreset').onclick=()=>{
+  if($('deletePreset').textContent==='Delete'){$('deletePreset').textContent='Confirm delete';return}
+  storeItems(items.filter((_,i)=>i!==num('presetList')),'','Preset deleted')
+ }
+ $('loadPreset').onclick=()=>{
+  list.onchange()
+  const p=items[list.value]
+  if(!p)return
+  if(timingIssue||D.variable||axis.step!==p.step||axis.unit!==p.unit)return warn('Sampling mismatch. This preset requires '+p.step+' '+p.unit+' spacing.')
+  if((p.margin===null)!==(margins(p.id)===null)||p.margin&&$('useMargins').disabled)return warn('This preset needs a matching inline group and margin availability.')
+  const keys=presetFields(p.id)
+  if(p.id<7)keys.push('dtp')
+  const before=keys.map(k=>[$(k),$(k).value,$(k).checked])
+  const old=num('attr'),mode=$('spectralTarget').dataset.mode
+  $('attr').value=p.id
+  keys.forEach((k,i)=>{
+   if(k==='dtp')$(k).value=axis.unit==='ms'?axis.step:''
+   else if($(k).type==='checkbox')$(k).checked=p.values[i]
+   else $(k).value=p.values[i]
+  })
+  const prior=margins(p.id)
+  if(prior!==null)$('useMargins').checked=p.margin
+  if([12,13].includes(p.id))$('spectralTarget').dataset.mode=p.hz?'hz':'bin'
+  if(!processingPlan(true)){
+   const msg=$('warning').textContent
+   before.forEach(([el,v,c])=>{el.value=v;el.checked=c})
+   if(prior!==null)$('useMargins').checked=prior
+   $('spectralTarget').dataset.mode=mode||'bin'
+   $('attr').value=old;attributeControls();warn(msg)
+   return
+  }
+  $('lineOrdered').checked=false
+  $('attr').onchange();editGate()
+  status.textContent='Loaded · '+describe(p)+' · Review before Apply'
+ }
+ render('')
+}
 function processPanel(attributes=false,preferred=null){
  if(D.preview)return warn('Wait for the survey to finish loading.')
  const methods=[['Conditioning',0,16],['Window statistics',7,8,9,10],['Trace',1,2,3,4,5,6],['Spectral',12,13],['Line',17,19],['Volume',11,18,14,15]]
@@ -1635,6 +1747,12 @@ function processPanel(attributes=false,preferred=null){
  ${methods.map(([title,...ids])=>'<div><h3>'+title+'</h3>'+ids.map(id=>'<button type=button data-method="'+id+'">'+(labels[id]||attributeNames[id])+'</button>').join('')+'</div>').join('')}
  </nav></div><div class=methodEditor id=methodEditor>
  <label class=singleField>Output ${choice('attr',attributeNames,preferred??(attributes?7:0))}</label>
+ <details id=processingPresets><summary>Local presets</summary>
+ <fieldset id=presetControls><select id=presetList aria-label="Saved processing presets"></select>
+ <button id=loadPreset>Load</button><button id=deletePreset>Delete</button>
+ <input id=presetName maxlength=48 placeholder="New preset name" aria-label="New preset name" autocomplete=off>
+ <button id=savePreset>Save as new</button></fieldset>
+ <small role=status id=presetStatus></small></details>
  <div id=agcTools hidden><h3>Trace preview · Independent peak scales</h3>
  <canvas id=gainPlot width=1180 height=246 tabindex=0 title="Click or use ← → to inspect a gate" aria-describedby=gainCaption aria-label="Input and AGC. Use left and right arrows to inspect samples."></canvas>
  <small id=gainCaption aria-live=polite></small></div>
@@ -1694,7 +1812,7 @@ function processPanel(attributes=false,preferred=null){
  $('minBins').oninput=()=>{if($('warning').textContent===binError&&$('minBins').validity.valid)warn('')}
  $('windowTools').oninput=previewGain
  if($('useMargins'))$('useMargins').onchange=()=>showAperture(num('attr'))
- attributeControls();bindMethodBrowser()
+ attributeControls();bindMethodBrowser();bindProcessingPresets()
 }
 function percentClip(arr,p){
  let s=[],step=Math.ceil(arr.length/150000)
@@ -1824,7 +1942,7 @@ function previewFilter(){
  for(let k=1;k<=last;k++)if(spectra[0][k]>spectra[0][strongest])strongest=k
  inspect(chart.dataset.bin===undefined?strongest:+chart.dataset.bin)
 }
-function applyProcess(){
+function processingPlan(preset=false){
  let dt=$('dtp').value?num('dtp'):1,opt=traceOptions(dt)
  if(opt.attr<7){
   const error=filterError(dt,opt)
@@ -1869,7 +1987,7 @@ function applyProcess(){
   if(opt.attr===11){
    const regular=axis=>axis.every((v,i)=>i<2||Math.abs(v-axis[i-1]-(axis[1]-axis[0]))<1e-6)
    if(lineAttribute(selected)){
-    if(D.gatherOnly||(!volume&&!$('lineOrdered').checked))return warn(lineOrderError)
+    if(D.gatherOnly||(!preset&&!volume&&!$('lineOrdered').checked))return warn(lineOrderError)
     if(volume?!regular(X)||X.length<3:D.count<3)return warn('At least three regularly spaced traces are required.')
     opt.grid=volume?G:Int32Array.from({length:D.count},(_,i)=>i)
     opt.width=volume?X.length:D.count
@@ -1886,6 +2004,12 @@ function applyProcess(){
  }
  if(D.depthStep&&([1,2].includes(opt.attr)||opt.agc||opt.timeGain||opt.low||opt.high||opt.notch||opt.attr===6))return warn('Time processing is unavailable for depth data')
  if(timingIssue||D.variable)return warn('Requires uniform trace lengths and timing')
+ return {dt,opt,p,selected}
+}
+function applyProcess(){
+ const plan=processingPlan()
+ if(!plan)return
+ const {dt,opt,p,selected}=plan
  const d=D,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
  const code=[readMargins,computeRMS,runTransform,slopeVolume,spectralVolume,fft,semblanceBins,windowAttribute,transform].join('\n')
@@ -3100,7 +3224,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.32.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.33.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -3551,7 +3675,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.32.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.33.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
