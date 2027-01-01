@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2027-01-01 | [4.51.0 PDF](4.51.0.pdf) | Inspect a Hann gate, pause spectral processing and review amplitude and phase maps |
 | 2027-01-01 | [4.50.0 PDF](4.50.0.pdf) | Inspect RMS gain limits, preview window statistics and pause CPU trace batches |
 | 2027-01-01 | [4.49.0 PDF](4.49.0.pdf) | Inspect nine waveforms, process 3D structural attributes in tiles and verify coverage |
 | 2027-01-01 | [4.48.0 PDF](4.48.0.pdf) | Preview three traces, check coverage and pause line semblance or discontinuity processing |

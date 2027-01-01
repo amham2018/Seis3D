@@ -1,8 +1,18 @@
-# Seis3D 4.50.0 · Survey workstation
+# Seis3D 4.51.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.51.0 · Inspect a Hann gate and map spectral phase
+
+[Illustrated guide](docs/feature-log/4.51.0.pdf) · [Try Pelican Delta](https://amham2018.github.io/Seis3D/#delta)
+
+Choose **Attributes → Spectral phase** at the channel bend. Enter a radius of 16 samples and a target of 38 Hz. The dashed marker shows the request. The highlighted bin is the frequency used across the loaded window, 39.0625 Hz at 4 ms sampling. Click the trace or use the arrow keys to move the preview without moving the survey cursor. **At cursor** returns to the selected sample.
+
+Choose **Apply** for phase or switch to **Spectral amplitude** first. The CPU processes whole traces in batches. Pause, resume or cancel from the status bar. The full output stays in memory. For phase, use the fixed cyclic scale and **Result QC → Save keyed PNG**. The QC JSON records the gate, frequencies and blank counts.
+
+Both methods require uniform time sampling and complete gates. Gaps include missing endpoints. Phase is the cosine phase at the gate center and is blank when the magnitude is at or below 0.1% of the weighted absolute sum. Nearby frequencies can leak into the selected bin. Large jobs may need a shorter gate or smaller region.
 
 ## 4.50.0 · Inspect RMS gain and window statistics
 

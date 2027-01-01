@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 74 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 75 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -265,3 +265,9 @@ Run `test_volume_batches.py` with the viewer URL. Verify the nine waveforms and 
 ## 4.50.0 · Gain control and window statistics
 
 Run `test_window_batches.py` against the viewer URL. Check the independent trace cursor, gain plot, zoom, processor choice and cancellation offline at 1200 × 760 and 1440 × 900 in both themes. Compare every sample on a 2,049 × 256 synthetic line with direct NumPy gates for RMS AGC with a 2× limit and unlimited gain, RMS, mean absolute amplitude, energy and population standard deviation. Require identical missing masks and errors within 1e-7 absolute plus 1e-6 relative. Check the large early spike, missing centers, low coverage, zero energy, single-trace tail, gain counts, display clip and QC JSON. Use `test_compute.py` to check software WebGPU RMS, cancellation and CPU fallback.
+
+## 4.51.0 · Spectral amplitude and phase
+
+Run `test_spectral_batches.py` against the viewer URL. Reload Pelican Delta offline, check radius 17 at startup and the cost warning at 25. At radius 16, request 38 Hz and verify bin 5 (39.0625 Hz), the independent preview cursor and pause/cancel in both themes at 1200 × 760 and 1440 × 900.
+
+For a 3 × 683 × 256 float32 cube, compare both outputs with direct NumPy complex projections on symmetric Hann gates. Require identical blank masks, amplitude within 1e-6 absolute plus 1e-7 relative and circular phase error below 0.001°. Verify gaps at zero-weight endpoints, weak coefficients, the one-trace tail, resume and cancellation preserving layer B. Check the JSON counts and frequencies, fixed phase scale and keyed PNG download. Use `test_frequency.py` and `test_spectral.py` for the existing 2D/3D FFT and export checks.

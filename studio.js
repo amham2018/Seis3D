@@ -527,6 +527,17 @@ function recordResult(selected,opt,dt,engine,threshold){
  if(selected<7)parameters.intervalMs=opt.intervalKnown?dt:null
  if(opt.batch)parameters.batch=opt.batch
  if(opt.gainQC)parameters.gainQC=opt.gainQC
+ if(opt.spectralQC){
+  parameters.spectralQC=opt.spectralQC
+  parameters.window='Symmetric Hann'
+  parameters.samples=2*opt.radius+1
+  parameters.intervalMs=traceStep(0)
+  parameters.spanMs=2*opt.radius*parameters.intervalMs
+  if(selected===13){
+   parameters.phaseConvention='Cosine phase at gate center, negative Fourier sign, degrees'
+   parameters.minimumMagnitude='Strictly above 0.001 times the Hann-weighted sum of absolute amplitudes'
+  }
+ }
  if(selected===7)parameters.requestedEngine=opt.webgpu?'WebGPU':'CPU'
  if(selected>=3&&selected<=6){
   parameters.fft='Independent finite runs, zero padded to next power of two'
@@ -612,7 +623,8 @@ function drawResultKey(ctx,width,method,display){
  ctx.fillStyle=theme[1];ctx.fillRect(0,0,width,78)
  ctx.fillStyle=gridInk;ctx.fillRect(0,0,width,1)
  ctx.fillStyle=theme[4];ctx.font='600 13px system-ui'
- ctx.fillText(method.method+'  ·  '+display.view,14,20,width-155)
+ const frequency=method.parameters.spectralQC?' · '+(+method.parameters.hz.toPrecision(7))+' Hz':''
+ ctx.fillText(method.method+frequency+'  ·  '+display.view,14,20,width-155)
  ctx.textAlign='right';ctx.font='12px system-ui'
  ctx.fillText(display.mode==='fixed'?'Fixed scale':'Amplitude scale',width-14,20)
  const span=Math.floor(width-145),lookup=ramp(colors)
@@ -642,7 +654,7 @@ function saveKeyedResult(method,display){
  ctx.drawImage(cv,0,0)
  ctx.translate(0,cv.height);ctx.scale(ratio,ratio)
  drawResultKey(ctx,W,method,display)
- out.toBlob(blob=>blob?download(blob,['Hz','degrees'].includes(method.unit)?'Seis3D-analytic.png':'Seis3D-structural.png'):warn('PNG export failed.'))
+ out.toBlob(blob=>blob?download(blob,method.parameters.spectralQC?'Seis3D-spectral-phase.png':['Hz','degrees'].includes(method.unit)?'Seis3D-analytic.png':'Seis3D-structural.png'):warn('PNG export failed.'))
 }
 async function resultPanel(){
  const result=backup,method=resultMethods.get(result)
@@ -658,6 +670,7 @@ async function resultPanel(){
  <canvas hidden id=resultKey width=1280 height=156 style="width:100%;height:78px" aria-label="Layer B color scale"></canvas>
  <small id=resultKeyNote hidden>For a keyed PNG, show layer B in density or slice view without reference mixing.</small>
  <div id=gainSummary hidden><h3>Gain control</h3><p id=gainCounts></p></div>
+ <div id=spectralSummary hidden><h3>Hann analysis</h3><p id=spectralCounts></p></div>
  <h3>Processing record</h3><p id=resultMethod></p>
  <small>All loaded traces before display gain and filtering by trace selection. Above clip counts values exceeding the processing clip in magnitude, independent of the visible scale. Blank samples include masked edges and undefined values.</small>
  </div></div><div class=actions><button onclick="closeLab()">Close</button><button hidden id=saveKeyed>Save keyed PNG</button><button class="primary push" disabled id=saveResult>Save QC JSON</button></div>`)
@@ -702,6 +715,13 @@ async function resultPanel(){
     (s.valid?' · '+(100*limitedSamples/s.valid).toFixed(2)+'% of valid samples':''):'Unlimited gain')+
    ' · '+count(zeroRmsSamples)+' zero RMS gates'
  }
+ if(method.parameters.spectralQC){
+  const {requestedHz,hz,bin,phaseConvention,spectralQC:q}=method.parameters
+  $('spectralSummary').hidden=false
+  $('spectralCounts').textContent=value(requestedHz)+' Hz requested · '+value(hz)+' Hz applied · Bin '+bin+
+   (phaseConvention?' · Cosine phase at gate center':'')+'\nBlank samples · '+count(q.edges)+' at edges · '+
+   count(q.gaps)+' with gaps'+(phaseConvention?' · '+count(q.weak)+' weak coefficients':' · '+count(q.overflow)+' outside float range')
+ }
  if(method.parameters.fft)$('resultMethod').textContent+=' · Independent finite runs'
  if(method.parameters.batch){
   const {batches,bufferBytes,tileRows,tileCols}=method.parameters.batch
@@ -721,11 +741,11 @@ async function resultPanel(){
    if(!current()||JSON.stringify(structuralDisplay())!==JSON.stringify(display))return warn('Display changed. Reopen Result QC.')
    saveKeyedResult(method,display)
   }
- }else if(semblanceResults.has(result)||method.parameters.fft&&['degrees','Hz'].includes(method.unit))$('resultKeyNote').hidden=false
+ }else if(semblanceResults.has(result)||['degrees','Hz'].includes(method.unit))$('resultKeyNote').hidden=false
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.50.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.51.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -911,9 +931,8 @@ function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,m
 }
 // A symmetric Hann spans 2r sampling intervals. Each tile reads its
 // own halo from the original trace, so edges never wrap into another trace.
-function spectralVolume(values,n,{radius:r,bin,attr}){
+function hannWeights({radius:r,bin,attr}){
  const phase=attr===13,weights=phase?new Float64Array(2*r+1):null
- const out=new Float32Array(values.length).fill(NaN)
  const re=new Float64Array(2*r+1),im=new Float64Array(2*r+1)
  for(let j=0;j<=2*r;j++){
   const angle=Math.PI*j/r,w=(1-Math.cos(angle))/r
@@ -922,6 +941,13 @@ function spectralVolume(values,n,{radius:r,bin,attr}){
   if(phase)weights[j]=w
   re[j]=w*Math.cos(theta);im[j]=w*Math.sin(theta)
  }
+ return {re,im,weights}
+}
+// Reuse the same coefficients and write completed traces into their final
+// positions. The caller initializes the output to NaN, including trace ends.
+function spectralVolume(values,n,opt,out=new Float32Array(values.length).fill(NaN),coeff=hannWeights(opt)){
+ const {radius:r,spectralQC:q}=opt,{re,im,weights}=coeff,phase=opt.attr===13
+ if(q)q.edges+=2*r*(values.length/n)
  for(let base=0;base<values.length;base+=n){
   for(let tile=r;tile<n-r;tile+=256){
    const end=Math.min(tile+256,n-r)
@@ -933,14 +959,28 @@ function spectralVolume(values,n,{radius:r,bin,attr}){
      if(phase)scale+=weights[j]*Math.abs(v)
     }
     const magnitude=Math.sqrt(a*a+b*b)
-    if(phase){
-     // Suppress cancellation residuals regardless of the input gain.
+    if(!Number.isFinite(magnitude)){
+     // Missing samples invalidate the entire gate, including zero-weight ends.
+     if(q)q.gaps++
+    }else if(phase){
      if(magnitude>0.001*scale)out[base+k]=Math.atan2(b,a)*180/Math.PI
+     else if(q)q.weak++
     }else if(Number.isFinite(Math.fround(magnitude)))out[base+k]=magnitude
+    else if(q)q.overflow++
    }
   }
  }
  return out
+}
+function spectralCostExceeded(d,r){
+ return d.count*(d.n-2*r)*(2*r+1)>1500000000
+}
+function spectralDefaults(d){
+ const original=Math.min(25,Math.floor((d.n-1)/2))
+ let radius=original
+ while(radius>2&&spectralCostExceeded(d,radius))radius--
+ const bin=Math.max(1,Math.min(radius-1,radius===original?6:Math.round(6*radius/25)))
+ return {radius,bin}
 }
 function spectralSettings(event){
  const radius=num('spectralRadius'),dt=traceStep(0)
@@ -951,7 +991,7 @@ function spectralSettings(event){
   if(event.target===target||event.target===index)target.dataset.mode=event.target===target?'hz':'bin'
  }
  const fail=message=>{
-  graph.hidden=true;readout.textContent='';info.textContent=message
+  $('spectralGate').hidden=graph.hidden=true;readout.textContent='';info.textContent=message
   return null
  }
  if(D.depthStep||!D.dt||!(dt>0)||timingIssue||D.variable)return fail('Requires time data with a known uniform interval and trace length.')
@@ -977,23 +1017,90 @@ function spectralSettings(event){
  const hz=bin*step,requestedHz=byHz?target.valueAsNumber:hz
  if(!byHz)target.value=+hz.toPrecision(12)
  const diff=hz-requestedHz
+ $('requestKey').classList.toggle('lightTarget',!!theme[7])
  info.textContent=hz.toFixed(3)+' Hz applied'+(Math.abs(diff)>1e-9?' ('+(diff>0?'+':'')+diff.toFixed(3)+' Hz)':'')+
   ' · '+step.toFixed(3)+' Hz per bin · '+(2*radius+1)+' samples · '+(+(2*radius*dt).toPrecision(9))+' ms span'
+ if(spectralCostExceeded(D,radius))info.textContent+=' · Over processing limit. Reduce the radius or load a smaller region.'
  const settings={attr:num('attr'),radius,bin,hz,requestedHz,binSpacingHz:step}
  drawLocalSpectrum(graph,readout,settings)
  return settings
 }
-function drawLocalSpectrum(chart,readout,{radius:r,bin,binSpacingHz:step}){
- const j=volume&&tab===0?at(B,A):trace,z=Z,n=2*r+1
- if(j<0||j>=D.count||z<r||z+r>=D.n){
+// The editor cursor is independent of the survey cursor. Draw even an
+// incomplete gate so a user can move off a trace edge or missing sample.
+function drawSpectralGate(j,r,z){
+ const plot=$('spectralGate'),n=D.n
+ const span=Math.min(n,Math.max(65,4*r+1))
+ const lo=Math.max(0,Math.min(n-span,z-Math.floor(span/2))),hi=lo+span-1
+ const raw=D.values.subarray(j*n,(j+1)*n),dt=traceStep(0)
+ const time=k=>+(originTime+k*dt).toPrecision(8)
+ plot.hidden=false
+ const w=plot.clientWidth,h=plot.clientHeight,dpr=devicePixelRatio||1
+ if(w<120)return
+ plot.width=Math.round(w*dpr);plot.height=Math.round(h*dpr)
+ const g=plot.getContext('2d')
+ g.scale(dpr,dpr)
+ const left=48,right=w-48,dx=(right-left)/(span-1),x=k=>left+dx*(k-lo)
+ const middle=(h-20)/2,amplitude=middle-6
+ let peak=0
+ for(let k=lo;k<=hi;k++)if(Number.isFinite(raw[k]))peak=Math.max(peak,Math.abs(raw[k]))
+ g.fillStyle=theme[1];g.fillRect(0,0,w,h)
+ g.fillStyle=getComputedStyle(plot).getPropertyValue('--tint')
+ const start=Math.max(0,z-r),end=Math.min(n-1,z+r)
+ g.fillRect(x(start),0,x(end)-x(start),h-20)
+ g.font='12px sans-serif';g.fillStyle=theme[5];g.fillText('ms',8,h-5)
+ const ticks=Math.min(span-1,Math.max(1,Math.floor((right-left)/92)))
+ for(let i=0;i<=ticks;i++){
+  const k=lo+Math.round((span-1)*i/ticks)
+  g.fillStyle=theme[3];g.fillRect(x(k),0,1,h-20)
+  g.fillStyle=theme[5];g.textAlign='center';g.fillText(time(k),x(k),h-5,80)
+ }
+ g.fillStyle=theme[3];g.fillRect(left,middle,right-left,1)
+ g.strokeStyle=theme[6];g.lineWidth=1.5;g.beginPath()
+ for(let k=start;k<=end;k++){
+  const taper=.5+.5*Math.cos(Math.PI*(k-z)/r)
+  g.lineTo(x(k),middle+amplitude*(1-2*taper))
+ }
+ g.stroke()
+ g.strokeStyle=theme[4];g.lineWidth=1.2;g.beginPath()
+ let next=false
+ for(let k=lo;k<=hi;k++){
+  if(!Number.isFinite(raw[k])){next=false;continue}
+  const y=middle-amplitude*raw[k]/(peak||1)
+  g[next?'lineTo':'moveTo'](x(k),y)
+  if(!next&&(k===hi||!Number.isFinite(raw[k+1])))g.lineTo(x(k)+1,y)
+  next=true
+ }
+ g.stroke()
+ g.fillStyle=theme[6];g.fillRect(x(z),0,1,h-20)
+ g.fillText('1',right+19,12);g.fillText('0',right+19,h-24)
+ function move(k){
+  $('spectralSample').value=Math.max(0,Math.min(n-1,k))
+  spectralSettings()
+ }
+ plot.onclick=e=>move(Math.max(lo,Math.min(hi,lo+Math.round((e.offsetX-left)/dx))))
+ plot.onkeydown=e=>{
+  const k={ArrowLeft:z-1,ArrowRight:z+1,Home:0,End:n-1}[e.key]
+  if(Number.isInteger(k)){e.preventDefault();e.stopPropagation();move(k)}
+ }
+}
+function drawLocalSpectrum(chart,readout,{radius:r,bin,binSpacingHz:step,requestedHz}){
+ const j=volume&&tab===0?at(B,A):trace,z=$('spectralSample').valueAsNumber,n=2*r+1
+ if(!(j>=0&&j<D.count)||!Number.isInteger(z)||z<0||z>=D.n){
+  chart.hidden=$('spectralGate').hidden=true
+  readout.textContent=!(j>=0&&j<D.count)?'Select a loaded trace.':'Enter a sample from 0 to '+(D.n-1)+'.'
+  return
+ }
+ drawSpectralGate(j,r,z)
+ const location='Trace '+sourceId(j)+' · Sample '+z+' ('+(+(originTime+z*traceStep(0)).toPrecision(9))+' ms)'
+ if(z<r||z+r>=D.n){
   chart.hidden=true
-  readout.textContent='Move the survey cursor to a loaded trace with a full window for preview.'
+  readout.textContent=location+' · Blank at trace edge. A complete gate is required.'
   return
  }
  const frame=D.values.subarray(j*D.n+z-r,j*D.n+z+r+1)
  if(!frame.every(Number.isFinite)){
   chart.hidden=true
-  readout.textContent='The cursor window contains missing samples. Output here will be blank.'
+  readout.textContent=location+' · Blank gate with missing samples.'
   return
  }
  // Cache only this cursor window's interior Hann bins. Never scan the volume to preview.
@@ -1018,40 +1125,47 @@ function drawLocalSpectrum(chart,readout,{radius:r,bin,binSpacingHz:step}){
  }
  const {amplitudes,peak}=local
  const phase=spectralVolume(frame,n,{attr:13,radius:r,bin})[r]
- readout.textContent='Trace '+sourceId(j)+' · Sample '+z+' · Amplitude '+(+amplitudes[bin].toPrecision(6))+
-  ' · Phase '+(Number.isFinite(phase)?phase.toFixed(2)+'°':'blank')
+ const value=spectralVolume(frame,n,{attr:12,radius:r,bin})[r]
+ readout.textContent=location+' · Gate '+(z-r)+'–'+(z+r)+' · Amplitude '+(Number.isFinite(value)?+value.toPrecision(6):'overflow')+
+  ' · Phase '+(Number.isFinite(phase)?phase.toFixed(2)+'°':'blank (weak)')
  chart.hidden=false
- const g=chart.getContext('2d'),style=getComputedStyle(chart)
- const color=k=>style.getPropertyValue('--'+k)
- g.clearRect(0,0,1200,240)
- g.font='22px sans-serif';g.fillStyle=color('mut');g.textAlign='right'
+ const width=chart.clientWidth,height=chart.clientHeight,dpr=devicePixelRatio||1
+ if(width<120)return
+ chart.width=Math.round(width*dpr);chart.height=Math.round(height*dpr)
+ const g=chart.getContext('2d')
+ g.scale(dpr,dpr)
+ const left=54,right=width-42,bottom=height-22,dy=bottom-12,dx=(right-left)/r
+ g.fillStyle=theme[1];g.fillRect(0,0,width,height)
+ g.font='12px sans-serif';g.textAlign='right'
  for(let i=0;i<=2;i++){
-  const y=22+82*i
-  g.fillText((100-50*i)+'%',93,y+7)
-  g.fillStyle=color('line');g.fillRect(105,y,1010,1);g.fillStyle=color('mut')
+  const y=12+dy*i/2
+  g.fillStyle=theme[5];g.fillText((100-50*i)+'%',left-6,y+4)
+  g.fillStyle=theme[3];g.fillRect(left,y,right-left,1)
  }
+ const ticks=Math.max(1,Math.min(6,Math.floor((right-left)/86)))
+ g.fillStyle=theme[5];g.fillText('Hz',left-12,height-6)
  g.textAlign='center'
- for(let i=0;i<=4;i++){
-  g.fillText(+(step*r*i/4).toPrecision(5)+(i===4?' Hz':''),105+1010*i/4,221)
- }
- const dx=1010/r,w=Math.min(52,Math.max(1,dx*.75))
+ for(let i=0;i<=ticks;i++)g.fillText(+(step*r*i/ticks).toPrecision(5),left+(right-left)*i/ticks,height-6,76)
+ const w=Math.min(32,Math.max(1,dx*.65))
  for(let k=1;k<r;k++){
-  const h=164*amplitudes[k]/(peak||1),x=105+dx*k
-  g.fillStyle=color(k===bin?'a':'mut')
+  const h=dy*amplitudes[k]/(peak||1),x=left+dx*k
+  g.fillStyle=k===bin?theme[6]:theme[5]
   if(k===bin){
-   g.save();g.globalAlpha=.18;g.fillRect(x-w/2,12,w,175);g.restore()
-   g.fillRect(x-1,12,2,175)
+   g.save();g.globalAlpha=.18;g.fillRect(x-w/2,6,w,bottom-6);g.restore()
+   g.fillRect(x-.75,6,1.5,bottom-6)
   }
-  g.fillRect(x-w/2,186-h,w,h)
+  g.fillRect(x-w/2,bottom-h,w,h)
+ }
+ const targetX=left+dx*requestedHz/step
+ if(Math.abs(targetX-(left+dx*bin))>.5){
+  g.strokeStyle=theme[7]?'#944500':'#ffbb65';g.lineWidth=2;g.setLineDash([4,3])
+  g.beginPath();g.moveTo(targetX,4);g.lineTo(targetX,bottom);g.stroke()
  }
  function select(k){
   $('spectralBin').value=Math.min(r-1,Math.max(1,k))
   spectralSettings({target:$('spectralBin')})
  }
- chart.onclick=e=>{
-  const rect=chart.getBoundingClientRect()
-  select(Math.round(((e.clientX-rect.left)*chart.width/rect.width-105)/dx))
- }
+ chart.onclick=e=>select(Math.round((e.offsetX-left)/dx))
  chart.onkeydown=e=>{
   const k={ArrowLeft:bin-1,ArrowRight:bin+1,Home:1,End:r-1}[e.key]
   if(Number.isInteger(k)){e.preventDefault();e.stopPropagation();select(k)}
@@ -1144,7 +1258,7 @@ function attributeControls(){
  previewLine();previewVolume()
  const lineJob=lineAttribute(selected),volumeJob=volume&&kind===11&&!lineJob
  const cpuWindow=amplitude&&(selected!==7||num('computeMode')===0)
- $('batchPlan').hidden=$('analyticTools').hidden&&!lineJob&&!volumeJob&&!cpuWindow
+ $('batchPlan').hidden=$('analyticTools').hidden&&!lineJob&&!volumeJob&&!cpuWindow&&$('spectralTools').hidden
  if(!$('batchPlan').hidden){
   const plan=volumeJob?volumeBatchPlan(D,G,X.length):traceBatchPlan(D,lineJob,lineJob&&volume?G:null)
   const {traces,batches,bufferBytes,resultBytes,unit}=plan
@@ -1382,10 +1496,12 @@ async function startTraceBatches({data}){
  try{
   const {n,total,dt,opt,percentile}=data,plan=opt.batch
   const result=new Float32Array(total)
-  const windowed=opt.attr>=7,span=2*opt.radius+1
-  const scratch=windowed?null:analyticWorkspace(n)
+  const spectral=opt.attr===12||opt.attr===13,windowed=opt.attr>=7&&!spectral
+  const span=2*opt.radius+1,coeff=spectral?hannWeights(opt):null
+  const scratch=opt.attr<7?analyticWorkspace(n):null
   const workspace=windowed?{top:new Float64Array(span),bottom:new Float64Array(span),count:new Uint32Array(span)}:null
-  if(windowed)result.fill(NaN)
+  if(windowed||spectral)result.fill(NaN)
+  if(spectral)opt.spectralQC={edges:0,gaps:0,weak:0,overflow:0}
   if(opt.agcMode)opt.gainQC={limitedSamples:0,limitedTraces:0,zeroRmsSamples:0}
   if(opt.margins)opt.margin=await readMargins(opt.margins,opt.width,n,total/n)
   const positions=plan.positions??total/n
@@ -1395,7 +1511,9 @@ async function startTraceBatches({data}){
     const tile=plan.tileRows?volumeTile(plan,ordinal++):null
     const length=tile?tile.rows*tile.cols:Math.min(plan.traces,positions-done)
     if(length<=0||buffer.byteLength!==plan.bufferBytes)throw Error('Incomplete trace batch.')
-    if(windowed){
+    if(spectral){
+     spectralVolume(buffer.subarray(0,length*n),n,opt,result.subarray(done*n,(done+length)*n),coeff)
+    }else if(windowed){
      if(indices?.byteLength!==plan.indexBytes)throw Error('Missing trace positions.')
      windowAttribute(buffer,n,opt,{result,indices,first:done,length,tile,traceCount:total/n,workspace})
     }else{
@@ -1405,8 +1523,8 @@ async function startTraceBatches({data}){
     if(done===positions){
      const transfer=[result.buffer],margin=opt.margin
      if(margin)transfer.push(margin.samples.buffer)
-     const threshold=opt.attr===5?180:percentClip(result,percentile)
-     postMessage({result,engine:'CPU',margin,threshold,gainQC:opt.gainQC},transfer)
+     const threshold=opt.attr===5||opt.attr===13?180:percentClip(result,percentile)
+     postMessage({result,engine:'CPU',margin,threshold,gainQC:opt.gainQC,spectralQC:opt.spectralQC},transfer)
     }else postMessage({buffer,indices,done},indices?[buffer.buffer,indices.buffer]:[buffer.buffer])
    }catch(error){postMessage({failure:error.message})}
   }
@@ -2380,7 +2498,7 @@ const methodGroups=[['Conditioning',0,16],['Window statistics',7,8,9,10],['Trace
 const methodLabels={0:'Trace filters',12:'Spectral amplitude',13:'Spectral phase',14:'Inline slope',15:'Crossline slope'}
 function processPanel(attributes=false,preferred=null){
  if(D.preview)return warn('Wait for the survey to finish loading.')
- const methods=methodGroups,labels=methodLabels
+ const methods=methodGroups,labels=methodLabels,spectral=spectralDefaults(D)
  const margins=inlineMargins(D)
  panel(attributes?'Generate attributes':'Trace processing',`
  <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window<span hidden id=batchPlan></span></div>
@@ -2431,13 +2549,17 @@ function processPanel(attributes=false,preferred=null){
  <div class=fields>${input('slopeRadius','Window radius (samples)',8,1)}${input('slopeLag','Search ± (samples/bin)',4,1)}</div>
  <p id=slopeAxis></p>
  <small>Use a regular poststack grid. Both neighbors must correlate at 0.65 or better. Gaps, ambiguous peaks and peaks at the search limit stay blank. Output is in samples per bin, independent of line numbering.</small></div>
- <div id=spectralTools hidden><h3>Local Hann spectrum · Relative amplitude</h3>
- <canvas id=localSpectrum width=1200 height=240 tabindex=0 aria-label="Select a frequency bin by clicking or using arrow keys" aria-describedby=spectralReadout></canvas>
- <output id=spectralReadout></output>
- <h3>Frequency selection</h3>
- <label class=singleField>Target (Hz)<input id=spectralTarget type=number step=any min=0></label>
- <div class=fields>${input('spectralRadius','Radius (samples)',Math.min(25,Math.floor((D.n-1)/2)),1)} ${input('spectralBin','Frequency bin',Math.max(1,Math.min(6,Math.floor((D.n-1)/2)-1)),1)}</div>
- <p><strong id=spectralInfo aria-live=polite></strong></p>
+ <div id=spectralTools hidden>
+ <div id=spectralHead><strong>Original trace · <span>Hann weight</span></strong>
+ <label>Sample <input id=spectralSample type=number min=0 max=${D.n-1} step=1 value=${Math.max(0,Math.min(D.n-1,Z||0))}></label>
+ <button id=spectralReset type=button title="Return to survey sample">At cursor</button></div>
+ <canvas id=spectralGate tabindex=0 aria-label="Original trace with Hann taper. Click or use arrow keys to move the gate." aria-describedby=spectralReadout></canvas>
+ <div class=filterKey><strong>Relative spectrum</strong><span id=requestKey>Target</span><span>Applied bin</span></div>
+ <canvas id=localSpectrum tabindex=0 aria-label="Select a frequency bin by clicking or using arrow keys" aria-describedby=spectralReadout></canvas>
+ <output id=spectralReadout aria-live=polite></output>
+ <div id=spectralFields class=fields><label>Target (Hz)<input id=spectralTarget type=number step=any min=0></label>
+ ${input('spectralRadius','Radius (samples)',spectral.radius,1)} ${input('spectralBin','Bin',spectral.bin,1)}</div>
+ <strong id=spectralInfo aria-live=polite></strong>
  <small>Targets snap to the nearest bin. A shorter window increases bin spacing. Nearby frequencies can leak into the selected bin.</small>
  <p id=spectralHelp></p></div>
  <div id=filterTools>
@@ -2466,6 +2588,11 @@ function processPanel(attributes=false,preferred=null){
  <div class=actions><button onclick="clearProcess()">Restore original</button><button class=push onclick="toggleProcess()">Compare A / B</button><button class=primary onclick="applyProcess()">Apply</button></div>`)
  $('filterTools').oninput=()=>{warn('');previewFilter()}
  $('spectralTools').oninput=spectralSettings
+ $('spectralReset').onclick=()=>{$('spectralSample').value=Z;spectralSettings()}
+ const resize=new ResizeObserver(entries=>{
+  if(entries.some(({target:c})=>c.clientWidth>=120&&c.width!==Math.round(c.clientWidth*(devicePixelRatio||1))))spectralSettings()
+ })
+ resize.observe($('localSpectrum'));resize.observe($('spectralGate'))
  $('lineOrdered').onchange=()=>{previewLine();if(!D.gatherOnly&&$('warning').textContent===lineOrderError)warn('')}
  $('computeMode').onchange=attributeControls
  $('minComplete').oninput=$('rmsCoverage').oninput=describeCoverage
@@ -2741,7 +2868,7 @@ function processingPlan(preset=false){
  }else if(opt.attr>=12){
   opt=spectralSettings()
   if(!opt)return warn($('spectralInfo').textContent)
-  if(!preset&&D.count*(D.n-2*opt.radius)*(2*opt.radius+1)>1500000000)return warn('Reduce the radius or load a smaller region for spectral analysis.')
+  if(!preset&&spectralCostExceeded(D,opt.radius))return warn('Reduce the radius or load a smaller region for spectral analysis.')
  }else if(opt.attr>=7){
   const radius=num('windowRadius')
   if(!$('windowRadius').value||!Number.isInteger(radius)||radius<0||radius>=D.n)return warn('Radius must be a whole number from 0 to '+(D.n-1))
@@ -2784,11 +2911,11 @@ function applyProcess(){
  const {dt,opt,p,selected}=plan
  const d=D,source=d.values,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
- const batched=opt.attr>=3&&opt.attr<=11&&!opt.webgpu
+ const batched=opt.attr>=3&&opt.attr<=13&&!opt.webgpu
  if(batched)opt.batch=opt.attr===11&&!opt.line?volumeBatchPlan(d,opt.grid,opt.width,opt.margins?.bytes):
   traceBatchPlan(d,opt.line,opt.grid)
- const kernels=batched?[startTraceBatches,volumeTile,readMargins,percentClip,analyticWorkspace,analyticVolume]:
-  [readMargins,computeRMS,runTransform,slopeVolume,spectralVolume,transform]
+ const kernels=batched?[startTraceBatches,volumeTile,readMargins,percentClip,analyticWorkspace,analyticVolume,hannWeights,spectralVolume]:
+  [readMargins,computeRMS,runTransform,slopeVolume,hannWeights,spectralVolume,transform]
  const code=[fft,semblanceBins,windowAttribute,filterWeights,...kernels].join('\n')
  const url=URL.createObjectURL(new Blob([code,batched?'\nonmessage=startTraceBatches':'\nonmessage=runTransform']))
  const worker=processor=new Worker(url)
@@ -2812,8 +2939,9 @@ function applyProcess(){
   stopProcessor()
   if(!backup)originalClip=clip
   processed=backup=data.result
-  newClip=clip=batched?data.threshold:opt.attr===13?180:percentClip(processed,p)
+  newClip=clip=batched?data.threshold:percentClip(processed,p)
   if(data.gainQC)opt.gainQC=data.gainQC
+  if(data.spectralQC)opt.spectralQC=data.spectralQC
   recordResult(selected,opt,dt,data.engine,newClip)
   if(opt.attr===14&&opt.margins){
    slopeMargins.set(processed,opt.margins.rows.map(marginLabel))
@@ -3105,7 +3233,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.50.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.51.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -4382,7 +4510,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.50.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.51.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -4833,7 +4961,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.50.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.51.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
