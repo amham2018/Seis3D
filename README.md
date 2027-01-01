@@ -1,8 +1,18 @@
-# Seis3D 4.51.0 · Survey workstation
+# Seis3D 4.52.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.52.0 · Inspect structural slope before processing
+
+[Illustrated guide](docs/feature-log/4.52.0.pdf) · [Try Pelican Delta](https://amham2018.github.io/Seis3D/#delta)
+
+Open **Attributes → Inline slope** or **Crossline slope** at Channel bend. Set radius 8 and search ±2. Click a lag or use the arrow keys to align three original traces. The lower plot shows the weaker of the two neighbor correlations. Enter returns to the peak. Trial shifts affect the preview only.
+
+**Apply** fits a parabola around each accepted peak. Positive slope means increasing sample index toward increasing line numbers. Values are samples per bin. Use a regular poststack grid. A gap, insufficient variance, a correlation below 0.65, a peak at the search limit or an ambiguous or flat maximum can leave a blank.
+
+CPU processing uses overlapping tiles and retains the full output in memory. Pause, resume or cancel in the status bar. Use **Result QC → Save QC JSON** for settings and rejection counts. Adjacent file inlines, when enabled, are read on Apply. The preview uses loaded bins only.
 
 ## 4.51.0 · Inspect a Hann gate and map spectral phase
 

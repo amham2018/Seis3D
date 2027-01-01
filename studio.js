@@ -527,6 +527,14 @@ function recordResult(selected,opt,dt,engine,threshold){
  if(selected<7)parameters.intervalMs=opt.intervalKnown?dt:null
  if(opt.batch)parameters.batch=opt.batch
  if(opt.gainQC)parameters.gainQC=opt.gainQC
+ if(opt.slopeQC){
+  parameters.slopeQC=opt.slopeQC
+  parameters.axis=selected===14?'increasing inline':'increasing crossline'
+  parameters.estimator='Minimum of two Pearson correlations, parabolic peak, samples per bin'
+  parameters.minimumCorrelation=.65
+  parameters.ambiguityTolerance=.01
+  parameters.minimumCurvature=1e-6
+ }
  if(opt.spectralQC){
   parameters.spectralQC=opt.spectralQC
   parameters.window='Symmetric Hann'
@@ -670,6 +678,7 @@ async function resultPanel(){
  <canvas hidden id=resultKey width=1280 height=156 style="width:100%;height:78px" aria-label="Layer B color scale"></canvas>
  <small id=resultKeyNote hidden>For a keyed PNG, show layer B in density or slice view without reference mixing.</small>
  <div id=gainSummary hidden><h3>Gain control</h3><p id=gainCounts></p></div>
+ <div id=slopeSummary hidden><h3>Rejected slope samples</h3><p id=slopeCounts></p></div>
  <div id=spectralSummary hidden><h3>Hann analysis</h3><p id=spectralCounts></p></div>
  <h3>Processing record</h3><p id=resultMethod></p>
  <small>All loaded traces before display gain and filtering by trace selection. Above clip counts values exceeding the processing clip in magnitude, independent of the visible scale. Blank samples include masked edges and undefined values.</small>
@@ -715,6 +724,12 @@ async function resultPanel(){
     (s.valid?' · '+(100*limitedSamples/s.valid).toFixed(2)+'% of valid samples':''):'Unlimited gain')+
    ' · '+count(zeroRmsSamples)+' zero RMS gates'
  }
+ if(method.parameters.slopeQC){
+  const q=method.parameters.slopeQC
+  $('slopeSummary').hidden=false
+  $('slopeCounts').textContent=count(q.neighbors)+' missing neighbors · '+count(q.edges)+' trace ends · '+count(q.invalid)+' gaps or no variance\n'+
+   count(q.weak)+' below 0.65 · '+count(q.limit)+' search limit · '+count(q.ambiguous)+' competing peaks · '+count(q.flat)+' flat peaks'
+ }
  if(method.parameters.spectralQC){
   const {requestedHz,hz,bin,phaseConvention,spectralQC:q}=method.parameters
   $('spectralSummary').hidden=false
@@ -745,7 +760,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.51.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.52.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -1172,63 +1187,203 @@ function drawLocalSpectrum(chart,readout,{radius:r,bin,binSpacingHz:step,request
  }
 }
 // Search a symmetric three-trace aperture. Each tile reads its own time halo.
-function slopeVolume(values,n,{grid,width,attr,radius:r,lag,margin}){
- const out=new Float32Array(values.length).fill(NaN)
- const stride=attr===14?width:1,edge=r+lag,size=2*r+1,tile=256
- const scores=new Float64Array((2*lag+1)*tile)
- const first=attr===14&&margin?.low!==undefined?0:stride
- const stop=attr===14&&margin?.high!==undefined?grid.length:grid.length-stride
- for(let k=first;k<stop;k++){
-  if(stride===1&&(k%width===0||k%width===width-1))continue
-  // Grid positions increase with line labels. Margin samples remain in file order.
-  const before=k<stride,after=k+stride>=grid.length
-  const left=before?margin.samples:values,right=after?margin.samples:values
-  const col=grid[k]%width,local=values.length/n
-  const a=(before?margin.low-local+col:grid[k-stride])*n,b=grid[k]*n
-  const c=(after?margin.high-local+col:grid[k+stride])*n
-  if(a<0||b<0||c<0)continue
-  for(let start=edge;start<n-edge;start+=tile){
-   const end=Math.min(n-edge,start+tile)
-   for(let h=-lag;h<=lag;h++){
-    let x=0,y=0,z=0,xx=0,yy=0,zz=0,xy=0,yz=0,bad=0
-    // Removing an invalid triplet restores the sums for later valid windows.
-    function update(i,sign){
-     const u=left[a+i-h],v=values[b+i],w=right[c+i+h]
-     if(!Number.isFinite(u+v+w)){bad+=sign;return}
-     x+=sign*u;y+=sign*v;z+=sign*w
-     xx+=sign*u*u;yy+=sign*v*v;zz+=sign*w*w
-     xy+=sign*u*v;yz+=sign*v*w
-    }
-    for(let i=start-r;i<start+r;i++)update(i,1)
-    for(let i=start;i<end;i++){
-     update(i+r,1)
-     const vx=size*xx-x*x,vy=size*yy-y*y,vz=size*zz-z*z
-     const valid=!bad&&vx>1e-12*xx&&vy>1e-12*yy&&vz>1e-12*zz
-     scores[(i-start)*(2*lag+1)+lag+h]=valid?
-      Math.min((size*xy-x*y)/Math.sqrt(vx*vy),(size*yz-y*z)/Math.sqrt(vy*vz)):NaN
-     update(i-r,-1)
-    }
+// Return the fitted slope or a single, mutually exclusive rejection reason.
+function slopePeak(scores,base,lag){
+ let peak=-Infinity,best=0
+ for(let j=0;j<=2*lag;j++){
+  const v=scores[base+j]
+  if(!Number.isFinite(v))return 'invalid'
+  if(v>peak){best=j;peak=v}
+ }
+ if(peak<.65)return 'weak'
+ if(best===0||best===2*lag)return 'limit'
+ for(let j=0;j<=2*lag;j++){
+  if(Math.abs(j-best)>1&&scores[base+j]>=peak-.01)return 'ambiguous'
+ }
+ const l=scores[base+best-1],u=scores[base+best+1],curve=2*peak-l-u
+ return curve>1e-6?best-lag+.5*(u-l)/curve:'flat'
+}
+// Preview starts at the same 256-sample boundary as processing, so running
+// sums use the same rounding history. No trace-length scratch arrays.
+function slopeTrace(left,values,right,n,{radius:r,lag,slopeQC:q},scores,out,probe){
+ const tile=256,size=2*r+1,edge=r+lag
+ if(q)q.edges+=2*edge
+ const first=probe?edge+Math.floor((probe.z-edge)/tile)*tile:edge
+ for(let start=first;start<n-edge;start+=tile){
+  const end=Math.min(n-edge,start+tile)
+  for(let h=-lag;h<=lag;h++){
+   let x=0,y=0,z=0,xx=0,yy=0,zz=0,xy=0,yz=0,bad=0
+   // Removing an invalid triplet restores the sums for later valid windows.
+   function update(i,sign){
+    const u=left[i-h],v=values[i],w=right[i+h]
+    if(!Number.isFinite(u+v+w)){bad+=sign;return}
+    x+=sign*u;y+=sign*v;z+=sign*w
+    xx+=sign*u*u;yy+=sign*v*v;zz+=sign*w*w
+    xy+=sign*u*v;yz+=sign*v*w
    }
+   for(let i=start-r;i<start+r;i++)update(i,1)
    for(let i=start;i<end;i++){
-    const base=(i-start)*(2*lag+1)
-    let peak=-Infinity,best=0
-    for(let j=0;j<=2*lag;j++){
-     const v=scores[base+j]
-     if(!Number.isFinite(v)){peak=NaN;break}
-     if(v>peak){best=j;peak=v}
-    }
-    if(!(peak>=.65)||best===0||best===2*lag)continue
-    let ambiguous=false
-    for(let j=0;j<=2*lag;j++){
-     if(Math.abs(j-best)>1&&scores[base+j]>=peak-.01){ambiguous=true;break}
-    }
-    if(ambiguous)continue
-    const l=scores[base+best-1],u=scores[base+best+1],curve=2*peak-l-u
-    if(curve>1e-6)out[b+i]=best-lag+.5*(u-l)/curve
+    update(i+r,1)
+    const vx=size*xx-x*x,vy=size*yy-y*y,vz=size*zz-z*z
+    const valid=!bad&&vx>1e-12*xx&&vy>1e-12*yy&&vz>1e-12*zz
+    scores[(i-start)*(2*lag+1)+lag+h]=valid?
+     Math.min((size*xy-x*y)/Math.sqrt(vx*vy),(size*yz-y*z)/Math.sqrt(vy*vz)):NaN
+    update(i-r,-1)
    }
   }
+  for(let i=start;i<end;i++){
+   const base=(i-start)*(2*lag+1)
+   if(probe&&i!==probe.z)continue
+   const value=slopePeak(scores,base,lag)
+   if(probe){
+    probe.scores=scores.slice(base,base+2*lag+1)
+    probe.value=typeof value==='number'?Math.fround(value):value
+    return
+   }
+   if(typeof value==='number')out[i]=value
+   else if(q)q[value]++
+  }
+ }
+}
+// Tiled input uses one bin of overlap. Only centers write to source order.
+// The untiled path supports direct whole-grid reference calculations.
+function slopeVolume(values,n,opt,batch){
+ const {grid,width,attr,lag,margin,slopeQC:q}=opt
+ const tile=batch?.tile,ids=batch?.indices||grid,out=batch?.result||new Float32Array(values.length).fill(NaN)
+ const pitch=tile?.pitch||width,rows=tile?.rows||grid.length/width,cols=tile?.cols||width
+ const scores=batch?.scores||new Float64Array((2*lag+1)*256),count=out.length/n
+ function traceAt(k){
+  const id=ids[k]
+  if(!(id>=0))return null
+  if(id>=count)return margin.samples.subarray((id-count)*n,(id-count+1)*n)
+  const pos=tile?k:id
+  return values.subarray(pos*n,(pos+1)*n)
+ }
+ for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+  const k=tile?(y+1)*pitch+x+1:y*pitch+x,id=ids[k]
+  if(!(id>=0))continue
+  function neighbor(dir){
+   if(attr===15)return !tile&&(x+dir<0||x+dir>=cols)?null:traceAt(k+dir)
+   if(tile||y+dir>=0&&y+dir<rows)return traceAt(k+dir*pitch)
+   const row=dir<0?margin?.low:margin?.high
+   if(row==null)return null
+   const j=row-count+id%width
+   return margin.samples.subarray(j*n,(j+1)*n)
+  }
+  const left=neighbor(-1),right=neighbor(1)
+  if(!left||!right){
+   if(q)q.neighbors+=n
+   continue
+  }
+  slopeTrace(left,traceAt(k),right,n,opt,scores,out.subarray(id*n,(id+1)*n))
  }
  return out
+}
+function maxSlopeLag(){
+ return Math.floor((300000000/D.values.length-1)/2)
+}
+function slopeSettings(attr){
+ const radius=num('slopeRadius'),lag=num('slopeLag'),axis=attr===14?Y:X
+ const margins=attr===14&&$('useMargins')?.checked?inlineMargins(D):null
+ if(!volume||axis.length+(margins?.rows.length||0)<3||!axis.every((v,i)=>i<2||v-axis[i-1]===axis[1]-axis[0]))
+  return 'Select a regular poststack grid with at least three bins along the chosen axis.'
+ if(!Number.isInteger(radius)||radius<3||radius>64||!Number.isInteger(lag)||lag<2||lag>12)
+  return 'Use a whole radius of 3–64 and a search limit of 2–12 samples.'
+ if(2*(radius+lag)>=D.n)return 'The trace is too short for this window and search limit.'
+ return {attr,radius,lag,grid:G,width:X.length,margins}
+}
+function previewSlope(){
+ const plot=$('slopePlot'),caption=$('slopeCaption'),attr=num('attr')
+ if($('slopeTools').hidden)return
+ const opt=slopeSettings(attr),inline=attr===14,axis=inline?'IL':'XL'
+ const z=$('slopeSample').valueAsNumber,n=D.n
+ const fail=message=>{plot.hidden=true;caption.textContent=message}
+ $('slopeBudget').hidden=num('slopeLag')<=maxSlopeLag()
+ if(typeof opt==='string')return fail(opt)
+ const {radius:r,lag,margins}=opt
+ if(!Number.isInteger(z)||z<0||z>=n)return fail('Select a sample from 0 to '+(n-1)+'.')
+ if(z<r+lag||z>=n-r-lag)return fail('Blank at trace end. Inspect samples '+(r+lag)+'–'+(n-r-lag-1)+'.')
+ const traces=[],labels=[]
+ for(let d=-1;d<=1;d++){
+  const x=inline?B:B+d,y=inline?A+d:A
+  if(margins&&(y<0||y>=Y.length)&&adjoiningRow(margins,y<0)!=null)
+   return fail('This gate uses an adjacent source inline. Its samples are read on Apply.')
+  const id=x<0||x>=X.length||y<0||y>=Y.length?-1:at(x,y)
+  if(!(id>=0))return fail('Blank at a missing bin or grid edge. Select three consecutive loaded bins.')
+  traces.push(D.values.subarray(id*n,(id+1)*n))
+  labels.push(axis+' '+(inline?Y[y]:X[x]))
+ }
+ const probe={z}
+ slopeTrace(...traces,n,opt,new Float64Array(256*(2*lag+1)),null,probe)
+ const {scores,value}=probe
+ const reason={invalid:'gap or no variance',limit:'peak at search limit',weak:'below 0.65',ambiguous:'competing peaks',flat:'flat peak'}
+ const fit=typeof value==='number'?value.toFixed(4)+' samples/bin':'blank · '+reason[value]
+ let best=0,peak=-Infinity
+ scores.forEach((v,k)=>{if(v>peak){peak=v;best=k-lag}})
+ plot.hidden=false
+ function draw(h){
+  const width=plot.clientWidth,height=plot.clientHeight,ratio=devicePixelRatio||1
+  if(width<160)return
+  const selected=scores[h+lag]
+  caption.textContent='IL '+Y[A]+' · XL '+X[B]+' · '+slicePosition(z)+' · Slope '+fit+'\nTrial '+h+' samples/bin · Minimum correlation '+(Number.isFinite(selected)?selected.toFixed(4):'undefined')
+  plot.width=Math.round(width*ratio);plot.height=Math.round(height*ratio)
+  const g=plot.getContext('2d')
+  g.scale(ratio,ratio)
+  g.fillStyle=theme[1];g.fillRect(0,0,width,height)
+  const accent=theme[7]?'#944500':'#ffbb65',left=86,right=width-34,mid=(left+right)/2
+  g.font='12px sans-serif'
+  function label(msg,x,y,color=theme[5],align='center',max=width){
+   g.fillStyle=color;g.textAlign=align;g.fillText(msg,x,y,max)
+  }
+  function line(x,y,u,v,color){
+   g.strokeStyle=color;g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke()
+  }
+  // Each row shows the original samples aligned at the trial lag.
+  const dx=(right-left)/(2*r),sx=i=>mid+i*dx
+  let scale=0
+  for(const t of traces)for(let k=z-r-lag;k<=z+r+lag;k++)
+   if(Number.isFinite(t[k]))scale=Math.max(scale,Math.abs(t[k]))
+  for(const i of [-r,0,r]){
+   line(sx(i),5,sx(i),110,theme[3])
+   label(i>0?'+'+i:i,sx(i),123)
+  }
+  label('Samples',8,123,theme[5],'left')
+  traces.forEach((t,row)=>{
+   const center=z+(row-1)*h,y=22+36*row,color=row===1?theme[6]:theme[4]
+   label(labels[row],8,y+4,color,'left',left-14)
+   line(left,y,right,y,theme[3])
+   g.strokeStyle=color;g.lineWidth=1.5;g.beginPath()
+   let pen=false
+   for(let i=-r;i<=r;i++){
+    const v=t[center+i]
+    if(!Number.isFinite(v)){pen=false;continue}
+    g[pen?'lineTo':'moveTo'](sx(i),y-15*v/(scale||1));pen=true
+   }
+   g.stroke();g.lineWidth=1
+  })
+  const top=148,base=height-24,step=(right-left)/(2*lag),x=k=>mid+k*step,y=v=>top+(1-v)*(base-top)/2
+  label('Min. corr.',8,top+3,theme[5],'left')
+  for(const v of [1,0,-1]){
+   line(left,y(v),right,y(v),theme[3]);label(v,left-9,y(v)+4,theme[5],'right')
+  }
+  g.setLineDash([4,3]);line(left,y(.65),right,y(.65),accent);g.setLineDash([])
+  label('0.65',right+3,y(.65)+4,accent,'left')
+  line(x(h),top-6,x(h),base,theme[6])
+  label('Lag (smp)',8,height-6,theme[5],'left')
+  scores.forEach((v,k)=>{
+   const i=k-lag,selected=i===h
+   if(step>=25||i%2===0||Math.abs(i)===lag)label(i,x(i),height-6,selected?theme[6]:theme[5])
+   if(!Number.isFinite(v))return
+   if(Number.isFinite(scores[k-1]))line(x(i-1),y(scores[k-1]),x(i),y(v),theme[5])
+   g.fillStyle=selected?theme[6]:theme[4];g.beginPath();g.arc(x(i),y(v),selected?5:3,0,2*Math.PI);g.fill()
+  })
+  plot.onclick=e=>draw(Math.max(-lag,Math.min(lag,Math.round((e.offsetX-mid)/step))))
+  plot.onkeydown=e=>{
+   const next={ArrowLeft:h-1,ArrowRight:h+1,Home:-lag,End:lag,Enter:best}[e.key]
+   if(Number.isInteger(next)){e.stopPropagation();e.preventDefault();draw(Math.max(-lag,Math.min(lag,next)))}
+  }
+ }
+ draw(best)
 }
 const binError='Minimum bins must be a whole number from 2 to 9.'
 const lineOrderError='Use a verified ordered poststack line or a regular grid.'
@@ -1255,8 +1410,8 @@ function attributeControls(){
  if(kind>=14)$('slopeAxis').textContent='Positive slope means later samples toward increasing '+(kind===14?'inline':'crossline')+' numbers.'
  $('clipTools').hidden=kind===13||kind===5
  $('analyticTools').hidden=kind<3||kind>6
- previewLine();previewVolume()
- const lineJob=lineAttribute(selected),volumeJob=volume&&kind===11&&!lineJob
+ previewLine();previewVolume();previewSlope()
+ const lineJob=lineAttribute(selected),volumeJob=volume&&(kind===11&&!lineJob||kind>=14)
  const cpuWindow=amplitude&&(selected!==7||num('computeMode')===0)
  $('batchPlan').hidden=$('analyticTools').hidden&&!lineJob&&!volumeJob&&!cpuWindow&&$('spectralTools').hidden
  if(!$('batchPlan').hidden){
@@ -1496,11 +1651,12 @@ async function startTraceBatches({data}){
  try{
   const {n,total,dt,opt,percentile}=data,plan=opt.batch
   const result=new Float32Array(total)
-  const spectral=opt.attr===12||opt.attr===13,windowed=opt.attr>=7&&!spectral
+  const slope=opt.attr>=14,spectral=opt.attr===12||opt.attr===13,windowed=opt.attr>=7&&opt.attr<=11
   const span=2*opt.radius+1,coeff=spectral?hannWeights(opt):null
   const scratch=opt.attr<7?analyticWorkspace(n):null
-  const workspace=windowed?{top:new Float64Array(span),bottom:new Float64Array(span),count:new Uint32Array(span)}:null
-  if(windowed||spectral)result.fill(NaN)
+  const workspace=slope?{scores:new Float64Array((2*opt.lag+1)*256)}:windowed?{top:new Float64Array(span),bottom:new Float64Array(span),count:new Uint32Array(span)}:null
+  if(windowed||spectral||slope)result.fill(NaN)
+  if(slope)opt.slopeQC={neighbors:0,edges:0,invalid:0,weak:0,limit:0,ambiguous:0,flat:0}
   if(spectral)opt.spectralQC={edges:0,gaps:0,weak:0,overflow:0}
   if(opt.agcMode)opt.gainQC={limitedSamples:0,limitedTraces:0,zeroRmsSamples:0}
   if(opt.margins)opt.margin=await readMargins(opt.margins,opt.width,n,total/n)
@@ -1513,9 +1669,10 @@ async function startTraceBatches({data}){
     if(length<=0||buffer.byteLength!==plan.bufferBytes)throw Error('Incomplete trace batch.')
     if(spectral){
      spectralVolume(buffer.subarray(0,length*n),n,opt,result.subarray(done*n,(done+length)*n),coeff)
-    }else if(windowed){
+    }else if(windowed||slope){
      if(indices?.byteLength!==plan.indexBytes)throw Error('Missing trace positions.')
-     windowAttribute(buffer,n,opt,{result,indices,first:done,length,tile,traceCount:total/n,workspace})
+     if(slope)slopeVolume(buffer,n,opt,{result,indices,tile,scores:workspace.scores})
+     else windowAttribute(buffer,n,opt,{result,indices,first:done,length,tile,traceCount:total/n,workspace})
     }else{
      analyticVolume(buffer.subarray(0,length*n),n,dt,opt,null,result.subarray(done*n,(done+length)*n),scratch)
     }
@@ -1524,7 +1681,7 @@ async function startTraceBatches({data}){
      const transfer=[result.buffer],margin=opt.margin
      if(margin)transfer.push(margin.samples.buffer)
      const threshold=opt.attr===5||opt.attr===13?180:percentClip(result,percentile)
-     postMessage({result,engine:'CPU',margin,threshold,gainQC:opt.gainQC,spectralQC:opt.spectralQC},transfer)
+     postMessage({result,engine:'CPU',margin,threshold,gainQC:opt.gainQC,slopeQC:opt.slopeQC,spectralQC:opt.spectralQC},transfer)
     }else postMessage({buffer,indices,done},indices?[buffer.buffer,indices.buffer]:[buffer.buffer])
    }catch(error){postMessage({failure:error.message})}
   }
@@ -2545,8 +2702,15 @@ function processPanel(attributes=false,preferred=null){
  <label class=singleField>Compute engine ${choice('computeMode',['CPU · Reference','WebGPU · Experimental'])}</label>
  <small>WebGPU processes whole traces in tiles. Radius up to 64 samples. If unavailable or outside numeric limits, the CPU recomputes the full result. Software adapters may be slower.</small>
  ${D.source&&isWindow()&&!D.variable&&D.n<=262144?'<div class=row><button id=rmsFile onclick="rmsFilePanel()">Export original file RMS…</button><small>CPU · All traces</small></div>':''}</div>
- <div id=slopeTools hidden><h3>Reflector tracking · Three adjacent bins</h3>
- <div class=fields>${input('slopeRadius','Window radius (samples)',8,1)}${input('slopeLag','Search ± (samples/bin)',4,1)}</div>
+ <div id=slopeTools hidden>
+ <div id=slopeHead><strong>Trace alignment</strong>
+ <label>Sample <input id=slopeSample type=number min=0 max=${D.n-1} step=1 value=${Z||0}></label>
+ <button type=button id=slopeReset>At cursor</button></div>
+ <div class=fields>${input('slopeRadius','Window radius (samples)',8,1)}${input('slopeLag','Search ± (samples/bin)',Math.max(2,Math.min(4,maxSlopeLag())),1)}</div>
+ <strong id=slopeBudget hidden>Over processing limit. Reduce the search or load a smaller region.</strong>
+ <canvas id=slopePlot tabindex=0 aria-label="Trial lag in samples per bin. Click or use arrows to align traces. Enter returns to the peak." aria-describedby=slopeCaption></canvas>
+ <output id=slopeCaption aria-live=polite></output>
+ <small>Click a lag or use ← → to align the original traces. Enter returns to the peak. Apply always fits the best valid peak.</small>
  <p id=slopeAxis></p>
  <small>Use a regular poststack grid. Both neighbors must correlate at 0.65 or better. Gaps, ambiguous peaks and peaks at the search limit stay blank. Output is in samples per bin, independent of line numbering.</small></div>
  <div id=spectralTools hidden>
@@ -2587,6 +2751,11 @@ function processPanel(attributes=false,preferred=null){
  <p>Press B to compare with the original. Export uses the active result.</p></div></div>
  <div class=actions><button onclick="clearProcess()">Restore original</button><button class=push onclick="toggleProcess()">Compare A / B</button><button class=primary onclick="applyProcess()">Apply</button></div>`)
  $('filterTools').oninput=()=>{warn('');previewFilter()}
+ $('slopeTools').oninput=()=>{warn('');previewSlope()}
+ $('slopeReset').onclick=()=>{$('slopeSample').value=Z;previewSlope()}
+ new ResizeObserver(([{target:c}])=>{
+  if(c.clientWidth>=160&&c.width!==Math.round(c.clientWidth*(devicePixelRatio||1)))previewSlope()
+ }).observe($('slopePlot'))
  $('spectralTools').oninput=spectralSettings
  $('spectralReset').onclick=()=>{$('spectralSample').value=Z;spectralSettings()}
  const resize=new ResizeObserver(entries=>{
@@ -2602,7 +2771,7 @@ function processPanel(attributes=false,preferred=null){
  $('minBins').oninput=()=>{if($('warning').textContent===binError&&$('minBins').validity.valid)warn('')}
  $('volumeSample').oninput=previewVolume
  $('windowTools').oninput=()=>{previewGain();previewLine();previewVolume()}
- if($('useMargins'))$('useMargins').onchange=()=>{showAperture(num('attr'));previewVolume()}
+ if($('useMargins'))$('useMargins').onchange=()=>{showAperture(num('attr'));previewVolume();previewSlope()}
  attributeControls();bindMethodBrowser();bindProcessingPresets()
 }
 function percentClip(arr,p){
@@ -2854,17 +3023,9 @@ function processingPlan(preset=false){
  const p=[5,13].includes(opt.attr)?100:num('percent')
  if(!(p>0&&p<=100))return warn('Choose a clip percentile above 0 and up to 100')
  if(opt.attr>=14){
-  const radius=num('slopeRadius'),lag=num('slopeLag')
-  const axis=opt.attr===14?Y:X
-  const margins=opt.attr===14&&$('useMargins')?.checked?inlineMargins(D):null
-  if(!volume||axis.length+(margins?.rows.length||0)<3||!axis.every((v,i)=>i<2||v-axis[i-1]===axis[1]-axis[0]))
-   return warn('Select a regular poststack grid with at least three bins along the chosen axis.')
-  if(!Number.isInteger(radius)||radius<3||radius>64||!Number.isInteger(lag)||lag<2||lag>12)
-   return warn('Use a whole radius of 3–64 and a search limit of 2–12 samples.')
-  if(2*(radius+lag)>=D.n)return warn('The trace is too short for this window and search limit.')
-  // Cost limits apply at execution. A preset can also be used on a smaller region.
-  if(!preset&&D.values.length*(2*lag+1)>300000000)return warn('Reduce the search limit or load a smaller region.')
-  opt={attr:opt.attr,radius,lag,grid:G,width:X.length,margins}
+  opt=slopeSettings(opt.attr)
+  if(typeof opt==='string')return warn(opt)
+  if(!preset&&opt.lag>maxSlopeLag())return warn('Reduce the search limit or load a smaller region.')
  }else if(opt.attr>=12){
   opt=spectralSettings()
   if(!opt)return warn($('spectralInfo').textContent)
@@ -2911,12 +3072,12 @@ function applyProcess(){
  const {dt,opt,p,selected}=plan
  const d=D,source=d.values,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
- const batched=opt.attr>=3&&opt.attr<=13&&!opt.webgpu
- if(batched)opt.batch=opt.attr===11&&!opt.line?volumeBatchPlan(d,opt.grid,opt.width,opt.margins?.bytes):
+ const batched=opt.attr>=3&&opt.attr<=15&&!opt.webgpu
+ if(batched)opt.batch=(opt.attr===11&&!opt.line||opt.attr>=14)?volumeBatchPlan(d,opt.grid,opt.width,opt.margins?.bytes):
   traceBatchPlan(d,opt.line,opt.grid)
  const kernels=batched?[startTraceBatches,volumeTile,readMargins,percentClip,analyticWorkspace,analyticVolume,hannWeights,spectralVolume]:
-  [readMargins,computeRMS,runTransform,slopeVolume,hannWeights,spectralVolume,transform]
- const code=[fft,semblanceBins,windowAttribute,filterWeights,...kernels].join('\n')
+  [readMargins,computeRMS,runTransform,hannWeights,spectralVolume,transform]
+ const code=[fft,semblanceBins,windowAttribute,filterWeights,slopePeak,slopeTrace,slopeVolume,...kernels].join('\n')
  const url=URL.createObjectURL(new Blob([code,batched?'\nonmessage=startTraceBatches':'\nonmessage=runTransform']))
  const worker=processor=new Worker(url)
  URL.revokeObjectURL(url)
@@ -2940,6 +3101,7 @@ function applyProcess(){
   if(!backup)originalClip=clip
   processed=backup=data.result
   newClip=clip=batched?data.threshold:percentClip(processed,p)
+  if(data.slopeQC)opt.slopeQC=data.slopeQC
   if(data.gainQC)opt.gainQC=data.gainQC
   if(data.spectralQC)opt.spectralQC=data.spectralQC
   recordResult(selected,opt,dt,data.engine,newClip)
@@ -3233,7 +3395,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.51.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.52.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -4510,7 +4672,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.51.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.52.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -4961,7 +5123,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.51.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.52.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
