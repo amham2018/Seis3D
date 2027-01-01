@@ -525,6 +525,14 @@ function recordResult(selected,opt,dt,engine,threshold){
   if(opt[key]!==undefined)parameters[key]=opt[key]
  }
  if(selected<7)parameters.intervalMs=opt.intervalKnown?dt:null
+ if(selected>=3&&selected<=6){
+  parameters.fft='Independent finite runs, zero padded to next power of two'
+  if(selected>=5){
+   parameters.phaseFloorPercent=opt.phaseFloor
+   parameters.minimumEnvelope='Above both run-relative floor and 1e-10 times peak absolute input'
+   if(selected===6)parameters.derivative='Centered mean of two wrapped increments, excluding steps within 1e-7 rad of pi'
+  }
+ }
  if(opt.gate)parameters.gate=opt.gate
  if(opt.grid){
   parameters.aperture=opt.line?(volume?'1 × 3 inline':'3 ordered traces'):
@@ -542,7 +550,7 @@ function recordResult(selected,opt,dt,engine,threshold){
  const vertical=D.depthStep?{unit:'m',step:D.depthStep,origin:D.depthOrigin??0}:
   D.dt?{unit:'ms',step:D.dt,origin:originTime}:{unit:'sample',step:1,origin:0}
  const grid=volume?{inline:[Y[0],Y.at(-1),Y.length],crossline:[X[0],X.at(-1),X.length]}:null
- const unit=selected<7?'processed units':({9:'amplitude squared',11:'unitless',13:'degrees',
+ const unit=selected===5?'degrees':selected===6?'Hz':selected<7?'processed units':({9:'amplitude squared',11:'unitless',13:'degrees',
   14:'samples/bin',15:'samples/bin',16:'unitless',17:'unitless',18:'unitless',19:'unitless'})[selected]||'amplitude'
  resultMethods.set(backup,{method:attributeNames[selected],unit,parameters,engine,threshold,
   scope:{traces:D.count,samplesPerTrace:D.n,vertical,grid,firstSourceTrace:sourceId(0),lastSourceTrace:sourceId(D.count-1)}})
@@ -587,9 +595,10 @@ async function resultDistribution(values,n,threshold,progress){
 function structuralDisplay(){
  if(!structureScale())return null
  const fixed=$('fixedStructure').checked
- const colors=fixed?structureColors.slice():ramps[$('palette').selectedIndex].slice()
+ const {colors:palette,min,max}=attributeScale()
+ const colors=fixed?palette.slice():ramps[$('palette').selectedIndex].slice()
  if(!fixed&&$('flip').checked)colors.reverse()
- return {mode:fixed?'fixed':'amplitude',range:fixed?[0,1]:[-limit,limit],
+ return {mode:fixed?'fixed':'amplitude',range:fixed?[min,max]:[-limit,limit],
   colors,entries:1024,interpolation:'linear RGB, nearest entry',
   missingRGB:fixed?noStructure.slice():null,background:theme[1],
   gainPercent:fixed?null:100*clip/limit,reversed:!fixed&&$('flip').checked,
@@ -630,7 +639,7 @@ function saveKeyedResult(method,display){
  ctx.drawImage(cv,0,0)
  ctx.translate(0,cv.height);ctx.scale(ratio,ratio)
  drawResultKey(ctx,W,method,display)
- out.toBlob(blob=>blob?download(blob,'Seis3D-structural.png'):warn('PNG export failed.'))
+ out.toBlob(blob=>blob?download(blob,['Hz','degrees'].includes(method.unit)?'Seis3D-analytic.png':'Seis3D-structural.png'):warn('PNG export failed.'))
 }
 async function resultPanel(){
  const result=backup,method=resultMethods.get(result)
@@ -681,6 +690,8 @@ async function resultPanel(){
  })
  const {traces,samplesPerTrace,vertical}=method.scope
  $('resultMethod').textContent=processLabel+' · '+count(traces)+' traces × '+count(samplesPerTrace)+' samples · Step '+vertical.step+' '+vertical.unit
+ if(method.parameters.fft)$('resultMethod').textContent+=' · Independent finite runs'
+ if(method.parameters.phaseFloorPercent!=null)$('resultMethod').textContent+=' · Floor '+method.parameters.phaseFloorPercent+'% of run peak'
  const {adjacentInlines,usedInlines}=method.parameters
  if(adjacentInlines)$('resultMethod').textContent+=' · Adjacent IL '+(usedInlines.length?usedInlines.join(', '):'excluded ('+adjacentInlines.join(', ')+')')
  const display=structuralDisplay()
@@ -693,11 +704,11 @@ async function resultPanel(){
    if(!current()||JSON.stringify(structuralDisplay())!==JSON.stringify(display))return warn('Display changed. Reopen Result QC.')
    saveKeyedResult(method,display)
   }
- }else if(semblanceResults.has(result))$('resultKeyNote').hidden=false
+ }else if(semblanceResults.has(result)||method.parameters.fft&&['degrees','Hz'].includes(method.unit))$('resultKeyNote').hidden=false
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.45.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.46.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -1068,7 +1079,9 @@ function attributeControls(){
  $('spectralTools').hidden=kind<12||kind>=14
  $('slopeTools').hidden=kind<14
  if(kind>=14)$('slopeAxis').textContent='Positive slope means later samples toward increasing '+(kind===14?'inline':'crossline')+' numbers.'
- $('clipTools').hidden=kind===13
+ $('clipTools').hidden=kind===13||kind===5
+ $('analyticTools').hidden=kind<3||kind>6
+ $('floorField').hidden=kind<5||kind>6
  $('spectralHelp').textContent=kind===13?
   'Cosine phase at the center sample (±180°). Incomplete windows, gaps and weak coefficients are blank. The magnitude must exceed 0.1% of the Hann-weighted absolute sum.':
   'Peak amplitude at the selected bin. A centered Hann window must fit inside the trace. Edges and windows containing missing samples stay blank.'
@@ -1086,45 +1099,115 @@ function attributeControls(){
   'The 3 × 3 neighborhood includes the center. Missing bins and bins outside the loaded grid reduce the count. A sample is complete when all occupied bins are finite at that position. Zero energy stays blank. No dip correction.':
   'Centered windows shorten at the ends. Missing samples are omitted and missing centers stay blank. Energy is the sum of squares.'
 }
-function transform(values,n,dt,opt){
- if(opt.attr>=14)return slopeVolume(values,n,opt)
- if(opt.attr>=12)return spectralVolume(values,n,opt)
- if(opt.attr>=7)return windowAttribute(values,n,opt)
- const out=new Float32Array(values.length),size=2**Math.ceil(Math.log2(n)),r=new Float64Array(size),im=new Float64Array(size),power=new Float64Array(n+1)
- // Reuse frequency weights across all traces in this worker job.
- const weights=opt.low||opt.high||opt.notch?new Float64Array(Math.floor(size/2)+1):null
- if(weights)for(let k=0;k<weights.length;k++){
+function filterWeights(size,dt,opt){
+ if(!opt.low&&!opt.high&&!opt.notch)return null
+ const weights=new Float64Array(Math.floor(size/2)+1)
+ for(let k=0;k<weights.length;k++){
   const f=k*1000/(dt*size)
   const distance=Math.max(0,opt.low-f,opt.high?f-opt.high:0)
   weights[k]=opt.notch&&Math.abs(opt.notch-f)<opt.band/2?0:
    !distance?1:distance<opt.taper ? 0.5+0.5*Math.cos(Math.PI*distance/opt.taper):0
  }
+ return weights
+}
+// Analytic signal on each contiguous run. Never bridge nulls in the FFT or phase derivative.
+function analyticVolume(values,n,dt,opt,detail=null,progress=null){
+ const size=2**Math.ceil(Math.log2(n)),real=new Float64Array(size),imag=new Float64Array(size)
+ const out=new Float32Array(values.length).fill(NaN),weights=new Map()
+ const theta=opt.phase*Math.PI/180,c=Math.cos(theta),s=Math.sin(theta),turn=2*Math.PI
+ let reported=0
+ for(let base=0;base<values.length;base+=n){
+  const percent=Math.floor(100*base/values.length)
+  if(progress&&percent>=reported+5){progress(percent);reported=percent}
+  let power=0,count=0,start=base
+  while(start<base+n){
+   if(!Number.isFinite(values[start])){start++;continue}
+   let end=start,sum=0,peak=0
+   while(end<base+n&&Number.isFinite(values[end])){
+    const v=values[end++]
+    sum+=v;peak=Math.max(peak,Math.abs(v))
+   }
+   const len=end-start,m=2**Math.ceil(Math.log2(len))
+   const r=real.subarray(0,m),im=imag.subarray(0,m)
+   im.fill(0);r.fill(0,len)
+   const mean=opt.dc?sum/len:0
+   for(let k=0;k<len;k++)r[k]=values[start+k]-mean
+   fft(r,im)
+   if(!weights.has(m))weights.set(m,filterWeights(m,dt,opt))
+   const w=weights.get(m)
+   for(let k=0;k<=m/2;k++){
+    const g=w?w[k]:1,a=r[k],b=im[k]
+    if(k===0||k===m/2){r[k]=g*c*a;im[k]=0}
+    else{r[k]=2*g*(c*a-s*b);im[k]=2*g*(s*a+c*b)}
+   }
+   r.fill(0,Math.floor(m/2)+1);im.fill(0,Math.floor(m/2)+1)
+   fft(r,im,true)
+   const angles=detail||opt.attr>=5
+   let max=0
+   if(angles)for(let k=0;k<len;k++)max=Math.max(max,Math.hypot(r[k],im[k]))
+   const threshold=Math.max(peak*1e-10,max*(opt.phaseFloor??1)/100)
+   let previous=NaN,increment=NaN
+   for(let k=0;k<len;k++){
+    const i=start+k,env=Math.hypot(r[k],im[k])
+    if(opt.attr<=4){
+     const v=opt.attr===3?im[k]:env
+     out[i]=v;power+=v*v;count++
+    }
+    if(!angles)continue
+    const phase=env>threshold?Math.atan2(im[k],r[k]):NaN
+    if(detail){detail.real[i]=r[k];detail.envelope[i]=env;detail.quad[i]=im[k];detail.phase[i]=phase*180/Math.PI}
+    if(opt.attr===5)out[i]=phase*180/Math.PI
+    // Wrap adjacent steps separately so tones above half Nyquist retain their sign.
+    let step=phase-previous
+    step-=turn*Math.round(step/turn)
+    if(Math.abs(Math.abs(step)-Math.PI)<1e-7)step=NaN
+    if(k>=2){
+     const hz=(increment+step)*1000/(2*turn*dt)
+     if(opt.attr===6)out[i-1]=hz
+     if(detail)detail.frequency[i-1]=hz
+    }
+    previous=phase;increment=step
+   }
+   if(opt.attr<=4&&opt.agc){
+    out.set(windowAttribute(out.subarray(start,end),len,{attr:7,radius:Math.min(len-1,opt.agc),agcMode:true}),start)
+   }
+   start=end
+  }
+  if(opt.attr<=4&&(opt.timeGain||opt.rms&&!opt.agc)){
+   const div=opt.rms&&!opt.agc?Math.sqrt(power/count)||1:1
+   for(let k=0;k<n;k++)out[base+k]=out[base+k]/div*(1+k*dt/1000)**opt.timeGain
+  }
+ }
+ return out
+}
+function transform(values,n,dt,opt,progress){
+ if(opt.attr>=14)return slopeVolume(values,n,opt)
+ if(opt.attr>=12)return spectralVolume(values,n,opt)
+ if(opt.attr>=7)return windowAttribute(values,n,opt)
+ if(opt.attr>=3)return analyticVolume(values,n,dt,opt,null,progress)
+ const out=new Float32Array(values.length),size=2**Math.ceil(Math.log2(n)),r=new Float64Array(size),im=new Float64Array(size),power=new Float64Array(n+1)
+ // Reuse frequency weights across all traces in this worker job.
+ const weights=filterWeights(size,dt,opt)
  for(let base=0;base<values.length;base+=n){
   r.fill(0);im.fill(0);let avg=0
   for(let k=0;k<n;k++)avg+=r[k]=Number.isFinite(values[base+k])?values[base+k]:0
   if(opt.dc)for(let k=0;k<n;k++)r[k]-=avg/n
-  if(opt.low||opt.high||opt.notch||opt.phase||opt.attr>=3){
+  if(opt.low||opt.high||opt.notch||opt.phase){
    fft(r,im)
    for(let k=0;k<size;k++){
     let sgn=k>size/2?-1:1,theta=sgn*opt.phase*Math.PI/180
     let gain=weights?weights[Math.min(k,size-k)]:1
-    if(opt.attr>=3)gain*=k>size/2?0:k==0||k==size/2?1:2
     let tmp=r[k];r[k]=gain*(tmp*Math.cos(theta)-im[k]*Math.sin(theta));im[k]=gain*(tmp*Math.sin(theta)+im[k]*Math.cos(theta))
    }
    fft(r,im,true)
   }
-  let last=0
   for(let k=0;k<n;k++){
-   let phase=Math.atan2(im[k],r[k]),v=r[k]
+   let v=r[k]
    switch(opt.attr){
     case 1:v=k?(r[k]-r[k-1])*1000/dt:0;break
     case 2:v=(k?out[base+k-1]:0)+r[k]*dt/1000;break
-    case 3:v=im[k];break
-    case 4:v=Math.hypot(v,im[k]);break
-    case 5:v=phase*180/Math.PI;break
-    case 6:v=k?Math.atan2(Math.sin(phase-last),Math.cos(phase-last))*1000/(2*Math.PI*dt):0;break
    }
-   last=phase;out[base+k]=v;power[k+1]=power[k]+v*v
+   out[base+k]=v;power[k+1]=power[k]+v*v
   }
   const div=!opt.agc&&opt.rms?Math.sqrt(power[n]/n)||1:1
   for(let k=0;k<n;k++){
@@ -1234,7 +1317,7 @@ async function runTransform({data}){
    }
   }
   if(opt.margins)opt.margin=await readMargins(opt.margins,opt.width,n,values.length/n)
-  if(!result)result=transform(values,n,dt,opt)
+  if(!result)result=transform(values,n,dt,opt,percent=>postMessage({percent}))
   if(opt.attr===14)delete opt.margin
   const transfer=[result.buffer]
   if(opt.margin)transfer.push(opt.margin.samples.buffer)
@@ -1634,7 +1717,7 @@ function bindMethodBrowser(){
 }
 function presetFields(id){
  const kind=kernelFor(id),fields=id===13?[]:['percent']
- if(kind<7)return fields.concat('low','high','notch','band','taper','agc','tg','phase','dc','rms')
+ if(kind<7)return fields.concat('low','high','notch','band','taper','agc','tg','phase','dc','rms',[5,6].includes(id)?['phaseFloor']:[])
  if(kind>=14)return fields.concat('slopeRadius','slopeLag')
  if(kind>=12)return fields.concat('spectralRadius','spectralBin','spectralTarget')
  fields.push('windowRadius')
@@ -1659,6 +1742,10 @@ function bindProcessingPresets(){
  try{
   raw=localStorage.getItem(key)
   items=raw===null?[]:JSON.parse(raw)
+  // Presets from before 4.46 have no relative envelope floor.
+  if(Array.isArray(items))for(const p of items){
+   if([5,6].includes(p?.id)&&Array.isArray(p.values)&&p.values.length===presetFields(p.id).length-1)p.values.push(1)
+  }
   if(!Array.isArray(items)||items.length>32||!items.every(valid))throw Error()
  }catch{
   $('presetControls').disabled=true
@@ -1676,6 +1763,7 @@ function bindProcessingPresets(){
   const fields=presetFields(p.id),parts=[attributeNames[p.id],p.step+' '+p.unit+' spacing']
   const value=k=>p.values[fields.indexOf(k)]
   if(fields.includes('windowRadius'))parts.push((2*value('windowRadius')+1)+' samples')
+  if([5,6].includes(p.id))parts.push('Floor '+value('phaseFloor')+'%')
   if(p.id===16)parts.push(value('gainLimit')?'Limit '+value('gainLimit')+'×':'Unlimited gain')
   if(fields.includes('minBins'))parts.push('≥'+value('minBins')+' bins')
   if(fields.includes('spectralTarget'))parts.push(value('spectralTarget')+' Hz')
@@ -1757,11 +1845,13 @@ function bindProcessingPresets(){
   return data.presets.map(entry=>{
    if(!exact(entry,['name','method','unit','step','margin','hz','settings']))throw Error()
    const {name,method,unit,step,margin,hz,settings:s}=entry,id=attributeNames.indexOf(method)
+   if([5,6].includes(id)&&exact(s,presetFields(id).slice(0,-1)))s.phaseFloor=1
    if(id<0||!exact(s,presetFields(id)))throw Error()
    const p={name,id,unit,step,margin,hz,values:presetFields(id).map(k=>s[k])}
    const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max
    if(!valid(p)||name!==name.trim()||/[\u0000-\u001f\u007f]/.test(name)||seen.has(name.toLowerCase())||
     unit==='sample'&&step!==1||margin!==null&&![11,14,18].includes(id)||
+    'phaseFloor' in s&&(s.phaseFloor<0||s.phaseFloor>99)||
     'percent' in s&&!(s.percent>0&&s.percent<=100)||
     'windowRadius' in s&&!integer(s.windowRadius,0,2000000)||
     'minBins' in s&&!integer(s.minBins,2,9)||
@@ -1893,6 +1983,11 @@ function processPanel(attributes=false,preferred=null){
  <small>Targets snap to the nearest bin. A shorter window increases bin spacing. Nearby frequencies can leak into the selected bin.</small>
  <p id=spectralHelp></p></div>
  <div id=filterTools>
+ <div id=analyticTools hidden>
+ <div id=analyticHead><strong id=analyticTitle></strong><select id=analyticSpan aria-label="Trace preview span"><option value=0>Full trace</option><option value=128>128 samples</option><option value=64>64 samples</option></select><div id=floorField>${input('phaseFloor','Envelope floor (%)',1)}</div></div>
+ <canvas id=analyticPlot tabindex=0 aria-label="Analytic trace. Click or use arrow keys to select a sample." aria-describedby=analyticReadout></canvas>
+ <output id=analyticReadout aria-live=polite></output>
+ <small id=analyticNote></small></div>
  <div id=filterCompare><div class=filterKey><strong>Amplitude spectrum</strong><span>Input</span><span>Output</span></div>
  <div id=filterGraph><canvas id=filterPlot width=1200 height=250 tabindex=0 aria-label="Amplitude relative to the larger spectral peak. Click or use arrow keys to inspect FFT bins." aria-describedby=filterReadout></canvas><i id=filterMarker aria-hidden=true></i></div>
  <output id=filterReadout aria-live=polite></output></div>
@@ -1933,13 +2028,19 @@ function percentClip(arr,p){
  s.sort((a,b)=>a-b);return s[Math.floor((s.length-1)*Math.min(100,Math.max(0,p))/100)]||s.at(-1)||1
 }
 function traceOptions(dt){
- return {agc:num('agc')?Math.max(1,Math.round(num('agc')/(2*dt))):0,
+ return {...([5,6].includes(num('attr'))?{phaseFloor:$('phaseFloor').valueAsNumber}:{}),
+  agc:num('agc')?Math.max(1,Math.round(num('agc')/(2*dt))):0,
   dc:$('dc').checked,rms:$('rms').checked,timeGain:num('tg'),low:num('low'),high:num('high'),
   notch:num('notch'),band:num('band'),taper:num('taper'),phase:num('phase'),attr:num('attr')}
 }
 function filterError(dt,opt){
  const {low,high,notch,band,taper}=opt
  if(D.variable||timingIssue)return 'Requires uniform trace lengths and timing'
+ if([5,6].includes(opt.attr)){
+  if(!(opt.phaseFloor>=0&&opt.phaseFloor<=99))return 'Use an envelope floor between 0 and 99%.'
+  if(opt.rms||opt.agc||opt.timeGain)return 'Turn off RMS normalization, AGC and time gain to retain degrees or Hz.'
+  if(opt.attr===6&&D.dt&&dt!==traceStep(0))return 'Use the survey interval of '+traceStep(0)+' ms for instantaneous frequency.'
+ }
  const timed=low||high||notch||opt.agc||opt.timeGain||[1,2,6].includes(opt.attr)
  if(timed&&D.depthStep)return 'Time processing is unavailable for depth data'
  if(timed&&!$('dtp').value)return 'Enter the actual sampling interval in ms for time processing.'
@@ -1961,10 +2062,112 @@ function filterError(dt,opt){
  if(num('agc')<0||Math.abs(opt.timeGain)>6)return 'Use a nonnegative AGC window and a gain exponent within ±6.'
  return ''
 }
+function previewAnalytic(dt,opt,error){
+ const n=D.n,j=volume&&tab===0?at(B,A):trace
+ const chart=$('analyticPlot'),readout=$('analyticReadout'),note=$('analyticNote')
+ const timed=!D.depthStep&&!!$('dtp').value
+ $('analyticTitle').textContent='Analytic signal · Trace '+(j>=0&&j<D.count?sourceId(j):'—')
+ chart.hidden=true
+ chart.onclick=chart.onkeydown=null
+ $('analyticSpan').oninput=null
+ chart.observer?.disconnect()
+ readout.textContent=''
+ note.textContent=''
+ if(error)return
+ if(j<0||j>=D.count||n<2||n>65536){
+  note.textContent='Preview requires a loaded trace with 2–65,536 samples.'
+  return
+ }
+ const data={}
+ for(const key of ['real','quad','envelope','phase','frequency'])data[key]=new Float32Array(n).fill(NaN)
+ analyticVolume(D.values.subarray(j*n,(j+1)*n),n,dt,opt,data)
+ chart.hidden=false
+ const floor=opt.phaseFloor??1
+ note.textContent='Before gain · Phase requires envelope > '+floor+'% of each continuous run’s peak.'+
+  (timed?' Hz requires three valid samples.':'')+' FFT edges can ring.'
+ let peak=0
+ for(const v of data.envelope)if(v>peak)peak=v
+ const fmt=v=>Number.isFinite(v)?String(+v.toPrecision(5)):'—'
+ const accent=theme[6],blue=theme[7]?'#18599e':'#85beff',orange=theme[7]?'#a14100':'#ffb66e'
+ const ctx=chart.getContext('2d'),left=92
+ let z=Math.max(0,Math.min(n-1,Number(chart.dataset.sample??Z)||0)),lo,hi
+ function draw(){
+  chart.dataset.sample=z
+  const width=chart.clientWidth,height=chart.clientHeight,dpr=devicePixelRatio||1
+  chart.width=Math.round(width*dpr);chart.height=Math.round(height*dpr)
+  ctx.scale(dpr,dpr)
+  const span=Math.min(n,num('analyticSpan')||n)
+  lo=Math.max(0,Math.min(n-span,z-Math.floor(span/2)))
+  hi=lo+span-1
+  const pitch=(height-24)/(timed?3:2),dx=(width-left-14)/(hi-lo)
+  const x=k=>left+dx*(k-lo)
+  ctx.fillStyle=theme[1];ctx.fillRect(0,0,width,height)
+  ctx.font='12px sans-serif'
+  function line(x0,y0,x1,y1,color){
+   ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke()
+  }
+  const axis=k=>D.depthStep?fmt((D.depthOrigin??0)+k*D.depthStep):timed?fmt(traceStart(j)+k*dt):String(k)
+  const unit=D.depthStep?'m':timed?'ms':'sample'
+  ctx.fillStyle=theme[5];ctx.fillText(unit,10,height-6)
+  const ticks=Math.max(1,Math.floor((width-left)/86))
+  for(let i=0;i<=ticks;i++){
+   const k=lo+Math.round(i*(span-1)/ticks)
+   ctx.textAlign=i===ticks?'right':i===0?'left':'center'
+   ctx.fillText(axis(k),x(k),height-6)
+   line(x(k),4,x(k),height-23,theme[3])
+  }
+  ctx.textAlign='left'
+  function row(index,label,limit,color){
+   const y=(index+.5)*pitch
+   ctx.fillStyle=color;ctx.fillText(label,10,y-3)
+   ctx.fillStyle=theme[5];ctx.fillText('±'+fmt(limit),10,y+13)
+   line(left,y,x(hi),y,theme[3])
+   return (values,ink,sign=1)=>{
+    ctx.beginPath();ctx.strokeStyle=ink;ctx.lineWidth=1.25
+    let prev=NaN
+    for(let k=lo;k<=hi;k++){
+     const v=values[k]
+     if(Number.isFinite(v)){
+      const p=y-sign*.44*pitch*v/(limit||1)
+      if(!Number.isFinite(prev)||index===1&&Math.abs(v-prev)>180)ctx.moveTo(x(k),p)
+      else ctx.lineTo(x(k),p)
+     }
+     prev=v
+    }
+    ctx.stroke()
+   }
+  }
+  const quad=opt.attr===3
+  const wave=row(0,quad?'Quadrature':'Real',peak,theme[4])
+  wave(quad?data.quad:data.real,theme[4])
+  wave(data.envelope,accent);wave(data.envelope,accent,-1)
+  row(1,'Phase °',180,blue)(data.phase,blue)
+  if(timed)row(2,'Freq. Hz',500/dt,orange)(data.frequency,orange)
+  line(x(z),2,x(z),height-22,theme[4])
+  readout.textContent='Sample '+z+(unit==='sample'?'':' · '+axis(z)+' '+unit)+'   |   '+(quad?'Quad '+fmt(data.quad[z]):'Real '+fmt(data.real[z]))+
+   '   Env '+fmt(data.envelope[z])+'   Phase '+fmt(data.phase[z])+'°'+(timed?'   Freq '+fmt(data.frequency[z])+' Hz':'')
+ }
+ chart.onclick=e=>{
+  z=Math.max(lo,Math.min(hi,lo+Math.round((e.offsetX-left)*(hi-lo)/(chart.clientWidth-left-14))))
+  draw()
+ }
+ chart.onkeydown=e=>{
+  const next={ArrowLeft:z-1,ArrowRight:z+1,Home:0,End:n-1}[e.key]
+  if(next===undefined)return
+  e.preventDefault();e.stopPropagation();z=Math.max(0,Math.min(n-1,next));draw()
+ }
+ $('analyticSpan').oninput=e=>{e.stopPropagation();draw()}
+ chart.observer=new ResizeObserver(()=>{
+  if(chart.clientWidth&&chart.width!==Math.round(chart.clientWidth*(devicePixelRatio||1)))draw()
+ })
+ chart.observer.observe(chart)
+ draw()
+}
 function previewFilter(){
  const panel=$('filterCompare'),status=$('filterStatus'),chart=$('filterPlot')
  const dt=$('dtp').value?num('dtp'):1,opt=traceOptions(dt)
  const error=filterError(dt,opt)
+ if(opt.attr>=3&&opt.attr<=6)previewAnalytic(dt,opt,error)
  panel.hidden=opt.attr!==0||D.depthStep||!$('dtp').value
  chart.hidden=true
  $('filterReadout').textContent=''
@@ -2062,7 +2265,7 @@ function processingPlan(preset=false){
  const selected=opt.attr
  opt.attr=kernelFor(selected)
  if(opt.attr<7&&Math.min(D.n-1,opt.agc)>2000000)return warn('Reduce the AGC window.')
- const p=opt.attr===13?100:num('percent')
+ const p=[5,13].includes(opt.attr)?100:num('percent')
  if(!(p>0&&p<=100))return warn('Choose a clip percentile above 0 and up to 100')
  if(opt.attr>=14){
   const radius=num('slopeRadius'),lag=num('slopeLag')
@@ -2073,12 +2276,13 @@ function processingPlan(preset=false){
   if(!Number.isInteger(radius)||radius<3||radius>64||!Number.isInteger(lag)||lag<2||lag>12)
    return warn('Use a whole radius of 3–64 and a search limit of 2–12 samples.')
   if(2*(radius+lag)>=D.n)return warn('The trace is too short for this window and search limit.')
-  if(D.values.length*(2*lag+1)>300000000)return warn('Reduce the search limit or load a smaller region.')
+  // Cost limits apply at execution. A preset can also be used on a smaller region.
+  if(!preset&&D.values.length*(2*lag+1)>300000000)return warn('Reduce the search limit or load a smaller region.')
   opt={attr:opt.attr,radius,lag,grid:G,width:X.length,margins}
  }else if(opt.attr>=12){
   opt=spectralSettings()
   if(!opt)return warn($('spectralInfo').textContent)
-  if(D.count*(D.n-2*opt.radius)*(2*opt.radius+1)>1500000000)return warn('Reduce the radius or load a smaller region for spectral analysis.')
+  if(!preset&&D.count*(D.n-2*opt.radius)*(2*opt.radius+1)>1500000000)return warn('Reduce the radius or load a smaller region for spectral analysis.')
  }else if(opt.attr>=7){
   const radius=num('windowRadius')
   if(!$('windowRadius').value||!Number.isInteger(radius)||radius<0||radius>=D.n)return warn('Radius must be a whole number from 0 to '+(D.n-1))
@@ -2122,7 +2326,7 @@ function applyProcess(){
  const {dt,opt,p,selected}=plan
  const d=D,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
- const code=[readMargins,computeRMS,runTransform,slopeVolume,spectralVolume,fft,semblanceBins,windowAttribute,transform].join('\n')
+ const code=[readMargins,computeRMS,runTransform,slopeVolume,spectralVolume,fft,semblanceBins,windowAttribute,filterWeights,analyticVolume,transform].join('\n')
  const url=URL.createObjectURL(new Blob([code,'\nonmessage=runTransform']))
  const worker=processor=new Worker(url)
  URL.revokeObjectURL(url)
@@ -2130,12 +2334,12 @@ function applyProcess(){
  worker.onmessage=({data})=>{
   if(worker!==processor||D!==d)return
   if(data.failure!=null){stopProcessor();return say('Processing stopped · '+data.failure)}
-  if(data.percent!=null)return say('WebGPU RMS · '+data.percent+'%')
+  if(data.percent!=null)return say((opt.webgpu?'WebGPU RMS':'CPU · '+attributeNames[selected])+' · '+data.percent+'%')
   if(data.fallback!=null){fallback=data.fallback;return say('Retrying on CPU · '+fallback)}
   stopProcessor()
   if(!backup)originalClip=clip
   processed=backup=data.result
-  newClip=clip=opt.attr===13?180:percentClip(processed,p)
+  newClip=clip=[5,13].includes(opt.attr)?180:percentClip(processed,p)
   recordResult(selected,opt,dt,data.engine,newClip)
   if(opt.attr===14&&opt.margins){
    slopeMargins.set(processed,opt.margins.rows.map(marginLabel))
@@ -2422,7 +2626,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.45.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.46.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -2704,7 +2908,7 @@ function gateExportPanel(){
   const figure=document.createElement('figure'),title=document.createElement('figcaption')
   title.textContent=map.name+' · 0 – '+gateNumber(map.max)
   const w=Math.min(360,X.length),h=Math.min(240,Y.length)
-  const canvas=raster(w,h,(x,y)=>map.data[Math.floor((y+.5)*Y.length/h)*X.length+Math.floor((x+.5)*X.length/w)]/(map.max||1),true)
+  const canvas=raster(w,h,(x,y)=>map.data[Math.floor((y+.5)*Y.length/h)*X.length+Math.floor((x+.5)*X.length/w)]/(map.max||1),true,normalizedScale)
   figure.append(canvas,title)
   $('gatePreviews').append(figure)
  }
@@ -2863,7 +3067,7 @@ function slicePosition(z){
 }
 function sampleQuantity(){
  if(!processed)return 'Raw amplitude'
- if(/^(RMS AGC|2D line semblance|[23]D discontinuity)/.test(pipeline))return pipeline.split(' · ')[0]
+ if(/^(Hilbert|Envelope|Instantaneous|RMS AGC|2D line semblance|[23]D discontinuity)/.test(pipeline))return pipeline.split(' · ')[0]
  if(/^(Inline|Crossline) slope/.test(pipeline))return pipeline.split(' · ')[0]
  if(pipeline.startsWith('3D semblance · '))return '3D semblance'
  if(pipeline.startsWith('Window RMS · '))return 'Window RMS'
@@ -2972,6 +3176,7 @@ function sceneCursor(parts,center){
  }
 }
 function linked(){
+ const scale=attributeScale(),{min,max}=scale
  const fixed=!$('structureKey').hidden
  const nx=X.length,ny=Y.length,n=D.n,w=W/2-60,h=L/2-65,j=syncSliceCursor()
  if(w<80||h<40){label('Enlarge viewport for linked slices',10,30);return}
@@ -3019,7 +3224,7 @@ function linked(){
    if(w<200){c.fillStyle=theme[2];c.fillRect(a+33,b-40,w-10,30);label('0–'+(+surface.max.toPrecision(3)),end,b-20,undefined,'right')}
   }
   c.imageSmoothingEnabled=!(fixed||mapped)
-  c.drawImage(raster(u,v,get,!!mapped||fixed),a,b,w,h)
+  c.drawImage(raster(u,v,get,!!mapped||fixed,mapped?normalizedScale:attributeScale()),a,b,w,h)
   ticks(a,b,w,u,false,k===1?i=>Y[i]:i=>X[i])
   ticks(a,b,h,v,true,k===2?i=>Y[i]:verticalValue)
   let x=a+w*(i+.5)/u,y=b+h*(t+.5)/v
@@ -3039,7 +3244,7 @@ function linked(){
    line([x,level],[x+w,level],i===2?gridInk:halo)
    if(i%2===0){
     c.fillStyle=theme[5];c.font='10px monospace';c.textAlign='right'
-    c.fillText(fixed?1-i/4:+((1-i/2)*limit*($('flip').checked?-1:1)).toPrecision(3),x-4,level+3,30)
+    c.fillText(fixed?+((max-(max-min)*i/4).toPrecision(4)):+((1-i/2)*limit*($('flip').checked?-1:1)).toPrecision(3),x-4,level+3,30)
    }
    line([x+w*i/4,y],[x+w*i/4,y+h],halo)
   }
@@ -3049,7 +3254,8 @@ function linked(){
   for(let k=0;k<n;k++){
    const v=amp(j,k)
    if(!Number.isFinite(v)){connected=false;continue}
-   const q=fixed?2*v-1:Math.max(-1,Math.min(1,v/limit))*($('flip').checked?-1:1)
+   if(fixed&&scale===phaseScale&&k&&Math.abs(v-amp(j,k-1))>180)connected=false
+   const q=fixed?2*(v-min)/(max-min)-1:Math.max(-1,Math.min(1,v/limit))*($('flip').checked?-1:1)
    c[connected?'lineTo':'moveTo'](sampleX(k),y+h*(1-q)/2)
    connected=true
   }
@@ -3697,7 +3903,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.45.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.46.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -4148,7 +4354,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.45.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.46.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

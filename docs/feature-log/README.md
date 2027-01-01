@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2026-12-31 | [4.46.0 PDF](4.46.0.pdf) | Inspect the analytic trace, mask weak phase and frequency samples, and export calibrated 2D or 3D displays |
 | 2026-12-31 | [4.45.0 PDF](4.45.0.pdf) | Explore Pelican Delta, four interpretation targets and compact startup |
 | 2026-12-31 | [4.44.0 PDF](4.44.0.pdf) | Link four survey views, switch seismic rendering and pin processing methods |
 | 2026-12-31 | [4.43.0 PDF](4.43.0.pdf) | Compare exported gate maps, check coverage changes and locate the largest difference in linked sections |

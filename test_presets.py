@@ -35,7 +35,7 @@ with sync_playwright() as p:
     def save(title):
         page.fill('#presetName',title)
         page.click('#savePreset')
-        assert 'Saved locally' in page.inner_text('#presetStatus'),page.inner_text('#warning')
+        assert 'Saved locally · '+title == page.inner_text('#presetStatus'),page.inner_text('#warning')
 
     presets(16)
     page.fill('#gainLimit','9')
@@ -48,6 +48,8 @@ with sync_playwright() as p:
         page.select_option('#attr',str(i))
         if i in [11,18]:
             page.fill('#minBins','6')
+        if i in (5,6):
+            page.fill('#phaseFloor',str(i+1))
         if i==12:
             page.fill('#spectralTarget','32')
         save('Method '+str(i))
@@ -68,6 +70,8 @@ with sync_playwright() as p:
         page.select_option('#presetList',str(i+1))
         page.click('#loadPreset')
         assert ev("num('attr')")==i and 'Loaded' in page.inner_text('#presetStatus'),page.inner_text('#warning')
+        if i in (5,6):
+            assert page.input_value('#phaseFloor')==str(i+1)
         if i==12:
             assert page.input_value('#spectralTarget')=='32'
     for w,h,theme in [(1440,880,0),(1200,760,8),(1200,760,0),(1440,880,8)]:

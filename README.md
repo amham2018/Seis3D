@@ -1,8 +1,19 @@
-# Seis3D 4.45.0 · Survey workstation
+# Seis3D 4.46.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.46.0 · Analytic signal attributes
+
+[Illustrated guide](docs/feature-log/4.46.0.pdf) · [Try Pelican Delta](https://amham2018.github.io/Seis3D/#delta)
+
+Choose **Process → Attributes → Trace** and select Hilbert, Envelope, Instantaneous phase or Instantaneous frequency. Click the preview or use Left, Right, Home and End. View the full trace or inspect 64 or 128 samples around the cursor. The teal curves show positive and negative envelope before gain. The preview uses one original trace up to 65,536 samples. Apply processes all loaded traces in a CPU worker. Press **B** to compare the result with the original.
+
+- Each finite run uses a separate FFT, zero padded to the next power of two. Filtering, optional mean removal and rotation act within the run. Short runs have coarse frequency resolution. Inspect edges for ringing.
+- The envelope floor defaults to 1% of each run’s peak, including when loading older presets. Phase requires an envelope above the floor and above 10⁻¹⁰ times the peak absolute input. Dead or weak samples stay blank. Values wrap at ±180°.
+- Frequency is the centered mean of two consecutive principal phase increments divided by 2π and the interval in seconds. It needs three valid samples and rejects steps within 10⁻⁷ radians of ±π. Check the interval on unlabelled time series. Negative values can occur with interfering arrivals. Keep gain and normalization off for phase and frequency.
+- Use **Fixed attribute scale** in density sections and slice views for cyclic phase or signed frequency up to Nyquist. Gray marks missing values. **QC → Result QC** offers the keyed PNG and a JSON record including clip, scale, thresholds and coverage. The display range is independent of the processing clip.
 
 ## 4.45.0 · Pelican Delta
 
