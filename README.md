@@ -1,8 +1,16 @@
-# Seis3D 4.52.0 · Survey workstation
+# Seis3D 4.53.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.53.0 · Compare signed structural slopes
+
+[Illustrated guide](docs/feature-log/4.53.0.pdf) · [Try Pelican Delta](https://amham2018.github.io/Seis3D/#delta)
+
+Choose **Attributes → Inline slope** or **Crossline slope** and apply. In Survey review, keep **Fixed attribute scale** checked. Blue means earlier samples, orange means later samples toward increasing line numbers, ivory indicates zero and gray marks missing data. The scale starts at the search limit. Use the same **Range ±** in samples per bin to compare both directions. A narrower range changes the colors only.
+
+The linked inspector converts slope to vertical shift per bin when the native time or depth interval is known. This index-based measure does not determine a physical dip angle. **Result QC → Save QC JSON** records the signed range and counts beyond each end separately from rejected samples. Use **PNG → Include attribute color key** for a labeled export in density or slice views.
 
 ## 4.52.0 · Inspect structural slope before processing
 

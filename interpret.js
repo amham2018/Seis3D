@@ -1320,7 +1320,7 @@ function imagePanel(){
  <small>Preview uses screen detail. Redrawing scales text and lines within the source sampling limits.</small></section>
  <section><h3>Output</h3>
  <label>Resolution ${choice('imageScale',['Current pixels','1× redraw','2× redraw','3× redraw','4× redraw'])}</label>
- <label class=row><input type=checkbox id=imageKey> Include structural color key</label>
+ <label class=row><input type=checkbox id=imageKey> Include attribute color key</label>
  <small id=imageHint></small>
  <h3>Image size</h3>
  <dl aria-live=polite><dt>Pixels</dt><dd id=imageSize></dd><dt>Area</dt><dd id=imageArea></dd><dt>RGBA buffer</dt><dd id=imageBuffer></dd></dl>
@@ -1334,7 +1334,8 @@ function previewImage(){
  const display=structuralDisplay(),key=$('imageKey')
  key.disabled=!display
  if(!display)key.checked=false
- $('imageHint').textContent=display?sampleQuantity()+' · '+display.mode+' scale':'Available for layer B semblance or discontinuity in density and slice views.'
+ $('imageHint').textContent=display?sampleQuantity()+' · '+display.mode+' scale'+
+  (display.unit==='samples/bin'?' · ±'+display.range[1]:''):'Available for layer B structure, slope, phase and frequency in density and slice views.'
  const {width,height,body,pixels,error}=imagePlan(num('imageScale'),key.checked)
  $('imageSize').textContent=width+' × '+height
  $('imageArea').textContent=(pixels/1e6).toFixed(2)+' MP'

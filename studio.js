@@ -14,6 +14,7 @@ function intervalConflict(j){
  return D.binaryDt>0&&us>0&&Math.abs(us-D.binaryDt*1000)>1e-6
 }
 function prepare(d){
+ $('slopeRange').value='0'
  clearGateMap();locatorCache=null;mapGate=false;trackSection=false;$('gateAttribute').selectedIndex=0
  gatherSelection='';receiverSelection=false
  stopProcessor();clearInterval(shotTimer);shotTimer=null;if(gpu){gpu.source=null;gpu.mask=null}
@@ -578,7 +579,8 @@ function recordResult(selected,opt,dt,engine,threshold){
   scope:{traces:D.count,samplesPerTrace:D.n,vertical,grid,firstSourceTrace:sourceId(0),lastSourceTrace:sourceId(D.count-1)}})
 }
 // Two exact passes with bounded work per event-loop turn, no volume copy.
-async function resultDistribution(values,n,threshold,progress){
+async function resultDistribution(values,n,threshold,progress,slopeLimit=null){
+ let below=0,over=0
  const bins=Array(64).fill(0)
  let valid=0,emptyTraces=0,hasData=false,above=0,min=Infinity,max=-Infinity,mean=0,m2=0,power=0
  for(let pass=0;pass<2;pass++){
@@ -594,6 +596,10 @@ async function resultDistribution(values,n,threshold,progress){
     if(Number.isFinite(v)){
      hasData=true
      if(Math.abs(v)>threshold)above++
+     if(slopeLimit!==null){
+      if(v < -slopeLimit)below++
+      if(v > slopeLimit)over++
+     }
      min=Math.min(min,v);max=Math.max(max,v)
      const delta=v-mean
      valid++;mean+=delta/valid
@@ -609,8 +615,14 @@ async function resultDistribution(values,n,threshold,progress){
   if(!valid)break
  }
  return {total:values.length,valid,missing:values.length-valid,emptyTraces,above,
+  ...(slopeLimit===null?{}:{outsideSlopeScale:{below,over,limit:slopeLimit}}),
   min:valid?min:null,max:valid?max:null,mean:valid?mean:null,
   rms:valid?Math.sqrt(power/valid):null,stdDev:valid?Math.sqrt(m2/valid):null,bins}
+}
+// Use native sampling only. A display velocity cannot establish true dip.
+function slopeVertical(method,samples){
+ const {unit,step}=method.scope.vertical
+ return ['ms','m'].includes(unit)&&step>0?+(samples*step).toPrecision(6)+' '+unit+'/bin':''
 }
 // Describe only an active, unmixed structural raster. The processing threshold
 // is independent of the displayed range and stays in the result record.
@@ -618,9 +630,15 @@ function structuralDisplay(){
  if(!structureScale())return null
  const fixed=$('fixedStructure').checked
  const {colors:palette,min,max}=attributeScale()
+ const method=resultMethods.get(processed)
+ const slope=fixed&&method?.unit==='samples/bin'
+ const vertical=slope&&method.scope.vertical
  const colors=fixed?palette.slice():ramps[$('palette').selectedIndex].slice()
  if(!fixed&&$('flip').checked)colors.reverse()
  return {mode:fixed?'fixed':'amplitude',range:fixed?[min,max]:[-limit,limit],
+  ...(slope?{unit:method.unit,axis:method.parameters.axis,zero:0,
+   rangeSource:+$('slopeRange').value?'user':'search limit',
+   ...(slopeVertical(method,max)?{verticalRange:[min*vertical.step,max*vertical.step],verticalUnit:vertical.unit+'/bin'}:{})}:{}),
   colors,entries:1024,interpolation:'linear RGB, nearest entry',
   missingRGB:fixed?noStructure.slice():null,background:theme[1],
   gainPercent:fixed?null:100*clip/limit,reversed:!fixed&&$('flip').checked,
@@ -632,9 +650,13 @@ function drawResultKey(ctx,width,method,display){
  ctx.fillStyle=gridInk;ctx.fillRect(0,0,width,1)
  ctx.fillStyle=theme[4];ctx.font='600 13px system-ui'
  const frequency=method.parameters.spectralQC?' · '+(+method.parameters.hz.toPrecision(7))+' Hz':''
- ctx.fillText(method.method+frequency+'  ·  '+display.view,14,20,width-155)
+ const slope=method.unit==='samples/bin'
+ const vertical=slope&&slopeVertical(method,range[1])
+ const heading=method.method+frequency+'  ·  '+display.view
+ ctx.fillText(heading+(vertical&&width>=580?'  ·  ±'+vertical:''),14,20,width-155)
  ctx.textAlign='right';ctx.font='12px system-ui'
- ctx.fillText(display.mode==='fixed'?'Fixed scale':'Amplitude scale',width-14,20)
+ const fixedLabel=slope?(display.axis==='increasing inline'?'+ toward higher IL':'+ toward higher XL'):'Fixed scale'
+ ctx.fillText(display.mode==='fixed'?fixedLabel:'Amplitude scale',width-14,20,132)
  const span=Math.floor(width-145),lookup=ramp(colors)
  for(let i=0;i<span;i++){
   ctx.fillStyle='rgb('+lookup[Math.round(i*1023/(span-1))].join()+')'
@@ -662,7 +684,7 @@ function saveKeyedResult(method,display){
  ctx.drawImage(cv,0,0)
  ctx.translate(0,cv.height);ctx.scale(ratio,ratio)
  drawResultKey(ctx,W,method,display)
- out.toBlob(blob=>blob?download(blob,method.parameters.spectralQC?'Seis3D-spectral-phase.png':['Hz','degrees'].includes(method.unit)?'Seis3D-analytic.png':'Seis3D-structural.png'):warn('PNG export failed.'))
+ out.toBlob(blob=>blob?download(blob,method.unit==='samples/bin'?'Seis3D-'+method.method.split(' ')[0].toLowerCase()+'-slope.png':method.parameters.spectralQC?'Seis3D-spectral-phase.png':['Hz','degrees'].includes(method.unit)?'Seis3D-analytic.png':'Seis3D-structural.png'):warn('PNG export failed.'))
 }
 async function resultPanel(){
  const result=backup,method=resultMethods.get(result)
@@ -678,6 +700,7 @@ async function resultPanel(){
  <canvas hidden id=resultKey width=1280 height=156 style="width:100%;height:78px" aria-label="Layer B color scale"></canvas>
  <small id=resultKeyNote hidden>For a keyed PNG, show layer B in density or slice view without reference mixing.</small>
  <div id=gainSummary hidden><h3>Gain control</h3><p id=gainCounts></p></div>
+ <p id=slopeCoverage hidden></p>
  <div id=slopeSummary hidden><h3>Rejected slope samples</h3><p id=slopeCounts></p></div>
  <div id=spectralSummary hidden><h3>Hann analysis</h3><p id=spectralCounts></p></div>
  <h3>Processing record</h3><p id=resultMethod></p>
@@ -685,11 +708,13 @@ async function resultPanel(){
  </div></div><div class=actions><button onclick="closeLab()">Close</button><button hidden id=saveKeyed>Save keyed PNG</button><button class="primary push" disabled id=saveResult>Save QC JSON</button></div>`)
  const status=$('scanResult')
  const current=()=>lab.open&&status.isConnected&&backup===result
+ const display=structuralDisplay()
+ const slopeLimit=display?.unit==='samples/bin'?display.range[1]:null
  const s=await resultDistribution(result,method.scope.samplesPerTrace,method.threshold,p=>{
   if(!current())return false
   status.textContent='Scanning samples · '+Math.floor(100*p)+'%'
   return true
- })
+ },slopeLimit)
  if(!s||!current()){
   status.textContent='Result changed. Reopen Result QC.'
   return
@@ -746,7 +771,11 @@ async function resultPanel(){
  if(method.parameters.phaseFloorPercent!=null)$('resultMethod').textContent+=' · Floor '+method.parameters.phaseFloorPercent+'% of run peak'
  const {adjacentInlines,usedInlines}=method.parameters
  if(adjacentInlines)$('resultMethod').textContent+=' · Adjacent IL '+(usedInlines.length?usedInlines.join(', '):'excluded ('+adjacentInlines.join(', ')+')')
- const display=structuralDisplay()
+ if(s.outsideSlopeScale){
+  const {below,over,limit}=s.outsideSlopeScale
+  $('slopeCoverage').hidden=false
+  $('slopeCoverage').textContent='Outside display range · '+count(below)+' below −'+limit+' · '+count(over)+' above +'+limit+' samples/bin'
+ }
  if(display){
   const key=$('resultKey'),ctx=key.getContext('2d')
   key.hidden=$('saveKeyed').hidden=false
@@ -756,11 +785,11 @@ async function resultPanel(){
    if(!current()||JSON.stringify(structuralDisplay())!==JSON.stringify(display))return warn('Display changed. Reopen Result QC.')
    saveKeyedResult(method,display)
   }
- }else if(semblanceResults.has(result)||['degrees','Hz'].includes(method.unit))$('resultKeyNote').hidden=false
+ }else if(semblanceResults.has(result)||['degrees','Hz','samples/bin'].includes(method.unit))$('resultKeyNote').hidden=false
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.52.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.53.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -3395,7 +3424,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.52.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.53.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -3871,7 +3900,15 @@ function syncSliceCursor(){
    line.append(key,' ',number);readout.append(line)
   }
   if(j<0)row('Missing bin','—')
-  else{row('Source trace',sourceId(j));row(sampleQuantity(),sliceAmplitude(j,Z))}
+  else{
+   row('Source trace',sourceId(j))
+   const method=resultMethods.get(processed)
+   if(method?.unit==='samples/bin'){
+    row('Slope (samples/bin)',sliceAmplitude(j,Z))
+    const {step,unit}=method.scope.vertical
+    if(slopeVertical(method,1)&&Number.isFinite(amp(j,Z)))row('Shift ('+unit+'/bin)',+(amp(j,Z)*step).toPrecision(6))
+   }else row(sampleQuantity(),sliceAmplitude(j,Z))
+  }
   const outside=slopeMargins.get(processed)
   if(outside&&j>=0&&(A===0||A===Y.length-1)){
    const line=Y[A]+(A===0?-1:1)*(Y[1]-Y[0])
@@ -4024,7 +4061,7 @@ function linked(){
    const v=amp(j,k)
    if(!Number.isFinite(v)){connected=false;continue}
    if(fixed&&scale===phaseScale&&k&&Math.abs(v-amp(j,k-1))>180)connected=false
-   const q=fixed?2*(v-min)/(max-min)-1:Math.max(-1,Math.min(1,v/limit))*($('flip').checked?-1:1)
+   const q=fixed?Math.max(-1,Math.min(1,2*(v-min)/(max-min)-1)):Math.max(-1,Math.min(1,v/limit))*($('flip').checked?-1:1)
    c[connected?'lineTo':'moveTo'](sampleX(k),y+h*(1-q)/2)
    connected=true
   }
@@ -4672,7 +4709,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.52.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.53.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -5123,7 +5160,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.52.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.53.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
@@ -6214,7 +6251,7 @@ function drawLocator(){
  if($('locatorGroup').hidden||!el.clientWidth)return
  const nx=X.length,ny=Y.length,values=processed||D.values
  const fixed=!$('structureKey').hidden
- const key=[Z,limit,$('palette').selectedIndex,$('flip').checked,fixed,JSON.stringify(ramps[$('palette').selectedIndex])].join('/')
+ const key=[Z,limit,fixed?attributeScale().max:0,$('palette').selectedIndex,$('flip').checked,fixed,JSON.stringify(ramps[$('palette').selectedIndex])].join('/')
  if(!locatorCache||locatorCache.values!==values||locatorCache.grid!==G||locatorCache.key!==key){
   const m=Math.min(nx,480),n=Math.min(ny,320)
   const image=raster(m,n,(i,k)=>amp(at(Math.floor((i+.5)*nx/m),Math.floor((k+.5)*ny/n)),Z),fixed)
