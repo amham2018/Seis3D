@@ -1,8 +1,20 @@
-# Seis3D 4.48.0 · Survey workstation
+# Seis3D 4.49.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.49.0 · Inspect and process 3D structural attributes
+
+[Illustrated guide](docs/feature-log/4.49.0.pdf) · [Try Pelican Delta](https://amham2018.github.io/Seis3D/#delta)
+
+Open **Process → Attributes → 3D discontinuity** or **3D semblance**. Each row in the preview represents one inline. Each column represents a crossline. Read the traces from left to right on a shared amplitude scale. The center trace is highlighted. Enter a sample to move the shaded gate independently of the survey cursor. Hover over a trace for the source record and amplitude.
+
+Set **Radius** to 3 samples, **Minimum bins** to 7 and **Minimum complete** to 75%. At the Pelican Delta channel bend (IL 1094, XL 2107, sample 130), nine bins contribute seven complete samples. Semblance is 0.994986 and discontinuity is 0.005014. A complete sample requires a finite amplitude in every occupied bin. Missing centers, too few bins, insufficient complete samples and zero energy leave blanks. Dip, polarity changes and noise can produce high discontinuity. No dip correction is applied.
+
+**Apply** processes the loaded grid in CPU tiles. Each tile reads a one-bin border. Only its interior contributes output, in original record order. The status bar counts positions including holes. **Pause** waits for the current tile, **Resume** continues and **Cancel processing** keeps the previous result. **QC → Result QC → Save QC JSON** includes tile dimensions, count, sample buffer, index, margin and output sizes.
+
+The sample buffer is capped at 2 MiB unless nine complete traces require more. Allow additional memory for source data, indices, optional adjacent inlines (up to 16 MiB), temporary storage and full result layers. Preview gates support up to 65,536 samples. When a gate needs an adjacent source inline outside the loaded group, inspect the linked readout after Apply.
 
 ## 4.48.0 · Inspect three traces before processing a line
 

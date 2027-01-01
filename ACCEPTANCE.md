@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 72 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 73 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -257,3 +257,7 @@ Run `test_analytic.py` with the default viewer URL. Check progress, pause, resum
 ## 4.48.0 · Three-trace preview and line batches
 
 Run `test_line_batches.py` with the viewer URL. Check an offline reload of Pelican Delta, both themes at 1200 × 760 and 1440 × 900, preview navigation, progress and cancellation. On a 2,047-trace NumPy line and a reverse-order SEG-Y grid of 19 × 243 bins with four holes, compare both attributes at every loaded sample with a NumPy residual-energy reference. Require equal missing masks and absolute error ≤0.000001. Check coverage, line ends, partial batches, original record order, preserving the previous layer after cancel, resuming from 2,046 positions and the QC JSON memory plan. Use `test_analytic.py` for the shared worker path.
+
+## 4.49.0 · Tiled 3D semblance and discontinuity
+
+Run `test_volume_batches.py` with the viewer URL. Verify the nine waveforms and sample controls offline at 1200 × 760 and 1440 × 900 in light and dark themes. The synthetic 49 × 50 × 256 SEG-Y fixture has reversed record order, four missing bins, gaps and zero-energy gates. Its four tiles meet between indices 42 and 43 in both directions. Require identical blank masks and ≤0.000001 absolute error against direct NumPy residual energy for every output sample. Check partial tiles, preview agreement, pause, resume, canceled replacement, display clip and QC JSON. Run `test_margins.py` on the compact demo to verify adjacent source rows in descending order. Use `test_analytic.py` and `test_line_batches.py` for shared worker checks.

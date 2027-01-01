@@ -693,8 +693,9 @@ async function resultPanel(){
  $('resultMethod').textContent=processLabel+' · '+count(traces)+' traces × '+count(samplesPerTrace)+' samples · Step '+vertical.step+' '+vertical.unit
  if(method.parameters.fft)$('resultMethod').textContent+=' · Independent finite runs'
  if(method.parameters.batch){
-  const {batches,bufferBytes}=method.parameters.batch
-  $('resultMethod').textContent+=' · '+count(batches)+' CPU '+(batches===1?'batch':'batches')+' · '+batchMemory(bufferBytes)+' input buffer'
+  const {batches,bufferBytes,tileRows,tileCols}=method.parameters.batch
+  const label=tileRows?(batches===1?'tile':'tiles')+' · '+tileRows+' IL × '+tileCols+' XL maximum':batches===1?'batch':'batches'
+  $('resultMethod').textContent+=' · '+count(batches)+' CPU '+label+' · '+batchMemory(bufferBytes)+' input buffer'
  }
  if(method.parameters.phaseFloorPercent!=null)$('resultMethod').textContent+=' · Floor '+method.parameters.phaseFloorPercent+'% of run peak'
  const {adjacentInlines,usedInlines}=method.parameters
@@ -713,7 +714,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.48.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.49.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -783,10 +784,25 @@ function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,m
  const top=new Float64Array(span),bottom=new Float64Array(span),count=new Uint32Array(span)
  const cells=batch?batch.length:grid?grid.length:values.length/n
  for(let cell=0;cell<cells;cell++){
-  const j=batch?cell+1:grid?grid[cell]:cell
+  const tile=batch?.tile
+  const j=tile?(1+Math.floor(cell/tile.cols))*tile.pitch+1+cell%tile.cols:
+   batch?cell+1:grid?grid[cell]:cell
   if(j<0)continue
   let neighbors=null,destination=j
-  if(batch){
+  if(tile){
+   // Only the interior writes output. The surrounding ring contributes
+   // samples from other tiles or optional source inlines outside the group.
+   const ids=batch.indices
+   destination=ids[j]
+   if(destination<0)continue
+   neighbors=[]
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const slot=j+dy*tile.pitch+dx,id=ids[slot]
+    if(id<0)continue
+    neighbors.push(id>=batch.traceCount?values.length+(id-batch.traceCount)*n:slot*n)
+   }
+   if(neighbors.length<minBins)continue
+  }else if(batch){
    // Input is in sorted grid order, output in original file order.
    // Reject row ends even if the next row is present in the same batch.
    const col=(batch.first+cell)%width,ids=batch.indices
@@ -1097,14 +1113,16 @@ function attributeControls(){
  if(kind>=14)$('slopeAxis').textContent='Positive slope means later samples toward increasing '+(kind===14?'inline':'crossline')+' numbers.'
  $('clipTools').hidden=kind===13||kind===5
  $('analyticTools').hidden=kind<3||kind>6
- previewLine()
- const lineJob=lineAttribute(selected)
- $('batchPlan').hidden=$('analyticTools').hidden&&!lineJob
+ previewLine();previewVolume()
+ const lineJob=lineAttribute(selected),volumeJob=volume&&kind===11&&!lineJob
+ $('batchPlan').hidden=$('analyticTools').hidden&&!lineJob&&!volumeJob
  if(!$('batchPlan').hidden){
-  const {traces,batches,bufferBytes,resultBytes,unit}=traceBatchPlan(D,lineJob,lineJob&&volume?G:null)
-  $('batchPlan').textContent='CPU · '+batches.toLocaleString('en-US')+(batches===1?' batch':' batches')+' · '+batchMemory(bufferBytes)+' buffer · '+batchMemory(resultBytes)+' result'
+  const plan=volumeJob?volumeBatchPlan(D,G,X.length):traceBatchPlan(D,lineJob,lineJob&&volume?G:null)
+  const {traces,batches,bufferBytes,resultBytes,unit}=plan
+  $('batchPlan').textContent='CPU · '+batches.toLocaleString('en-US')+(volumeJob?(batches===1?' tile':' tiles'):(batches===1?' batch':' batches'))+' · '+batchMemory(bufferBytes)+' buffer · '+batchMemory(resultBytes)+' result'
   $('batchPlan').title='Up to '+traces.toLocaleString('en-US')+' '+(unit||'traces')+' per batch.'+
-   (lineJob?' Includes one neighboring trace per side in the sample buffer.':'')+' Excludes source, previous result and workspace.'
+   (volumeJob?' Each '+plan.tileRows+' × '+plan.tileCols+' tile includes an extra bin on all sides.':
+    lineJob?' Includes one neighboring trace per side in the sample buffer.':'')+' Excludes source, previous result, margins and workspace.'
  }
  $('floorField').hidden=kind<5||kind>6
  $('spectralHelp').textContent=kind===13?
@@ -1331,32 +1349,75 @@ async function computeRMS(values,n,radius,progress,minValid=0){
 }
 // One worker owns the pending output. Each message returns the same input
 // storage for reuse. A line tile has one extra trace at either end.
-function startTraceBatches({data}){
+async function startTraceBatches({data}){
  try{
-  const {n,total,dt,opt}=data,plan=opt.batch
+  const {n,total,dt,opt,percentile}=data,plan=opt.batch
   const result=new Float32Array(total)
-  const scratch=opt.line?null:analyticWorkspace(n)
-  if(opt.line)result.fill(NaN)
+  const scratch=plan.indexBytes?null:analyticWorkspace(n)
+  if(plan.indexBytes)result.fill(NaN)
+  if(opt.margins)opt.margin=await readMargins(opt.margins,opt.width,n,total/n)
   const positions=plan.positions??total/n
-  let done=0
+  let done=0,ordinal=0
   function batch({data:{buffer,indices}}){
    try{
-    const length=Math.min(plan.traces,positions-done)
+    const tile=plan.tileRows?volumeTile(plan,ordinal++):null
+    const length=tile?tile.rows*tile.cols:Math.min(plan.traces,positions-done)
     if(length<=0||buffer.byteLength!==plan.bufferBytes)throw Error('Incomplete trace batch.')
-    if(opt.line){
+    if(plan.indexBytes){
      if(indices.byteLength!==plan.indexBytes)throw Error('Missing trace positions.')
-     windowAttribute(buffer,n,opt,{result,indices,first:done,length})
+     windowAttribute(buffer,n,opt,{result,indices,first:done,length,tile,traceCount:total/n})
     }else{
      analyticVolume(buffer.subarray(0,length*n),n,dt,opt,null,result.subarray(done*n,(done+length)*n),scratch)
     }
     done+=length
-    if(done===positions)postMessage({result,engine:'CPU'},[result.buffer])
-    else postMessage({buffer,indices,done},indices?[buffer.buffer,indices.buffer]:[buffer.buffer])
+    if(done===positions){
+     const transfer=[result.buffer],margin=opt.margin
+     if(margin)transfer.push(margin.samples.buffer)
+     const threshold=opt.attr===5?180:percentClip(result,percentile)
+     postMessage({result,engine:'CPU',margin,threshold},transfer)
+    }else postMessage({buffer,indices,done},indices?[buffer.buffer,indices.buffer]:[buffer.buffer])
    }catch(error){postMessage({failure:error.message})}
   }
   onmessage=batch
   batch({data})
  }catch(error){postMessage({failure:error.message})}
+}
+// Include a one-bin ring, even when a single 3 × 3 aperture exceeds 2 MiB.
+// Use the spare capacity along the longer axis on narrow grids.
+function volumeBatchPlan(d,grid,width,marginBytes=0){
+ const height=grid.length/width,bytes=d.n*4,capacity=Math.max(9,Math.floor(2**21/bytes))
+ const side=Math.floor(Math.sqrt(capacity))-2
+ const tileCols=Math.min(width,Math.floor(capacity/(Math.min(height,side)+2))-2)
+ const tileRows=Math.min(height,Math.floor(capacity/(tileCols+2))-2)
+ const slots=(tileCols+2)*(tileRows+2)
+ return {width,height,tileCols,tileRows,traces:tileCols*tileRows,positions:grid.length,unit:'bins',
+  batches:Math.ceil(width/tileCols)*Math.ceil(height/tileRows),neighborsPerSide:1,
+  bufferBytes:slots*bytes,indexBytes:slots*4,marginBytes,resultBytes:d.count*bytes}
+}
+function volumeTile(plan,i){
+ const {width,height,tileCols,tileRows}=plan,across=Math.ceil(width/tileCols)
+ const x=i%across*tileCols,y=Math.floor(i/across)*tileRows
+ return {x,y,cols:Math.min(tileCols,width-x),rows:Math.min(tileRows,height-y),pitch:tileCols+2}
+}
+function fillVolumeTile(tile,buffer,indices,d,opt){
+ const {grid,width,batch}=opt
+ for(let dy=-1;dy<=tile.rows;dy++){
+  const y=tile.y+dy
+  for(let dx=-1;dx<=tile.cols;dx++){
+   const x=tile.x+dx,slot=(dy+1)*tile.pitch+dx+1
+   indices[slot]=-1
+   if(x<0||x>=width)continue
+   if(y<0||y>=batch.height){
+    // Source rows retain file order, including descending crosslines.
+    const m=opt.margins,row=m&&adjoiningRow(m,y<0)
+    if(row!=null)indices[slot]=d.count+m.rows.indexOf(row)*width+grid[x]%width
+    continue
+   }
+   const id=grid[y*width+x]
+   indices[slot]=id
+   if(id>=0)buffer.set(d.values.subarray(id*d.n,(id+1)*d.n),slot*d.n)
+  }
+ }
 }
 function traceBatchPlan(d,line=false,grid=null){
  const bytesPerTrace=d.n*Float32Array.BYTES_PER_ELEMENT
@@ -1369,12 +1430,12 @@ function traceBatchPlan(d,line=false,grid=null){
 function batchMemory(bytes){
  return bytes>=1048576?(bytes/1048576).toFixed(2)+' MiB':Math.ceil(bytes/1024)+' KiB'
 }
-function submitTraceBatches(worker,d,dt,opt,fail){
+function submitTraceBatches(worker,d,dt,opt,fail,percentile){
  const plan=opt.batch,source=d.values,positions=plan.positions??d.count
  if(source.length!==d.n*d.count)throw Error('The loaded sample count changed.')
  const meter=$('batchProgress'),pause=$('pauseProcessing'),counter=$('batchCount')
  const format=x=>x.toLocaleString('en-US')
- let done=0,paused=false,waiting=null
+ let done=0,paused=false,waiting=null,ordinal=0,expected=0
  function status(){
   const state=paused?(waiting?'Paused':'Pausing'):'CPU'
   if($('batchState').textContent!==state)$('batchState').textContent=state
@@ -1382,12 +1443,16 @@ function submitTraceBatches(worker,d,dt,opt,fail){
   counter.textContent=format(done)+' / '+format(positions)+' '+(plan.unit||'traces')
   $('batchPercent').textContent=Math.floor(100*done/positions)+'%'
   pause.textContent=paused?'Resume':'Pause'
-  pause.disabled=done+plan.traces>=positions&&!waiting
+  pause.disabled=expected>=positions&&!waiting
  }
  function send({buffer,indices}){
   if(worker!==processor)return
   if(d!==D||d.values!==source)return fail('Survey changed.')
-  if(indices){
+  if(plan.tileRows){
+   const tile=volumeTile(plan,ordinal++)
+   expected=done+tile.rows*tile.cols
+   fillVolumeTile(tile,buffer,indices,d,opt)
+  }else if(indices){
    // Missing slots keep their position. The worker checks all three IDs
    // before reading samples, so stale storage cannot fill a gap.
    for(let i=0;i<indices.length;i++){
@@ -1400,12 +1465,13 @@ function submitTraceBatches(worker,d,dt,opt,fail){
    const start=done*d.n
    buffer.set(source.subarray(start,start+buffer.length))
   }
+  if(!plan.tileRows)expected=Math.min(positions,done+plan.traces)
   const message={buffer,indices}
-  if(!done)Object.assign(message,{n:d.n,total:source.length,dt,opt:{...opt,grid:null}})
+  if(!done)Object.assign(message,{n:d.n,total:source.length,dt,percentile,opt:{...opt,grid:null}})
   worker.postMessage(message,indices?[buffer.buffer,indices.buffer]:[buffer.buffer])
  }
  function advance(data){
-  if(data.done!==done+plan.traces||data.buffer.byteLength!==plan.bufferBytes||
+  if(data.done!==expected||data.buffer.byteLength!==plan.bufferBytes||
      data.indices?.byteLength!==plan.indexBytes)return fail('Unexpected trace batch.')
   done=data.done
   if(paused)waiting=data
@@ -1421,13 +1487,13 @@ function submitTraceBatches(worker,d,dt,opt,fail){
   }
   status()
  }
- $('batchLabel').textContent=attributeNames[opt.line?(opt.discontinuity?19:17):opt.attr]
+ $('batchLabel').textContent=attributeNames[opt.line?(opt.discontinuity?19:17):opt.discontinuity?18:opt.attr]
  pause.hidden=plan.batches===1
  meter.max=positions
  meter.setAttribute('aria-label','Completed '+(plan.unit||'traces'))
  $('batchMonitor').hidden=false
  status()
- send({buffer:new Float32Array(plan.bufferBytes/4),indices:opt.line?new Int32Array(plan.traces+2):null})
+ send({buffer:new Float32Array(plan.bufferBytes/4),indices:plan.indexBytes?new Int32Array(plan.indexBytes/4):null})
  return advance
 }
 async function runTransform({data}){
@@ -1756,6 +1822,80 @@ function previewLine(){
  })
  plot.resize.observe(plot)
  draw()
+}
+// Inspect original samples at a fixed survey bin. Moving the preview sample
+// must not change the linked cursor, selected trace or processed layer.
+function previewVolume(){
+ const selected=num('attr'),panel=$('volumePreview')
+ panel.hidden=!volume||selected!==11&&selected!==18
+ if(panel.hidden)return
+ const grid=$('volumeWaves'),field=$('volumeSample'),caption=$('volumeCaption')
+ grid.replaceChildren()
+ $('volumeExtent').textContent=''
+ const note=message=>{caption.textContent=message}
+ const z=field.valueAsNumber,r=$('windowRadius').valueAsNumber,pct=gateCoverage()
+ const minimum=$('minBins').valueAsNumber,n=D.n
+ if(!Number.isInteger(z)||z<0||z>=n)return note('Enter a sample from 0 to '+(n-1)+'.')
+ if(timingIssue||D.variable||!regularLine(X)||!regularLine(Y))return note('Check grid spacing and sampling before processing.')
+ if(!gateSpec()||pct===null||!Number.isInteger(minimum)||minimum<2||minimum>9)return note('Check the analysis window settings.')
+ const start=Math.max(0,z-r),end=Math.min(n-1,z+r),length=end-start+1
+ if(length>65536)return note('Preview supports gates up to 65,536 samples.')
+ const margins=$('useMargins')?.checked&&inlineMargins(D)
+ if(margins&&(A===0&&adjoiningRow(margins,true)!=null||A===Y.length-1&&adjoiningRow(margins,false)!=null))
+  return note('Adjacent source inlines are read on Apply. Inspect this edge in the linked result.')
+ const cells=[],lo=Math.max(0,z-20),hi=Math.min(n-1,z+20)
+ let peak=0
+ for(let y=A-1;y<=A+1;y++)for(let x=B-1;x<=B+1;x++){
+  const j=x<0||x>=X.length||y<0||y>=Y.length?-1:at(x,y)
+  const t=j>=0?D.values.subarray(j*n,(j+1)*n):null
+  cells.push(t)
+  if(t)for(let k=lo;k<=hi;k++)if(Number.isFinite(t[k]))peak=Math.max(peak,Math.abs(t[k]))
+ }
+ const table=document.createElement('table')
+ table.setAttribute('aria-label','Original waveforms by inline and crossline, common amplitude scale')
+ const header=table.insertRow()
+ header.insertCell().textContent='IL / XL'
+ for(let x=B-1;x<=B+1;x++)header.insertCell().textContent=X[x]??'—'
+ const px=k=>100*(k-lo+.5)/(hi-lo+1)
+ const first=px(Math.max(start,lo)-.5),last=px(Math.min(end,hi)+.5)
+ for(let y=0;y<3;y++){
+  const row=table.insertRow()
+  row.insertCell().textContent=Y[A+y-1]??'—'
+  for(let x=0;x<3;x++){
+   const cell=row.insertCell(),t=cells[3*y+x]
+   if(!t){cell.textContent='—';continue}
+   if(x===1&&y===1)cell.className='centerBin'
+   let path='',pen='M'
+   for(let k=lo;k<=hi;k++){
+    if(!Number.isFinite(t[k])){pen='M';continue}
+    path+=pen+px(k).toFixed(2)+' '+(10-9*t[k]/(peak||1)).toFixed(2)
+    if(pen==='M'&&(k===hi||!Number.isFinite(t[k+1])))path+='h.8'
+    pen='L'
+   }
+   cell.title='Trace '+sourceId(at(B+x-1,A+y-1))+' · Sample '+z+' · '+(Number.isFinite(t[z])?t[z].toPrecision(6):'Missing')
+   cell.innerHTML=`<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
+    <rect x="${first}" width="${last-first}" height="20" fill="var(--a)" opacity=".16"/>
+    <path d="M0 10H100 M${px(z)} 0V20" stroke="var(--mut)" stroke-width=".5" vector-effect="non-scaling-stroke"/>
+    <path d="${path}" fill="none" stroke="currentColor" stroke-width="${cell.className?2:1.2}" vector-effect="non-scaling-stroke"/></svg>`
+  }
+ }
+ grid.append(table)
+ const occupied=cells.filter(Boolean),bins=occupied.length
+ let complete=0,power=0,stack=0
+ for(let k=start;k<=end;k++){
+  let sum=0,sq=0
+  for(const t of occupied){sum+=t[k];sq+=t[k]*t[k]}
+  if(!bins||!Number.isFinite(sq))continue
+  complete++;power+=bins*sq;stack+=sum*sum
+ }
+ const required=Math.max(1,Math.ceil(pct*length/100)),s=Math.max(0,Math.min(1,stack/power))
+ const result=!cells[4]?'Missing bin':bins<minimum?'Below minimum bins':!Number.isFinite(cells[4][z])?'Missing center':
+  complete<required?'Low coverage':!power?'Zero energy':(selected===18?1-s:s).toFixed(6)
+ const axis=gateAxis(),coordinate=k=>axis?+((D.depthOrigin??originTime)+k*axis.step).toPrecision(9):k
+ const position=axis?coordinate(z)+' '+axis.unit:'Sample '+z
+ $('volumeExtent').textContent=coordinate(lo)+'–'+coordinate(hi)+' '+(axis?.unit||'samples')
+ note(position+' · Gate '+start+'–'+end+' · Bins '+bins+'/9 · Complete '+complete+'/'+length+
+  ' · Result '+result+(start<lo||end>hi?' · Gate extends beyond plot':''))
 }
 function regularLine(axis){
  return axis.every((v,i)=>i<2||Math.abs(v-axis[i-1]-(axis[1]-axis[0]))<1e-6)
@@ -2193,6 +2333,9 @@ function processPanel(attributes=false,preferred=null){
  <canvas id=gainPlot width=1180 height=246 tabindex=0 title="Click or use ← → to inspect a gate" aria-describedby=gainCaption aria-label="Input and AGC. Use left and right arrows to inspect samples."></canvas>
  <small id=gainCaption aria-live=polite></small></div>
  <label id=confirmLine hidden><input id=lineOrdered type=checkbox> I verified one ordered poststack line with uniform trace spacing.</label>
+ <div id=volumePreview hidden>
+ <div id=volumeHead><strong>3 × 3 traces · Shared scale</strong><span id=volumeExtent></span><label>Sample <input id=volumeSample type=number min=0 max=${D.n-1} step=1 value=${Math.max(0,Math.min(D.n-1,Z||0))}></label></div>
+ <div id=volumeWaves></div><output id=volumeCaption aria-live=polite></output></div>
  <div id=linePreview hidden>
  <div id=lineHead><strong id=lineTitle></strong><label>Sample <input id=lineSample type=number min=0 max=${D.n-1} step=1 value=${Math.max(0,Math.min(D.n-1,Z||0))}></label></div>
  <canvas id=linePlot tabindex=0 aria-label="Three original traces and attribute. Click or use arrow keys to inspect a sample." aria-describedby=lineCaption></canvas>
@@ -2255,8 +2398,9 @@ function processPanel(attributes=false,preferred=null){
  $('gateSpan').oninput=()=>editGate(true)
  editGate()
  $('minBins').oninput=()=>{if($('warning').textContent===binError&&$('minBins').validity.valid)warn('')}
- $('windowTools').oninput=()=>{previewGain();previewLine()}
- if($('useMargins'))$('useMargins').onchange=()=>showAperture(num('attr'))
+ $('volumeSample').oninput=previewVolume
+ $('windowTools').oninput=()=>{previewGain();previewLine();previewVolume()}
+ if($('useMargins'))$('useMargins').onchange=()=>{showAperture(num('attr'));previewVolume()}
  attributeControls();bindMethodBrowser();bindProcessingPresets()
 }
 function percentClip(arr,p){
@@ -2565,9 +2709,10 @@ function applyProcess(){
  const {dt,opt,p,selected}=plan
  const d=D,source=d.values,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
- const batched=opt.line||selected>=3&&selected<=6
- if(batched)opt.batch=traceBatchPlan(d,opt.line,opt.grid)
- const kernels=batched?[startTraceBatches,analyticWorkspace,analyticVolume]:
+ const batched=opt.attr===11||selected>=3&&selected<=6
+ if(batched)opt.batch=opt.attr===11&&!opt.line?volumeBatchPlan(d,opt.grid,opt.width,opt.margins?.bytes):
+  traceBatchPlan(d,opt.line,opt.grid)
+ const kernels=batched?[startTraceBatches,volumeTile,readMargins,percentClip,analyticWorkspace,analyticVolume]:
   [readMargins,computeRMS,runTransform,slopeVolume,spectralVolume,transform]
  const code=[fft,semblanceBins,windowAttribute,filterWeights,...kernels].join('\n')
  const url=URL.createObjectURL(new Blob([code,batched?'\nonmessage=startTraceBatches':'\nonmessage=runTransform']))
@@ -2592,7 +2737,7 @@ function applyProcess(){
   stopProcessor()
   if(!backup)originalClip=clip
   processed=backup=data.result
-  newClip=clip=[5,13].includes(opt.attr)?180:percentClip(processed,p)
+  newClip=clip=batched?data.threshold:opt.attr===13?180:percentClip(processed,p)
   recordResult(selected,opt,dt,data.engine,newClip)
   if(opt.attr===14&&opt.margins){
    slopeMargins.set(processed,opt.margins.rows.map(marginLabel))
@@ -2606,7 +2751,7 @@ function applyProcess(){
  worker.onerror=e=>fail(e.message)
  worker.onmessageerror=()=>fail('Worker transfer failed.')
  try{
-  if(batched)advance=submitTraceBatches(worker,d,dt,opt,fail)
+  if(batched)advance=submitTraceBatches(worker,d,dt,opt,fail,p)
   else worker.postMessage([d.values,d.n,dt,opt])
  }catch(error){fail(error.message);return warn(error.message)}
  closeLab()
@@ -2884,7 +3029,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.48.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.49.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -4161,7 +4306,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.48.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.49.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -4612,7 +4757,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.48.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.49.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

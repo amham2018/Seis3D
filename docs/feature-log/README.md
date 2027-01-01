@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2027-01-01 | [4.49.0 PDF](4.49.0.pdf) | Inspect nine waveforms, process 3D structural attributes in tiles and verify coverage |
 | 2027-01-01 | [4.48.0 PDF](4.48.0.pdf) | Preview three traces, check coverage and pause line semblance or discontinuity processing |
 | 2027-01-01 | [4.47.0 PDF](4.47.0.pdf) | Check memory, pause or cancel analytic processing and verify the final trace batches |
 | 2026-12-31 | [4.46.0 PDF](4.46.0.pdf) | Inspect the analytic trace, mask weak phase and frequency samples, and export calibrated 2D or 3D displays |
