@@ -249,3 +249,7 @@ Run `test_delta.py` with the base viewer URL. On a desktop Chromium profile, ver
 ## 4.46.0 · Analytic signal
 
 Run `test_analytic.py` against the viewer URL. Check the preview offline in both themes at 1200 × 760 and 1440 × 900. Compare 2D and 3D worker results with an independent two-sided NumPy Hilbert multiplier. Require identical missing masks and ≤0.00002 absolute error in quadrature, envelope, wrapped degrees and Hz. Fixtures cover a 93.75 Hz tone sampled at 250 Hz, gapped chirp, dead trace, Nyquist alternation, weak envelope, isolated samples and short runs. Check the keyed PNG download, QC units, fixed scale, floor and comparison with the original. Use `test_presets.py` for floor persistence, `test_filter.py` for the shared filter response and `test_structure_scale.py` for fixed structural color and export checks.
+
+## 4.47.0 · Whole-trace batches
+
+Run `test_analytic.py` with the default viewer URL. Check progress, pause, resume and cancel offline on Pelican Delta. Verify that an interrupted replacement preserves the previous layer, cursor, clip and source array. The 2D phase line ends with a single trace in its second batch. The 3D frequency cube crosses two boundaries inside inlines. Compare every sample and missing mask to the NumPy reference, including gaps on either side of each boundary, with the 4.46.0 tolerances. Verify the 2 MiB buffer, larger single-trace exception and QC JSON. Use `test_filter.py` and `test_workbench.py` on the compact demo to check the shared worker path.

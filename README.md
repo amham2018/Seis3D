@@ -1,8 +1,18 @@
-# Seis3D 4.46.0 · Survey workstation
+# Seis3D 4.47.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.47.0 · Analytic processing in batches
+
+[Illustrated guide](docs/feature-log/4.47.0.pdf) · [Try Pelican Delta](https://amham2018.github.io/Seis3D/#delta)
+
+Choose **Process → Attributes** and select Hilbert, Envelope, Instantaneous phase or Instantaneous frequency. The header gives the batch count, reusable input buffer size and full result size. The CPU worker receives up to 2 MiB of whole traces at a time, or one trace if it is larger. Pelican Delta uses 86 batches, up to 910 traces each.
+
+After **Apply**, use the status bar to follow completed traces. **Pause** stops after the current batch. **Resume** continues in the same session. **Cancel processing** discards partial work and keeps the previous layer. Pause is unavailable during the last batch. **QC → Result QC → Save QC JSON** records buffer and output sizes under `parameters.batch`.
+
+Allow memory for the original data, existing and pending results, processing workspace and browser overhead. Pausing keeps these allocations. Load a smaller region if necessary. Other processing methods retain their existing memory requirements.
 
 ## 4.46.0 · Analytic signal attributes
 

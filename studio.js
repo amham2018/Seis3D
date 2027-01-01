@@ -526,6 +526,7 @@ function recordResult(selected,opt,dt,engine,threshold){
  }
  if(selected<7)parameters.intervalMs=opt.intervalKnown?dt:null
  if(selected>=3&&selected<=6){
+  parameters.batch=opt.batch
   parameters.fft='Independent finite runs, zero padded to next power of two'
   if(selected>=5){
    parameters.phaseFloorPercent=opt.phaseFloor
@@ -691,6 +692,10 @@ async function resultPanel(){
  const {traces,samplesPerTrace,vertical}=method.scope
  $('resultMethod').textContent=processLabel+' · '+count(traces)+' traces × '+count(samplesPerTrace)+' samples · Step '+vertical.step+' '+vertical.unit
  if(method.parameters.fft)$('resultMethod').textContent+=' · Independent finite runs'
+ if(method.parameters.batch){
+  const {batches,bufferBytes}=method.parameters.batch
+  $('resultMethod').textContent+=' · '+count(batches)+' CPU '+(batches===1?'batch':'batches')+' · '+analyticMemory(bufferBytes)+' input buffer'
+ }
  if(method.parameters.phaseFloorPercent!=null)$('resultMethod').textContent+=' · Floor '+method.parameters.phaseFloorPercent+'% of run peak'
  const {adjacentInlines,usedInlines}=method.parameters
  if(adjacentInlines)$('resultMethod').textContent+=' · Adjacent IL '+(usedInlines.length?usedInlines.join(', '):'excluded ('+adjacentInlines.join(', ')+')')
@@ -708,7 +713,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.46.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.47.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -1081,6 +1086,12 @@ function attributeControls(){
  if(kind>=14)$('slopeAxis').textContent='Positive slope means later samples toward increasing '+(kind===14?'inline':'crossline')+' numbers.'
  $('clipTools').hidden=kind===13||kind===5
  $('analyticTools').hidden=kind<3||kind>6
+ $('batchPlan').hidden=$('analyticTools').hidden
+ if(!$('batchPlan').hidden){
+  const {traces,batches,bufferBytes,resultBytes}=analyticBatchPlan(D)
+  $('batchPlan').textContent='CPU · '+batches.toLocaleString('en-US')+(batches===1?' batch':' batches')+' · '+analyticMemory(bufferBytes)+' buffer · '+analyticMemory(resultBytes)+' result'
+  $('batchPlan').title='Up to '+traces.toLocaleString('en-US')+' whole traces per batch. Excludes source, previous result, FFT and temporary storage.'
+ }
  $('floorField').hidden=kind<5||kind>6
  $('spectralHelp').textContent=kind===13?
   'Cosine phase at the center sample (±180°). Incomplete windows, gaps and weak coefficients are blank. The magnitude must exceed 0.1% of the Hann-weighted absolute sum.':
@@ -1110,15 +1121,16 @@ function filterWeights(size,dt,opt){
  }
  return weights
 }
+function analyticWorkspace(n){
+ const size=2**Math.ceil(Math.log2(n))
+ return {real:new Float64Array(size),imag:new Float64Array(size),weights:new Map()}
+}
 // Analytic signal on each contiguous run. Never bridge nulls in the FFT or phase derivative.
-function analyticVolume(values,n,dt,opt,detail=null,progress=null){
- const size=2**Math.ceil(Math.log2(n)),real=new Float64Array(size),imag=new Float64Array(size)
- const out=new Float32Array(values.length).fill(NaN),weights=new Map()
+function analyticVolume(values,n,dt,opt,detail=null,out=new Float32Array(values.length),scratch=analyticWorkspace(n)){
+ const {real,imag,weights}=scratch
+ out.fill(NaN)
  const theta=opt.phase*Math.PI/180,c=Math.cos(theta),s=Math.sin(theta),turn=2*Math.PI
- let reported=0
  for(let base=0;base<values.length;base+=n){
-  const percent=Math.floor(100*base/values.length)
-  if(progress&&percent>=reported+5){progress(percent);reported=percent}
   let power=0,count=0,start=base
   while(start<base+n){
    if(!Number.isFinite(values[start])){start++;continue}
@@ -1180,11 +1192,11 @@ function analyticVolume(values,n,dt,opt,detail=null,progress=null){
  }
  return out
 }
-function transform(values,n,dt,opt,progress){
+function transform(values,n,dt,opt){
  if(opt.attr>=14)return slopeVolume(values,n,opt)
  if(opt.attr>=12)return spectralVolume(values,n,opt)
  if(opt.attr>=7)return windowAttribute(values,n,opt)
- if(opt.attr>=3)return analyticVolume(values,n,dt,opt,null,progress)
+ if(opt.attr>=3)return analyticVolume(values,n,dt,opt)
  const out=new Float32Array(values.length),size=2**Math.ceil(Math.log2(n)),r=new Float64Array(size),im=new Float64Array(size),power=new Float64Array(n+1)
  // Reuse frequency weights across all traces in this worker job.
  const weights=filterWeights(size,dt,opt)
@@ -1303,6 +1315,83 @@ async function computeRMS(values,n,radius,progress,minValid=0){
   return {result,engine}
  }finally{device.destroy()}
 }
+// One job owns one worker. Only complete traces cross the boundary.
+// Recycle the input buffer and write each result directly into its final slice.
+function startAnalytic({data}){
+ try{
+  const {n,total,dt,opt}=data
+  const result=new Float32Array(total),scratch=analyticWorkspace(n)
+  let offset=0
+  function batch({data:{buffer}}){
+   try{
+    const length=Math.min(buffer.length,total-offset)
+    if(!length||length%n)throw Error('Incomplete analytic trace batch.')
+    const end=offset+length
+    analyticVolume(buffer.subarray(0,length),n,dt,opt,null,result.subarray(offset,end),scratch)
+    offset=end
+    if(end===total)postMessage({result,engine:'CPU'},[result.buffer])
+    else postMessage({buffer,done:end/n},[buffer.buffer])
+   }catch(error){postMessage({failure:error.message})}
+  }
+  onmessage=batch
+  batch({data})
+ }catch(error){postMessage({failure:error.message})}
+}
+function analyticBatchPlan(d){
+ const bytesPerTrace=d.n*Float32Array.BYTES_PER_ELEMENT
+ const traces=Math.min(d.count,Math.max(1,Math.floor(2**21/bytesPerTrace)))
+ return {traces,batches:Math.ceil(d.count/traces),bufferBytes:traces*bytesPerTrace,resultBytes:d.count*bytesPerTrace}
+}
+function analyticMemory(bytes){
+ return bytes>=1048576?(bytes/1048576).toFixed(2)+' MiB':Math.ceil(bytes/1024)+' KiB'
+}
+function submitAnalytic(worker,d,dt,opt,fail){
+ const plan=opt.batch,source=d.values
+ if(source.length!==d.n*d.count)throw Error('The loaded sample count changed.')
+ const meter=$('batchProgress'),pause=$('pauseProcessing'),counter=$('batchCount')
+ const format=x=>x.toLocaleString('en-US')
+ let done=0,paused=false,waiting=null
+ function status(){
+  const state=paused?(waiting?'Paused':'Pausing'):'CPU'
+  if($('batchState').textContent!==state)$('batchState').textContent=state
+  meter.value=done
+  counter.textContent=format(done)+' / '+format(d.count)+' traces'
+  $('batchPercent').textContent=Math.floor(100*done/d.count)+'%'
+  pause.textContent=paused?'Resume':'Pause'
+  pause.disabled=done+plan.traces>=d.count&&!waiting
+ }
+ function send(buffer){
+  if(worker!==processor)return
+  if(d!==D||d.values!==source)return fail('Survey changed.')
+  const start=done*d.n
+  buffer.set(source.subarray(start,start+buffer.length))
+  const message=done?{buffer}:{buffer,n:d.n,total:source.length,dt,opt}
+  worker.postMessage(message,[buffer.buffer])
+ }
+ function advance(data){
+  if(data.done!==done+plan.traces||data.buffer.byteLength!==plan.bufferBytes)return fail('Unexpected analytic batch.')
+  done=data.done
+  if(paused)waiting=data.buffer
+  else send(data.buffer)
+  status()
+ }
+ pause.onclick=()=>{
+  paused=!paused
+  if(!paused&&waiting){
+   const buffer=waiting
+   waiting=null
+   try{send(buffer)}catch(error){fail(error.message);return}
+  }
+  status()
+ }
+ $('batchLabel').textContent=attributeNames[opt.attr]
+ pause.hidden=plan.batches===1
+ meter.max=d.count
+ $('batchMonitor').hidden=false
+ status()
+ send(new Float32Array(plan.traces*d.n))
+ return advance
+}
 async function runTransform({data}){
  try{
   const [values,n,dt,opt]=data
@@ -1317,7 +1406,7 @@ async function runTransform({data}){
    }
   }
   if(opt.margins)opt.margin=await readMargins(opt.margins,opt.width,n,values.length/n)
-  if(!result)result=transform(values,n,dt,opt,percent=>postMessage({percent}))
+  if(!result)result=transform(values,n,dt,opt)
   if(opt.attr===14)delete opt.margin
   const transfer=[result.buffer]
   if(opt.margin)transfer.push(opt.margin.samples.buffer)
@@ -1327,6 +1416,8 @@ async function runTransform({data}){
 function stopProcessor(){
  processor?.terminate()
  processor=null
+ $('batchMonitor').hidden=true
+ $('pauseProcessing').onclick=null
  $('cancelProcessing').hidden=true
 }
 let processor=null,originalClip=1,newClip=1
@@ -1935,7 +2026,7 @@ function processPanel(attributes=false,preferred=null){
  const methods=methodGroups,labels=methodLabels
  const margins=inlineMargins(D)
  panel(attributes?'Generate attributes':'Trace processing',`
- <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window</div>
+ <div class=scopeLine><strong>${D.count.toLocaleString('en-US')} traces</strong> Original samples · Entire loaded window<span hidden id=batchPlan></span></div>
  <div id=analysisDesk><div id=methodBrowser>
  <label><input id=methodSearch type=search placeholder="Find method   Ctrl+F" aria-label="Find processing method" aria-keyshortcuts="Control+f" aria-controls=methodList autocomplete=off></label>
  <span id=methodCount role=status></span><nav id=methodList aria-label="Processing methods">
@@ -2324,17 +2415,31 @@ function applyProcess(){
  const plan=processingPlan()
  if(!plan)return
  const {dt,opt,p,selected}=plan
- const d=D,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
+ const d=D,source=d.values,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
- const code=[readMargins,computeRMS,runTransform,slopeVolume,spectralVolume,fft,semblanceBins,windowAttribute,filterWeights,analyticVolume,transform].join('\n')
- const url=URL.createObjectURL(new Blob([code,'\nonmessage=runTransform']))
+ const analytic=selected>=3&&selected<=6
+ if(analytic)opt.batch=analyticBatchPlan(d)
+ const kernels=analytic?[startAnalytic,analyticWorkspace,analyticVolume]:
+  [readMargins,computeRMS,runTransform,slopeVolume,spectralVolume,transform]
+ const code=[fft,semblanceBins,windowAttribute,filterWeights,...kernels].join('\n')
+ const url=URL.createObjectURL(new Blob([code,analytic?'\nonmessage=startAnalytic':'\nonmessage=runTransform']))
  const worker=processor=new Worker(url)
  URL.revokeObjectURL(url)
- let fallback=''
+ let fallback='',advance
+ function fail(message){
+  if(worker!==processor)return
+  stopProcessor();say('Processing stopped · '+message)
+ }
  worker.onmessage=({data})=>{
-  if(worker!==processor||D!==d)return
-  if(data.failure!=null){stopProcessor();return say('Processing stopped · '+data.failure)}
-  if(data.percent!=null)return say((opt.webgpu?'WebGPU RMS':'CPU · '+attributeNames[selected])+' · '+data.percent+'%')
+  if(worker!==processor)return
+  if(D!==d||source!==d.values)return fail('Survey changed.')
+  if(data.failure!=null)return fail(data.failure)
+  if(analytic&&data.buffer){
+   try{advance(data)}catch(error){fail(error.message)}
+   return
+  }
+  if(analytic&&data.result?.length!==d.count*d.n)return fail('Incomplete result.')
+  if(data.percent!=null)return say('WebGPU RMS · '+data.percent+'%')
   if(data.fallback!=null){fallback=data.fallback;return say('Retrying on CPU · '+fallback)}
   stopProcessor()
   if(!backup)originalClip=clip
@@ -2350,10 +2455,15 @@ function applyProcess(){
   spatialResult=!!opt.grid;summary();paint()
   say(data.engine+' complete'+(fallback?' · '+fallback:'')+' · B toggles original')
  }
- worker.onerror=e=>{if(processor===worker){stopProcessor();say(e.message)}}
- worker.postMessage([D.values,D.n,dt,opt]);closeLab()
+ worker.onerror=e=>fail(e.message)
+ worker.onmessageerror=()=>fail('Worker transfer failed.')
+ try{
+  if(analytic)advance=submitAnalytic(worker,d,dt,opt,fail)
+  else worker.postMessage([d.values,d.n,dt,opt])
+ }catch(error){fail(error.message);return warn(error.message)}
+ closeLab()
  $('cancelProcessing').hidden=false
- say(opt.webgpu?'Checking WebGPU…':'Processing traces…')
+ say(analytic?'':opt.webgpu?'Checking WebGPU…':'Processing traces…')
 }
 function toggleProcess(){
  if(!backup)return warn('Apply processing first')
@@ -2626,7 +2736,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.46.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.47.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -3903,7 +4013,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.46.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.47.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -4354,7 +4464,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.46.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.47.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

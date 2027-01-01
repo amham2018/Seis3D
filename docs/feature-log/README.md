@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2027-01-01 | [4.47.0 PDF](4.47.0.pdf) | Check memory, pause or cancel analytic processing and verify the final trace batches |
 | 2026-12-31 | [4.46.0 PDF](4.46.0.pdf) | Inspect the analytic trace, mask weak phase and frequency samples, and export calibrated 2D or 3D displays |
 | 2026-12-31 | [4.45.0 PDF](4.45.0.pdf) | Explore Pelican Delta, four interpretation targets and compact startup |
 | 2026-12-31 | [4.44.0 PDF](4.44.0.pdf) | Link four survey views, switch seismic rendering and pin processing methods |

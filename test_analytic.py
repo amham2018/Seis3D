@@ -1,4 +1,5 @@
 """Offline analytic trace preview and full worker output against independent FFTs."""
+import base64
 import io
 import json
 import os
@@ -42,6 +43,98 @@ def reference(data, kind, floor):
     return out
 
 
+def check_monitor(page):
+    ev=page.evaluate
+    assert ev("analyticBatchPlan({n:600000,count:2}).traces===1")
+    assert ev("analyticBatchPlan({n:256,count:2048}).batches===1")
+    if not ev('D.delta'):
+        return
+    page.set_viewport_size(dict(width=1440,height=900))
+    ev('setTheme(0);processPanel(true,6)')
+    assert '86 batches' in page.inner_text('#batchPlan')
+    page.fill('#phaseFloor','3')
+    page.mouse.move(1,1)
+    shot('plan')
+    page.click('button[onclick="applyProcess()"]')
+    page.wait_for_function('batchProgress.value>=910*10')
+    shot('running')
+    page.click('#pauseProcessing')
+    page.wait_for_function("batchMethod.textContent.startsWith('Paused')")
+    done=ev('batchProgress.value')
+    assert done%910==0 and done<77361
+    for width,height,theme in [(1440,900,8),(1200,760,0),(1200,760,8),(390,844,0)]:
+        page.set_viewport_size(dict(width=width,height=height))
+        ev(f'setTheme({theme})')
+        assert ev("""()=>{
+          const f=document.querySelector('footer')
+          return f.scrollWidth<=f.clientWidth+1&&pauseProcessing.textContent==='Resume'&&
+            cancelProcessing.getBoundingClientRect().right<=innerWidth
+        }""")
+        assert ev('batchProgress.value')==done
+        page.mouse.move(1,1)
+        shot(f'paused-{width}-{theme}')
+    page.set_viewport_size(dict(width=1440,height=900))
+    page.click('#pauseProcessing')
+    page.wait_for_function('n=>batchProgress.value>n',arg=done)
+    page.click('#cancelProcessing')
+    assert ev('!processor&&!processed&&!backup&&batchMonitor.hidden&&D.values.length===44559936')
+
+
+def check_batches(page,shape,kind):
+    # 2048 complete traces per 2 MiB. End on one trace or a partial inline.
+    n=shape[-1]
+    data=np.empty(shape,dtype='f4')
+    rows=data.reshape(-1,n)
+    t=np.arange(n)
+    rows[:]=np.cos(2*np.pi*t/8+np.arange(len(rows))[:,None]*.017)
+    for edge in range(2048,len(rows),2048):
+        rows[edge-1,85:96]=np.nan
+        rows[edge]=np.cos(2*np.pi*(.08*t+.00051*t*t))
+        rows[edge,120]=np.nan
+    rows[0]=0
+    buf=io.BytesIO()
+    np.save(buf,data)
+    name=f'boundary-{kind}.npy'
+    axes=dict(schema='seis3d.axes.v1',shape=shape,inline=[42,1],crossline=[20,1],vertical=[0,4,'ms'])
+    page.set_input_files('#file',[
+        dict(name=name,mimeType='application/octet-stream',buffer=buf.getvalue()),
+        dict(name=name+'.json',mimeType='application/json',buffer=json.dumps(axes).encode())])
+    page.wait_for_function('name=>D.name===name&&!D.preview',arg=name)
+    ev=page.evaluate
+    assert ev('volume')==(len(shape)==3)
+    ev('processPanel(true,4);applyProcess()')
+    page.wait_for_function('!processor&&!!processed')
+    ev('window.prior={layer:processed,source:D.values,clip,pipeline,A,B,Z}')
+    same="""processed===prior.layer&&backup===prior.layer&&D.values===prior.source&&
+      clip===prior.clip&&pipeline===prior.pipeline&&A===prior.A&&B===prior.B&&Z===prior.Z"""
+    for action in ['cancelProcessing','pauseProcessing']:
+        # Request pause immediately so even a fast worker must stop at the first boundary.
+        ev(f"processPanel(true,{kind});applyProcess();pauseProcessing.click()")
+        page.wait_for_function("batchMethod.textContent.startsWith('Paused')")
+        assert ev('batchProgress.value===2048&&'+same)
+        page.click('#'+action)
+        if action=='cancelProcessing':
+            assert ev('!processor&&batchMonitor.hidden&&'+same)
+    page.wait_for_function('!processor&&processed!==prior.layer')
+    assert ev('batchMonitor.hidden&&D.values===prior.source')
+    info=ev('resultMethods.get(processed).parameters.batch')
+    assert info==dict(traces=2048,batches=(len(rows)+2047)//2048,bufferBytes=2**21,resultBytes=data.nbytes)
+    encoded=ev("""async()=>{
+      const reader=new FileReader()
+      const ready=new Promise(resolve=>reader.onload=()=>resolve(reader.result.split(',')[1]))
+      reader.readAsDataURL(new Blob([processed]))
+      return ready
+    }""")
+    actual=np.frombuffer(base64.b64decode(encoded),dtype='f4').reshape(shape)
+    expected=reference(data,kind,1)
+    np.testing.assert_array_equal(np.isnan(actual),np.isnan(expected))
+    error=actual-expected
+    if kind==5:
+        error=(error+180)%360-180
+    assert np.nanmax(np.abs(error))<=2e-5
+    ev('delete window.prior;clearProcess()')
+
+
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=shutil.which('chromium'))
     page=browser.new_page()
@@ -80,6 +173,7 @@ with sync_playwright() as p:
         page.fill('#phaseFloor','100')
         assert 'floor' in page.inner_text('#filterStatus')
         ev('closeLab()')
+    check_monitor(page)
     for shape in [(6,256),(2,3,256)]:
         t=np.arange(256)
         data=np.empty(shape,dtype='f4')
@@ -140,11 +234,16 @@ with sync_playwright() as p:
                 page.click('#saveResult')
             report=json.loads(dl.value.path().read_text())
             assert 'Independent' in report['parameters']['fft']
+            assert report['parameters']['batch']==dict(
+                traces=6,batches=1,bufferBytes=data.nbytes,resultBytes=data.nbytes)
             if kind>=5:
                 assert report['display']['range']==[-bound,bound]
                 assert report['parameters']['phaseFloorPercent']==7
                 assert report['unit']==('degrees' if kind==5 else 'Hz')
             ev('closeLab();clearProcess()')
+    check_batches(page,(2049,256),5)
+    check_batches(page,(18,257,256),6)
+    print('Batch boundaries, partial tails, pause, resume and cancellation passed.')
     assert not errors,errors
     print('Offline 2D and 3D analytic signal, phase masks, centered Hz and result QC passed.')
     browser.close()
