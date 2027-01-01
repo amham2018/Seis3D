@@ -34,6 +34,7 @@ function prepare(d){
 function summary(){
  $('activeLayer').hidden=!backup
  $('inspectResult').hidden=!resultMethods.has(backup)
+ $('inspectGates').hidden=!volume||!gateFlags.has(backup)
  $('rawLayer').setAttribute('aria-pressed',!processed)
  $('resultLayer').setAttribute('aria-pressed',!!processed)
  $('layerInfo').textContent=backup?processLabel:''
@@ -520,6 +521,8 @@ const attributeNames=['Amplitude','Derivative','Integral','Hilbert','Envelope','
 let processLabel='',spatialResult=false
 // Keep the method with layer B across A/B toggles. Do not retain worker arrays or file handles.
 const resultMethods=new WeakMap()
+// Keep the packed mask out of JSON and release it with its layer.
+const gateFlags=new WeakMap()
 function recordResult(selected,opt,dt,engine,threshold){
  const parameters={}
  for(const key of ['radius','lag','bin','hz','requestedHz','binSpacingHz','minValid','minBins','gainLimit','agc','dc','rms','timeGain','low','high','notch','band','taper','phase']){
@@ -527,6 +530,7 @@ function recordResult(selected,opt,dt,engine,threshold){
  }
  if(selected<7)parameters.intervalMs=opt.intervalKnown?dt:null
  if(opt.batch)parameters.batch=opt.batch
+ if(opt.gateQC)parameters.gateQC=opt.gateQC
  if(opt.gainQC)parameters.gainQC=opt.gainQC
  if(opt.slopeQC){
   parameters.slopeQC=opt.slopeQC
@@ -699,13 +703,14 @@ async function resultPanel(){
  <div class=resultColumns><div><h3>Coverage</h3><dl id=resultCounts></dl></div><div><h3>Finite samples</h3><dl id=resultMoments></dl></div></div>
  <canvas hidden id=resultKey width=1280 height=156 style="width:100%;height:78px" aria-label="Layer B color scale"></canvas>
  <small id=resultKeyNote hidden>For a keyed PNG, show layer B in density or slice view without reference mixing.</small>
+ <div id=rmsSummary hidden><h3>RMS gates · All loaded traces</h3><p id=rmsTotals></p></div>
  <div id=gainSummary hidden><h3>Gain control</h3><p id=gainCounts></p></div>
  <p id=slopeCoverage hidden></p>
  <div id=slopeSummary hidden><h3>Rejected slope samples</h3><p id=slopeCounts></p></div>
  <div id=spectralSummary hidden><h3>Hann analysis</h3><p id=spectralCounts></p></div>
  <h3>Processing record</h3><p id=resultMethod></p>
  <small>All loaded traces before display gain and filtering by trace selection. Above clip counts values exceeding the processing clip in magnitude, independent of the visible scale. Blank samples include masked edges and undefined values.</small>
- </div></div><div class=actions><button onclick="closeLab()">Close</button><button hidden id=saveKeyed>Save keyed PNG</button><button class="primary push" disabled id=saveResult>Save QC JSON</button></div>`)
+ </div></div><div class=actions><button onclick="closeLab()">Close</button><button id=reviewGates hidden onclick="rmsPanel()">RMS gate map</button><button hidden id=saveKeyed>Save keyed PNG</button><button class="primary push" disabled id=saveResult>Save QC JSON</button></div>`)
  const status=$('scanResult')
  const current=()=>lab.open&&status.isConnected&&backup===result
  const display=structuralDisplay()
@@ -741,6 +746,13 @@ async function resultPanel(){
  })
  const {traces,samplesPerTrace,vertical}=method.scope
  $('resultMethod').textContent=processLabel+' · '+count(traces)+' traces × '+count(samplesPerTrace)+' samples · Step '+vertical.step+' '+vertical.unit
+ if(method.parameters.gateQC){
+  const q=method.parameters.gateQC
+  $('reviewGates').hidden=!volume||!gateFlags.has(result)
+  $('rmsSummary').hidden=false
+  $('rmsTotals').textContent=count(q.missing)+' missing centers · '+count(q.lowCoverage)+' below coverage'+
+   (method.parameters.gainQC?'':' · '+count(q.zero)+' zero RMS gates')
+ }
  if(method.parameters.gainQC){
   const {limitedSamples,limitedTraces,zeroRmsSamples}=method.parameters.gainQC
   $('gainSummary').hidden=false
@@ -789,7 +801,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.53.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.54.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -853,7 +865,7 @@ function semblanceBins(grid,width,cell,n,margin,line){
  }
  return offsets
 }
-function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,margin,line,discontinuity,agcMode,gainLimit,gainQC},batch=null){
+function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,margin,line,discontinuity,agcMode,gainLimit,gainQC,flags,gateQC},batch=null){
  const out=batch?batch.result:new Float32Array(values.length).fill(NaN)
  const span=2*radius+1
  const {top,bottom,count}=batch?.workspace||{
@@ -938,9 +950,19 @@ function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,m
     if(z>=n)break
     if(k)add(end+k-1)
     const total=count[k]+m
-    if(!total||!Number.isFinite(values[j*n+z]))continue
+    if(!total||!Number.isFinite(values[j*n+z])){
+     if(gateQC)gateQC.missing++
+     continue
+    }
     const length=1+Math.min(radius,z)+Math.min(radius,n-1-z)
-    if(total*100<length*minValid)continue
+    if(total*100<length*minValid){
+     if(flags){
+      const i=destination*n+z
+      flags[i>>>2]|=3<<((i&3)*2)
+      gateQC.lowCoverage++
+     }
+     continue
+    }
     const sum=top[k]+a,energy=bottom[k]+b
     let v
     switch(attr){
@@ -948,6 +970,12 @@ function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,m
       const local=Math.sqrt(energy/total),rms=Math.max(floor,local)
       // Count finite, accepted gates only. A zero-energy gate has no
       // defined amplification and always yields zero for a finite center.
+      if(flags&&(!local||local<floor)){
+       const i=destination*n+z
+       flags[i>>>2]|=(local?1:2)<<((i&3)*2)
+       if(local)gateQC.limited++
+       else gateQC.zero++
+      }
       if(gainQC){
        if(!local)gainQC.zeroRmsSamples++
        else if(local<floor){
@@ -1446,7 +1474,8 @@ function attributeControls(){
  if(!$('batchPlan').hidden){
   const plan=volumeJob?volumeBatchPlan(D,G,X.length):traceBatchPlan(D,lineJob,lineJob&&volume?G:null)
   const {traces,batches,bufferBytes,resultBytes,unit}=plan
-  $('batchPlan').textContent='CPU · '+batches.toLocaleString('en-US')+(volumeJob?(batches===1?' tile':' tiles'):(batches===1?' batch':' batches'))+' · '+batchMemory(bufferBytes)+' buffer · '+batchMemory(resultBytes)+' result'
+  $('batchPlan').textContent='CPU · '+batches.toLocaleString('en-US')+(volumeJob?(batches===1?' tile':' tiles'):(batches===1?' batch':' batches'))+' · '+batchMemory(bufferBytes)+' buffer · '+batchMemory(resultBytes)+' result'+
+   (volume&&cpuWindow&&kind===7?' · '+batchMemory(Math.ceil(D.values.length/4))+' QC':'')
   $('batchPlan').title='Up to '+traces.toLocaleString('en-US')+' '+(unit||'traces')+' per batch.'+
    (volumeJob?' Each '+plan.tileRows+' × '+plan.tileCols+' tile includes an extra bin on all sides.':
     lineJob?' Includes one neighboring trace per side in the sample buffer.':'')+' Excludes source, previous result, margins and workspace.'
@@ -1687,6 +1716,12 @@ async function startTraceBatches({data}){
   if(windowed||spectral||slope)result.fill(NaN)
   if(slope)opt.slopeQC={neighbors:0,edges:0,invalid:0,weak:0,limit:0,ambiguous:0,flat:0}
   if(spectral)opt.spectralQC={edges:0,gaps:0,weak:0,overflow:0}
+  if(opt.mapGates){
+   // Two bits per loaded sample, in source order. Missing centers are
+   // recovered from the immutable input and take precedence over coverage.
+   opt.flags=new Uint8Array(Math.ceil(total/4))
+   opt.gateQC={missing:0,lowCoverage:0,zero:0,limited:0}
+  }
   if(opt.agcMode)opt.gainQC={limitedSamples:0,limitedTraces:0,zeroRmsSamples:0}
   if(opt.margins)opt.margin=await readMargins(opt.margins,opt.width,n,total/n)
   const positions=plan.positions??total/n
@@ -1710,7 +1745,8 @@ async function startTraceBatches({data}){
      const transfer=[result.buffer],margin=opt.margin
      if(margin)transfer.push(margin.samples.buffer)
      const threshold=opt.attr===5||opt.attr===13?180:percentClip(result,percentile)
-     postMessage({result,engine:'CPU',margin,threshold,gainQC:opt.gainQC,slopeQC:opt.slopeQC,spectralQC:opt.spectralQC},transfer)
+     if(opt.flags)transfer.push(opt.flags.buffer)
+     postMessage({result,engine:'CPU',margin,threshold,flags:opt.flags,gateQC:opt.gateQC,gainQC:opt.gainQC,slopeQC:opt.slopeQC,spectralQC:opt.spectralQC},transfer)
     }else postMessage({buffer,indices,done},indices?[buffer.buffer,indices.buffer]:[buffer.buffer])
    }catch(error){postMessage({failure:error.message})}
   }
@@ -2311,56 +2347,13 @@ function editGate(physical=false){
  if($('warning').textContent.startsWith('Radius must be'))warn('')
  describeCoverage()
 }
-// Preview original samples only. Keep the preview cursor local to the editor.
-function previewGain(){
- const c=$('gainPlot'),field=$('gainSample'),zoom=$('gainZoom'),caption=$('gainCaption')
- c.resize?.disconnect()
- c.onclick=c.onkeydown=field.oninput=zoom.onchange=null
- if($('agcTools').hidden)return
- const j=volume&&tab===0?at(B,A):trace,n=D.n
- const selected=num('attr'),agcMode=selected===16,attr=kernelFor(selected)
- const radius=$('windowRadius').valueAsNumber,gainLimit=agcMode?$('gainLimit').valueAsNumber:0
- const minValid=attr===7?gateCoverage():0
- const invalid=message=>{c.hidden=true;caption.textContent=message}
- if(!(j>=0&&j<D.count)||n>262144)return invalid('Preview requires a loaded trace up to 262,144 samples.')
- if(!gateSpec()||minValid===null||!(gainLimit===0||gainLimit>=1))return invalid('Check radius, coverage and limit.')
- const raw=D.values.subarray(j*n,(j+1)*n)
- const gainQC=agcMode?{curve:new Float64Array(n).fill(NaN),limitedSamples:0,limitedTraces:0,zeroRmsSamples:0}:null
- const result=windowAttribute(raw,n,{attr,radius,agcMode,gainLimit,minValid,gainQC})
- const name=agcMode?'AGC':['RMS','Mean |A|','Energy','Std. dev.'][attr-7]
- const rows=[raw,result],labels=['Input',name]
- if(agcMode){rows.push(gainQC.curve);labels.push('Gain ×')}
- const axis=gateAxis(),coord=k=>axis?+((D.depthOrigin??originTime)+k*axis.step).toPrecision(9):k
- const fmt=v=>Number.isFinite(v)?String(+v.toPrecision(6)):'—'
- const ctx=c.getContext('2d'),left=96
- let lo=0,hi=n-1,dx=1
- function draw(){
-  const z=field.valueAsNumber
-  if(!Number.isInteger(z)||z<0||z>=n)return invalid('Enter a sample from 0 to '+(n-1)+'.')
-  c.hidden=false
-  c.dataset.center=z
-  const span=Math.min(n,+zoom.value||n)
-  if(hi-lo+1!==span||z<lo||z>hi)lo=Math.max(0,Math.min(n-span,z-Math.floor(span/2)))
-  hi=lo+span-1
-  const start=Math.max(0,z-radius),end=Math.min(n-1,z+radius)
-  let valid=0
-  for(let k=start;k<=end;k++)if(Number.isFinite(raw[k]))valid++
-  const length=end-start+1
-  const status=!Number.isFinite(raw[z])?'Missing center':valid*100<length*minValid?'Low coverage':
-   !Number.isFinite(result[z])?'Outside float range':fmt(result[z])
-  let text='Trace '+sourceId(j)+' · Sample '+z+(axis?' ('+coord(z)+' '+axis.unit+')':'')+
-   ' · Gate '+start+'–'+end+' · '+valid+'/'+length+' valid · '+name+' '+status
-  if(agcMode){
-   const gain=gainQC.curve[z]
-   text+='\nTrace RMS '+fmt(gainQC.reference)+' · Gain '+(Number.isFinite(gain)?fmt(gain)+'×':
-    Number.isFinite(result[z])?'undefined (zero RMS)':'—')+' · '+gainQC.limitedSamples+' limited on trace'
-  }else if(selected===7&&num('computeMode')===1)text+=' · CPU preview'
-  caption.textContent=text+(start<lo||end>hi?' · Gate extends beyond plot':'')
+function drawGateTraces(c,rows,labels,agcMode,axis,coord,lo,hi,start,end,z){
+  const ctx=c.getContext('2d'),left=96,span=hi-lo+1
   const w=c.clientWidth,h=c.clientHeight,dpr=devicePixelRatio||1
   if(w<=left+12)return
   c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);ctx.scale(dpr,dpr)
   const bottom=h-22,pitch=bottom/rows.length,right=w-12
-  dx=(right-left)/Math.max(1,span-1)
+  const dx=(right-left)/Math.max(1,span-1)
   const x=k=>span===1?(left+right)/2:left+dx*(k-lo)
   const [ink,muted,accent]=theme.slice(4,7),gold=theme[7]?'#944500':'#ffbb65'
   ctx.fillStyle=theme[1];ctx.fillRect(0,0,w,h)
@@ -2396,6 +2389,54 @@ function previewGain(){
    ctx.stroke()
   })
   ctx.fillStyle=ink;ctx.fillRect(x(z),0,1,bottom)
+  return dx
+}
+// Preview original samples only. Keep the preview cursor local to the editor.
+function previewGain(){
+ const c=$('gainPlot'),field=$('gainSample'),zoom=$('gainZoom'),caption=$('gainCaption')
+ c.resize?.disconnect()
+ c.onclick=c.onkeydown=field.oninput=zoom.onchange=null
+ if($('agcTools').hidden)return
+ const j=volume&&tab===0?at(B,A):trace,n=D.n
+ const selected=num('attr'),agcMode=selected===16,attr=kernelFor(selected)
+ const radius=$('windowRadius').valueAsNumber,gainLimit=agcMode?$('gainLimit').valueAsNumber:0
+ const minValid=attr===7?gateCoverage():0
+ const invalid=message=>{c.hidden=true;caption.textContent=message}
+ if(!(j>=0&&j<D.count)||n>262144)return invalid('Preview requires a loaded trace up to 262,144 samples.')
+ if(!gateSpec()||minValid===null||!(gainLimit===0||gainLimit>=1))return invalid('Check radius, coverage and limit.')
+ const raw=D.values.subarray(j*n,(j+1)*n)
+ const gainQC=agcMode?{curve:new Float64Array(n).fill(NaN),limitedSamples:0,limitedTraces:0,zeroRmsSamples:0}:null
+ const result=windowAttribute(raw,n,{attr,radius,agcMode,gainLimit,minValid,gainQC})
+ const name=agcMode?'AGC':['RMS','Mean |A|','Energy','Std. dev.'][attr-7]
+ const rows=[raw,result],labels=['Input',name]
+ if(agcMode){rows.push(gainQC.curve);labels.push('Gain ×')}
+ const axis=gateAxis(),coord=k=>axis?+((D.depthOrigin??originTime)+k*axis.step).toPrecision(9):k
+ const fmt=v=>Number.isFinite(v)?String(+v.toPrecision(6)):'—'
+ const left=96
+ let lo=0,hi=n-1,dx=1
+ function draw(){
+  const z=field.valueAsNumber
+  if(!Number.isInteger(z)||z<0||z>=n)return invalid('Enter a sample from 0 to '+(n-1)+'.')
+  c.hidden=false
+  c.dataset.center=z
+  const span=Math.min(n,+zoom.value||n)
+  if(hi-lo+1!==span||z<lo||z>hi)lo=Math.max(0,Math.min(n-span,z-Math.floor(span/2)))
+  hi=lo+span-1
+  const start=Math.max(0,z-radius),end=Math.min(n-1,z+radius)
+  let valid=0
+  for(let k=start;k<=end;k++)if(Number.isFinite(raw[k]))valid++
+  const length=end-start+1
+  const status=!Number.isFinite(raw[z])?'Missing center':valid*100<length*minValid?'Low coverage':
+   !Number.isFinite(result[z])?'Outside float range':fmt(result[z])
+  let text='Trace '+sourceId(j)+' · Sample '+z+(axis?' ('+coord(z)+' '+axis.unit+')':'')+
+   ' · Gate '+start+'–'+end+' · '+valid+'/'+length+' valid · '+name+' '+status
+  if(agcMode){
+   const gain=gainQC.curve[z]
+   text+='\nTrace RMS '+fmt(gainQC.reference)+' · Gain '+(Number.isFinite(gain)?fmt(gain)+'×':
+    Number.isFinite(result[z])?'undefined (zero RMS)':'—')+' · '+gainQC.limitedSamples+' limited on trace'
+  }else if(selected===7&&num('computeMode')===1)text+=' · CPU preview'
+  caption.textContent=text+(start<lo||end>hi?' · Gate extends beyond plot':'')
+  dx=drawGateTraces(c,rows,labels,agcMode,axis,coord,lo,hi,start,end,z)
  }
  function move(z){field.value=Math.max(0,Math.min(n-1,z));draw()}
  c.onclick=e=>move(lo+Math.max(0,Math.min(hi-lo,Math.round((e.offsetX-left)/dx))))
@@ -3102,6 +3143,7 @@ function applyProcess(){
  const d=D,source=d.values,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
  const batched=opt.attr>=3&&opt.attr<=15&&!opt.webgpu
+ if(batched&&volume&&opt.attr===7)opt.mapGates=true
  if(batched)opt.batch=(opt.attr===11&&!opt.line||opt.attr>=14)?volumeBatchPlan(d,opt.grid,opt.width,opt.margins?.bytes):
   traceBatchPlan(d,opt.line,opt.grid)
  const kernels=batched?[startTraceBatches,volumeTile,readMargins,percentClip,analyticWorkspace,analyticVolume,hannWeights,spectralVolume]:
@@ -3131,6 +3173,7 @@ function applyProcess(){
   processed=backup=data.result
   newClip=clip=batched?data.threshold:percentClip(processed,p)
   if(data.slopeQC)opt.slopeQC=data.slopeQC
+  if(data.flags){gateFlags.set(backup,data.flags);opt.gateQC=data.gateQC}
   if(data.gainQC)opt.gainQC=data.gainQC
   if(data.spectralQC)opt.spectralQC=data.spectralQC
   recordResult(selected,opt,dt,data.engine,newClip)
@@ -3424,7 +3467,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.53.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.54.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -3432,30 +3475,209 @@ function gateExportMeta(){
   vertical:{...vertical,first:atSample(a),last:atSample(b)},sourceTrace:{base:1,missing:0},
   status:{0:'complete',1:'missing',2:'incomplete'},counts:{complete:G.length-missing-incomplete,missing,incomplete}}
 }
-function gateArchive(meta){
+function gridArchive(meta,jsonName,status,fields){
  // Preserve typed array byte order. ZIP headers are always little endian.
  const members=[],order=new Uint8Array(new Uint16Array([1]).buffer)[0]?'<':'>'
  function array(name,shape,values,fmt){
   const bytes=new Uint8Array(values.buffer,values.byteOffset,values.byteLength)
   members.push([name+'.npy',[npHeader(shape,fmt==='u1'?'|u1':order+fmt),bytes]])
  }
- const status=new Uint8Array(G.length),ids=new Float64Array(G.length)
+ const ids=new Float64Array(G.length)
  for(let i=0;i<G.length;i++){
   const j=G[i]
-  status[i]=activeGateStatus(i)
   if(j<0)continue
   ids[i]=sourceId(j)
   if(!Number.isSafeInteger(ids[i])||ids[i]<1)throw Error('Source trace number is out of range.')
  }
  const json=new TextEncoder().encode(JSON.stringify(meta))
- array('seis3d_gate_json',[json.length],json,'u1')
+ array(jsonName,[json.length],json,'u1')
  array('inline',[Y.length],Float64Array.from(Y),'f8')
  array('crossline',[X.length],Float64Array.from(X),'f8')
  array('source_trace',meta.shape,ids,'f8')
  array('status',meta.shape,status,'u1')
- const names=['rms','peak_abs','mean_abs']
- names.forEach((name,i)=>array(name,meta.shape,gateCache.maps[i].data,'f4'))
+ for(const [name,data] of fields)array(name,meta.shape,data,'f4')
  return storedArchive(members)
+}
+// A local cursor keeps the survey unchanged until the reviewer chooses Locate.
+function rmsPanel(){
+ const result=backup,flags=gateFlags.get(result),method=resultMethods.get(result)
+ if(!volume||!flags)return warn('Apply Window RMS or RMS AGC on a grid using CPU batches.')
+ const {radius,minValid,gainLimit,gainQC}=method.parameters
+ const axis=timingIssue||D.variable?{origin:0,step:1,unit:'sample'}:method.scope.vertical
+ const nx=X.length,ny=Y.length,n=D.n,raw=D.values
+ const labels=['Accepted','Gain limited','Zero RMS','Low coverage','Missing center','No trace']
+ const colors=['#177e80','#ffb53a','#9482de','#d05385','#6c203c','#9999a4']
+ const limit=method.threshold||1,scale=gainQC?{min:-limit,max:limit,colors:slopeColors,lut:slopeLut}:{...normalizedScale,max:limit}
+ const fmt=v=>Number.isFinite(v)?String(+v.toPrecision(6)):'—'
+ const coord=k=>fmt(axis.origin+k*axis.step)
+ const clamp=(a,size)=>Math.max(0,Math.min(size-1,a))
+ let x=clamp(B,nx),y=clamp(A,ny),z=clamp(Z,n),counts,bitmap,lo,hi,dx,reference,previous
+ function status(j){
+  if(j<0)return 5
+  const i=j*n+z
+  return Number.isFinite(raw[i])?(flags[i>>>2]>>((i&3)*2))&3:4
+ }
+ const first=()=>Math.max(0,z-radius),last=()=>Math.min(n-1,z+radius)
+ panel('RMS gate map',`<div id=rmsDesk>
+ <div class=scopeLine><strong>${method.method} · Layer B</strong>${2*radius+1} samples · ≥ ${minValid}% valid
+ ${gainQC?(gainLimit?' · Limit '+gainLimit+'×':' · Unlimited gain'):''}<span class=push>Loaded grid · ${ny} IL × ${nx} XL</span></div>
+ <div id=rmsBar class=row><label>Display <select id=rmsMode><option>Gate status</option><option>Layer B values</option></select></label>
+ <label>Sample <input type=number min=0 max=${n-1} step=1 id=rmsZ></label>
+ <button id=rmsPrev aria-label="Previous sample">−</button><button id=rmsNext aria-label="Next sample">+</button>
+ <strong id=rmsLevel></strong><small class=push>Click a bin or use arrow keys</small></div>
+ <div id=rmsGrid><div>
+ <canvas id=rmsSlice tabindex=0 aria-label="Crossline by inline. Use arrows to inspect bins."></canvas>
+ <div class=row id=rmsScale></div></div>
+ <div><div class=row><strong>Slice counts</strong><small class=push>Click to find next bin</small></div>
+ <div id=rmsLegend>${labels.map((label,i)=>`<button><i style="background:${colors[i]}"></i>${label}<b></b></button>`).join('')}</div>
+ <div id=rmsRead role=status></div></div></div>
+ <div class=row><strong id=rmsTraceName></strong><small class=push>Click a trace to move the gate</small>
+ <select id=rmsSpan aria-label="Trace span"><option value=257>257 samples</option><option value=65>65 samples</option><option value=0>Whole trace</option></select></div>
+ <canvas id=rmsTraces tabindex=0 aria-label="Original and layer B. Left or right steps one sample."></canvas>
+ <div class=actions><button onclick="closeLab()">Close</button><button onclick="resultPanel()">Result QC</button>
+ <small id=rmsSaved role=status class=push></small><button id=rmsSave>Save slice NPZ</button><button class=primary id=rmsLocate>Locate in survey</button></div></div>`)
+ const map=$('rmsSlice'),plot=$('rmsTraces'),legend=[...$('rmsLegend').children],field=$('rmsZ')
+ const left=66,top=29,width=()=>map.clientWidth-left-8,height=()=>map.clientHeight-top-4
+ function drawMap(){
+  const w=width(),h=height(),d=devicePixelRatio||1
+  if(w<=0||h<=0)return
+  map.width=Math.round(map.clientWidth*d);map.height=Math.round(map.clientHeight*d)
+  const ctx=map.getContext('2d')
+  ctx.scale(d,d);ctx.imageSmoothingEnabled=false
+  ctx.drawImage(bitmap,left,top,w,h)
+  ctx.fillStyle=theme[5];ctx.font='12px sans-serif'
+  ctx.textAlign='right';ctx.fillText('IL  /  XL',left-8,16)
+  const cx=k=>left+w*(k+.5)/nx,cy=k=>top+h*(k+.5)/ny
+  const cols=Math.min(nx-1,Math.max(1,Math.floor(w/88))),rows=Math.min(ny-1,Math.max(1,Math.floor(h/40)))
+  for(let i=0;i<=cols;i++){
+   const k=Math.round(i*(nx-1)/(cols||1))
+   ctx.textAlign=!cols?'center':i===0?'left':i===cols?'right':'center'
+   ctx.fillText(X[k],cx(k),16,78)
+  }
+  ctx.textAlign='right'
+  for(let i=0;i<=rows;i++){
+   const k=Math.round(i*(ny-1)/(rows||1))
+   ctx.fillText(Y[k],left-8,cy(k)+3,56)
+  }
+  for(const [color,size] of [['#111a27',3],['#fff',1]]){
+   ctx.strokeStyle=color;ctx.lineWidth=size
+   ctx.beginPath();ctx.arc(cx(x),cy(y),7,0,2*Math.PI)
+   for(const sign of [-1,1]){
+    ctx.moveTo(cx(x)+sign*8,cy(y));ctx.lineTo(cx(x)+sign*18,cy(y))
+    ctx.moveTo(cx(x),cy(y)+sign*8);ctx.lineTo(cx(x),cy(y)+sign*18)
+   }
+   ctx.stroke()
+  }
+ }
+ function inspect(){
+  drawMap()
+  const j=at(x,y),code=status(j),start=first(),end=last(),k=j*n+z
+  legend.forEach((b,i)=>b.setAttribute('aria-current',i===code))
+  $('rmsLocate').disabled=j<0
+  $('rmsTraceName').textContent='IL '+Y[y]+'  ·  XL '+X[x]+(j<0?'':'  ·  Source trace '+sourceId(j))
+  let valid=0,energy=0
+  if(j>=0)for(let t=start;t<=end;t++){
+   const v=raw[j*n+t]
+   if(Number.isFinite(v)){valid++;energy+=v*v}
+  }
+  $('rmsRead').textContent=labels[code]+' · Gate '+start+'–'+end+(j<0?'':' · '+valid+'/'+(end-start+1)+' valid\nOriginal '+fmt(raw[k])+'  ·  B '+fmt(result[k]))
+  plot.hidden=j<0
+  if(j<0)return
+  if(gainQC&&code<2){
+   if(previous!==j){
+    let sum=0,count=0
+    for(let t=j*n;t<(j+1)*n;t++)if(Number.isFinite(raw[t])){sum+=raw[t]**2;count++}
+    reference=Math.sqrt(sum/count);previous=j
+   }
+   const local=Math.sqrt(energy/valid)
+   $('rmsRead').textContent+='\nRMS '+fmt(local)+' · Gain '+fmt(code===1?gainLimit:reference/local)+'×'
+  }
+  const span=Math.min(n,num('rmsSpan')||n)
+  if(hi==null||hi-lo+1!==span||z<lo||z>hi)lo=Math.min(n-span,Math.max(0,z-Math.floor(span/2)))
+  hi=lo+span-1
+  const rows=[raw,result].map(v=>v.subarray(j*n,j*n+n))
+  dx=drawGateTraces(plot,rows,['Original',gainQC?'B · AGC':'B · RMS'],!!gainQC,axis,coord,lo,hi,start,end,z)
+ }
+ function refresh(){
+  field.value=z
+  $('rmsSaved').textContent=''
+  $('rmsPrev').disabled=!z;$('rmsNext').disabled=z===n-1
+  $('rmsLevel').textContent=axis.unit==='sample'?'Index only':coord(z)+' '+axis.unit
+  counts=labels.map(()=>0)
+  for(const j of G)counts[status(j)]++
+  legend.forEach((b,i)=>{
+   b.lastElementChild.textContent=counts[i].toLocaleString('en-US')
+   b.disabled=!counts[i]
+  })
+  const key=$('rmsScale')
+  if($('rmsMode').selectedIndex===1){
+   bitmap=raster(nx,ny,(a,b)=>result[at(a,b)*n+z],true,scale)
+   key.innerHTML=`B · ${method.unit} &nbsp; ${fmt(scale.min)} <i style="background:linear-gradient(90deg,${scale.colors.join()})"></i> ${fmt(scale.max)} · Gray = blank`
+  }else{
+   // Never average categorical codes. Large grids use a representative
+   // center per map pixel, while counts and cursor retain every bin.
+   bitmap=document.createElement('canvas')
+   const u=bitmap.width=Math.min(nx,2200),v=bitmap.height=Math.min(ny,1800)
+   const ctx=bitmap.getContext('2d'),img=ctx.createImageData(u,v)
+   const rgb=colors.map(c=>c.slice(1).match(/../g).map(h=>parseInt(h,16)).concat(255))
+   for(let b=0,p=0;b<v;b++)for(let a=0;a<u;a++,p+=4)
+    img.data.set(rgb[status(at(Math.floor((a+.5)*nx/u),Math.floor((b+.5)*ny/v)))],p)
+   ctx.putImageData(img,0,0)
+   key.textContent='One status per bin · Coverage uses the available gate at trace ends.'
+  }
+  inspect()
+ }
+ function move(k){z=clamp(k,n);refresh()}
+ function select(a,b){x=clamp(a,nx);y=clamp(b,ny);inspect()}
+ map.onclick=e=>select(Math.floor((e.offsetX-left)*nx/width()),Math.floor((e.offsetY-top)*ny/height()))
+ map.onkeydown=e=>{
+  const step={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key]
+  if(step){e.preventDefault();e.stopPropagation();select(x+step[0],y+step[1])}
+ }
+ legend.forEach((b,code)=>b.onclick=()=>{
+  for(let i=1;i<=G.length;i++){
+   const slot=(y*nx+x+i)%G.length
+   if(status(G[slot])===code)return select(slot%nx,Math.floor(slot/nx))
+  }
+ })
+ plot.onclick=e=>move(Math.min(hi,lo+Math.max(0,Math.round((e.offsetX-96)/dx))))
+ plot.onkeydown=e=>{
+  const k={ArrowLeft:z-1,ArrowRight:z+1,Home:0,End:n-1}[e.key]
+  if(Number.isInteger(k)){e.preventDefault();e.stopPropagation();move(k)}
+ }
+ field.onchange=()=>move(Number.isInteger(field.valueAsNumber)?field.valueAsNumber:z)
+ $('rmsPrev').onclick=()=>move(z-1);$('rmsNext').onclick=()=>move(z+1)
+ $('rmsMode').onchange=refresh;$('rmsSpan').onchange=inspect
+ $('rmsLocate').onclick=()=>{
+  if(backup!==result||at(x,y)<0)return warn('Reopen the RMS gate map.')
+  linkTrace(at(x,y));Z=z
+  if(!processed)toggleProcess()
+  else closeLab()
+  setSceneMode(4)
+ }
+ $('rmsSave').onclick=()=>{
+  try{
+   if(backup!==result)throw Error('Result changed. Reopen the RMS gate map.')
+   if(G.length>3000000)throw Error('Slice export supports up to 3 million bins. Load a smaller region.')
+   const codes=Uint8Array.from(G,status)
+   const meta={schema:'seis3d.rms-slice.v1',version:'4.54.0',layer:'B',shape:[ny,nx],order:['inline','crossline'],
+    method:method.method,unit:method.unit,vertical:axis,sample:z,gateInclusive:[first(),last()],indexBase:0,
+    radius,minValidPercent:minValid,gainLimit:gainLimit??null,statusLabels:labels,counts,sourceTraceBase:1,absentTrace:0}
+   const slice=v=>Float32Array.from(G,j=>j<0?NaN:v[j*n+z])
+   const file=gridArchive(meta,'seis3d_rms_json',codes,[['original',slice(raw)],['result',slice(result)]])
+   download(file,'Seis3D-RMS-'+z+'.npz')
+   $('rmsSaved').textContent='Sample '+z+' · '+G.length.toLocaleString('en-US')+' bins prepared'
+  }catch(e){warn(e.message)}
+ }
+ refresh()
+ const observer=new ResizeObserver(inspect),stop=lab.stopFit
+ observer.observe(map);observer.observe(plot)
+ lab.stopFit=()=>{observer.disconnect();stop()}
+}
+function gateArchive(meta){
+ const status=Uint8Array.from(G,(_,i)=>activeGateStatus(i))
+ return gridArchive(meta,'seis3d_gate_json',status,
+  ['rms','peak_abs','mean_abs'].map((name,i)=>[name,gateCache.maps[i].data]))
 }
 // Read only the eight stored, numeric NPY members in a gate archive.
 // No decompression or object decoding. The caller bounds file size before reading.
@@ -4709,7 +4931,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.53.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.54.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -5160,7 +5382,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.53.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.54.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

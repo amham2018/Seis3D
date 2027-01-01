@@ -1,8 +1,18 @@
-# Seis3D 4.53.0 · Survey workstation
+# Seis3D 4.54.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.54.0 · Find gain limits in a 3D survey
+
+[Illustrated guide](docs/feature-log/4.54.0.pdf) · [Try Pelican Delta](https://amham2018.github.io/Seis3D/#delta)
+
+Choose **Process → Attributes → RMS AGC**. Set radius 12, minimum valid 75% and gain limit 2×. Apply, open **RMS gate map** under the A/B controls and enter sample 130. Click **Gain limited** to visit the next amber bin. Compare the shaded gate on the original and processed traces. Choose **Layer B values** for the amplitude slice. Arrow keys on the map move between bins and Left or Right on the trace changes the sample. **Locate in survey** transfers the position to Survey review and shows B.
+
+AGC divides the original sample by the greater of local RMS and trace RMS divided by the gain limit. A limit of zero removes the floor. The gain readout is relative to whole-trace RMS normalization. Zero-energy gates yield zero. A missing center takes precedence over insufficient valid coverage. Both leave a blank. Coverage uses the available interval at trace ends. **Window RMS** on CPU has the same gate audit without gain limiting.
+
+**Result QC** counts all loaded samples. **Save slice NPZ** exports a single loaded grid in ascending inline and crossline order, up to three million bins. Read `seis3d_rms_json` as UTF-8 bytes for the zero-based sample, inclusive gate, units, status labels and counts. `source_trace` starts at one, with zero for a hole. `original` and `result` retain unclipped float32 samples, including NaNs. `status` indexes the labels. Large maps may skip small features on screen. The counts and export retain every bin. This audit covers CPU batches on loaded volumes and adds two bits per sample.
 
 ## 4.53.0 · Compare signed structural slopes
 

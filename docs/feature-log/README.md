@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2027-01-01 | [4.54.0 PDF](4.54.0.pdf) | Locate gain limits and rejected RMS gates, compare linked traces and save slice evidence for NumPy |
 | 2027-01-01 | [4.53.0 PDF](4.53.0.pdf) | Compare signed slopes, inspect vertical shifts and export calibrated maps with range counts |
 | 2027-01-01 | [4.52.0 PDF](4.52.0.pdf) | Align neighboring traces, compare inline and crossline slopes and audit rejected estimates |
 | 2027-01-01 | [4.51.0 PDF](4.51.0.pdf) | Inspect a Hann gate, pause spectral processing and review amplitude and phase maps |

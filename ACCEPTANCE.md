@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 77 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 78 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -279,3 +279,7 @@ Run `test_slope_tiles.py` against the viewer URL. Reload Pelican Delta offline a
 ## 4.53.0 · Calibrated slope display
 
 Run `test_slope_scale.py` against the viewer URL. Load known planes on time and depth axes, with non-unit line increments. Require −1, zero and +1 samples per bin within 1e-6, plus a missing strip. Check rendered section pixels, neutral zero, distinct blanks, search limits, narrowed range, locator refresh, native vertical shifts, A/B toggling and independent amplitude settings. Compare the QC counts with direct counts over the output and decode the actual 1× and 2× keyed PNGs. Inspect the fixed scale in both themes at 1200 × 760 and 1440 × 900. Use `test_structure_scale.py`, `test_image_export.py` and `test_result.py` for the shared display and report paths.
+
+## 4.54.0 · CPU RMS gate map
+
+Run `test_gain_map.py` with a viewer URL. Reload Pelican Delta offline and inspect the status and value maps at 1440 × 900 and 1200 × 760 in both themes. Then load 41 × 51 traces of 256 samples with descending line labels, gaps across the 2,048-trace batch boundary, quiet intervals, a spike and truncated end gates. For radius 3 and 75% coverage, compare Window RMS and RMS AGC at 2× and unlimited gain with independent direct NumPy gates. Require matching NaNs, relative tolerance 1e-6 and absolute tolerance 1e-7. Require exact packed classifications, totals, sorted slice values, statuses and source IDs. Check cancellation, A/B review, keyboard stepping and return to survey. This covers loaded CPU volumes.
