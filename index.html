@@ -857,6 +857,15 @@ body.iconTools #bench button span{display:none}
  }
  @media(max-width:550px){#reviewSettings .fields{grid-template-columns:1fr}}
 }
+#deltaGuide .row{display:grid;grid-template-columns:1fr auto;gap:6px}
+#deltaGuide #deltaTarget{min-width:0;width:100%;margin:0}
+#deltaGuide #deltaGo{width:auto;margin:0}
+#deltaBuild{color:var(--ink);background:var(--panel);width:min(420px,92vw);padding:18px;border:1px solid var(--edge)}
+#deltaBuild progress{display:block;width:100%;height:7px;margin:14px 0;accent-color:var(--a)}
+#deltaBuild .row{justify-content:space-between}
+#deltaBuild::backdrop{background:var(--bg)}
+#demoChoices p{max-width:62ch;line-height:1.5}
+#demoChoices label{display:flex;gap:7px;align-items:center}
 </style>
 <div id=caption><strong>Seis3D</strong><span id=captionFile></span></div>
 <header><svg width="34" height="35" viewBox="0 0 36 36" fill="none" stroke="#52e2cc" stroke-width="2.4" stroke-linejoin="round"><path d="M3 10 18 2 33 10V26L18 34 3 26Z M3 10 18 18 33 10 M18 18V34 M3 18l4 2 2-4 3 11 2-3 4 2 4-2 2-4 2 3 3-7 4 2 M10 6l15 8"/></svg><b class=logo>Seis<em>3D</em></b><div id=menus role=menubar aria-label="Main menu"></div><span id=docName></span><button id=findCommand title="Find command (Ctrl+K)" aria-label="Find command"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.8"/><path d="M12 12l6 6"/></svg><span>Find command</span></button><button id=settingsBtn title="Workstation setup (Ctrl+,)" aria-label="Workstation setup" onclick="interfacePanel()"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 4h4m4 0h10M1 10h11m4 0h3M1 16h6m4 0h8"/><circle cx="7" cy="4" r="2"/><circle cx="14" cy="10" r="2"/><circle cx="9" cy="16" r="2"/></svg><span>Setup</span></button><button id=themeToggle onclick="themePanel()"><i></i>Theme</button><button id=cacheButton onclick="library()">Cache</button><button class=primary onclick="$('file').click()">＋ Open file</button><input id=file hidden multiple type=file data-formats=".sgy,.segy,.su,.npy,.json,.npz,.bin,.raw,.s3dc,.zgy,.rsf,.parquet,.segd,.sgd,.cbvs,.vds,.dlis,.las,.h5,.hdf5,.nc,.nc4,.cdf,.mat,.zip,.epc"></header><div id=bench aria-label="Workstation commands" role=toolbar><div class=grid><button class=focusTool onclick="surveyPanel()">Survey scan</button><button class=focusTool id=projectList onclick="projectReview()">Project (<span id=projectCount>0</span>)</button><button id=surveyInfo onclick="surveyPanel(true)">Survey info</button><button onclick="surveyLocation()">Earth map</button><button class=focusTool onclick="comparePanel()">Compare</button><button onclick="horizonPanel()">Horizons</button><button onclick="axesPanel()">Display</button><button onclick="queryPanel()">Filter & sort</button><button onclick="qc()">Run QC</button><button onclick="processPanel()">Processing</button><button onclick="processPanel(true)">Attributes</button><button onclick="spectrum()">Spectrum</button><button onclick="mlPanel()">ML overlay</button><button onclick="exportPanel()">Export</button><button onclick="editPanel()">Edit headers</button><button onclick="linePanel()">Lines & picks</button></div></div>
@@ -874,6 +883,12 @@ body.iconTools #bench button span{display:none}
 <button id=browseTools aria-controls=toolShelf aria-pressed=false><svg viewBox="0 0 20 20"><path d="M2 5h16v12H2zM6 5V2h8v3M2 10h16M10 8v5"/></svg>Toolbox</button></div>
 <div id=toolShelf hidden><div class=searchTools><input id=toolQuery type=search placeholder="Find a method" aria-label="Search processing toolbox" autocomplete=off><button id=toolPins aria-pressed=false>Pinned</button></div><small id=toolTotal role=status></small><div id=toolList></div></div>
 <div id=surveyPages><h3 class=displayHeading>Displays</h3><div id=tree></div>
+<div id=deltaGuide hidden>
+<h3>Interpretation targets</h3>
+<div class=row><select aria-label="Synthetic interpretation target" id=deltaTarget>
+<option>Channel bend</option><option>Growth fault</option><option>Sand lens</option><option>Deep rollover</option>
+</select><button onclick="deltaLocate()" id=deltaGo>Go</button></div>
+</div>
 <div id=locatorGroup hidden>
 <h3 class=row>Grid locator <span id=locatorDepth class=push></span></h3>
 <canvas tabindex=0 id=surveyLocator aria-label="Grid locator. Click or use arrows to position inline and crossline." title="Sample slice · Click or use arrow keys to navigate the grid"></canvas>
@@ -940,12 +955,17 @@ body.iconTools #bench button span{display:none}
 <span id=gateError role=status></span>
 </section>
 </div><section id=importFields><h3>Import mode</h3><details><summary>Supported formats</summary><p><small>Open SEG-Y, SU, ZGY, RSF, Parquet, NPY, NPZ, SEG-D 8058, CBVS, VDS, LAS and DLIS logs, HDF5, MAT, NetCDF, Zarr v2 ZIP or raw data. Pair RESQML EPC with its HDF5 file. For NPY survey axes, select the matching .npy.json file with the array. For detached RSF, select the header and payload together.</small></p></details><label for="importMode">SEG-Y and SU geometry</label><select id="importMode"><option>Auto-detect geometry</option><option>Shot gathers only</option><option>Confirmed stacked grid</option></select><p><small>Applies to SEG-Y and SU. Confirm SU grid bytes in Survey scan.</small></p>
-<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button id=save onclick="saveCache()">Cache locally</button><button onclick="demo()">Load demo survey</button></section></aside>
+<label for="suOrder">SU byte order</label><select id="suOrder"><option value="">Auto · stop on ambiguity</option><option value="be">Big endian</option><option value="le">Little endian</option></select><p><small>Applies to the next SU file or reference.</small></p><button id=save onclick="saveCache()">Cache locally</button><button onclick="demoChoices()">Demo surveys…</button></section></aside>
 <article><div id=splitter tabindex=0 role=separator aria-label="Survey explorer width" aria-orientation=vertical aria-valuemin=224 aria-valuemax=420 title="Drag to resize · double-click to reset"></div>
 <div id=rightSplit tabindex=0 role=separator aria-label="Display properties width" aria-orientation=vertical aria-valuemin=232 aria-valuemax=360 title="Drag or use arrow keys · Double-click to reset"></div>
 <div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button><button id=inspectToggle aria-label="Toggle display properties" title="Toggle display properties (F8)" aria-controls=inspector></button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=sliceStrip></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article>
 <aside id=inspector aria-label="Display properties"><div id=inspectTitle>Display properties<button id=inspectClose aria-label="Hide display properties" title="Hide display properties (F8)">›</button></div></aside></main>
-<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.44</button><em>●</em><button hidden id=cancelProcessing onclick="stopProcessor();say('Processing canceled')">Cancel processing</button><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
+<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.45</button><em>●</em><button hidden id=cancelProcessing onclick="stopProcessor();say('Processing canceled')">Cancel processing</button><span id=note>Ready</span><span class=push id=read></span></footer><dialog id=dlg></dialog>
+<dialog id=deltaBuild aria-labelledby=deltaTitle>
+<strong id=deltaTitle>Building Pelican Delta</strong>
+<progress id=deltaProgress aria-label="Synthetic traces" max=100></progress>
+<div class=row><small id=deltaProgressText>Loading synthetic horizons…</small><button id=deltaCancel>Cancel</button></div>
+</dialog>
 <dialog id=lab></dialog><script id=worker type=text/plain>
 onmessage=async({data:{f,offset=0,inlineCount=0,overlay=false,options={},probe=false,lookup=null,region=null,gate=null,stream=null}})=>{
 try{
@@ -1337,6 +1357,89 @@ let [,p,w]=fields[i],v=raw(j,p,w)
 if(i==16||i==17)return v&65535
 if(i>=6&&i<=14||i==18||i==19){let s=raw(j,i<=10?69:71,2);return s<0?v/-s:v*(s||1)}
 return v}
+const deltaTargets=[[94,107,130],[116,107,266],[132,140,301],[76,217,463]]
+function deltaLocate(){
+ if(!D.delta||!volume)return
+ const [y,x,z]=deltaTargets[$('deltaTarget').selectedIndex]
+ const row=Y.indexOf(y+1000),column=X.indexOf(x+2000)
+ if(row<0||column<0)return say('Target outside current grid.')
+ A=row;B=column
+ Z=z;setSceneMode(4)
+}
+function demoChoices(){
+ panel('Demo surveys',`<div id=demoChoices>
+ <h3>Pelican Delta · 3D poststack</h3>
+ <p>Growth faults, channel fill and rollover folds. SeisModel Studio horizons with synthetic seismic generated on this device.</p>
+ <p>241 × 321 bins · 576 samples at 4 ms · 188 MiB before processing</p>
+ <button class=primary id=loadDelta>Open Pelican Delta</button>
+ <h3>Nordbank · Compact</h3>
+ <p>Folded layers with a single fault. Use this smaller survey for earlier examples or on a low-memory device.</p>
+ <p>132 × 168 bins · 320 samples at 4 ms · 32 MiB before processing</p>
+ <button id=loadCompact>Open Nordbank</button>
+ <p>Opening a demo replaces the current survey. Export unsaved work first.</p>
+ <label><input type=checkbox id=rememberDemo>Use this choice at startup</label>
+ <div class=actions><button class=push onclick="closeLab()">Cancel</button></div></div>`)
+ for(const [id,name] of [['loadDelta','delta'],['loadCompact','nordbank']]){
+  $(id).onclick=()=>{
+   const remember=$('rememberDemo').checked
+   closeLab()
+   if(name==='delta')buildDelta(remember)
+   else{demo();if(remember)storeDemo(name)}
+  }
+ }
+}
+function storeDemo(name){
+ try{localStorage.setItem('seis3d.demo',name)}catch{say('Could not save startup choice.')}
+}
+function startDemo(){
+ let name=location.hash.slice(1)
+ if(!['delta','nordbank'].includes(name)){
+  try{name=localStorage.getItem('seis3d.demo')}catch{}
+ }
+ if(name==='nordbank'||name!=='delta'&&(innerWidth<1024||navigator.deviceMemory<=2))return demo()
+ D={starting:true}
+ buildDelta(false)
+}
+// Keep workstation shortcuts out of the modal while the grid is incomplete.
+// Native Enter and Escape still activate the focused button or cancel.
+window.addEventListener('keydown',e=>{
+ if($('deltaBuild').open)e.stopPropagation()
+},true)
+function buildDelta(remember){
+ const dialog=$('deltaBuild'),meter=$('deltaProgress'),text=$('deltaProgressText')
+ const initial=!!D.starting
+ let task
+ function finish(){
+  if(task){task.onerror=task.onmessage=null;task.terminate()}
+  dialog.close()
+ }
+ function stop(failed){
+  finish()
+  if(initial)demo()
+  if(failed)say('Pelican Delta unavailable. Use a recent browser over HTTPS or localhost with sufficient free memory.')
+ }
+ $('deltaCancel').textContent=initial?'Use Nordbank':'Cancel'
+ $('deltaCancel').onclick=()=>stop(false)
+ dialog.oncancel=e=>{e.preventDefault();stop(false)}
+ meter.removeAttribute('value');text.textContent='Loading synthetic horizons…'
+ dialog.showModal()
+ try{
+  task=new Worker('delta.js')
+  task.onerror=()=>stop(true)
+  task.onmessage=({data})=>{
+   if(data.error)return stop(true)
+   if('progress' in data){
+    meter.value=data.progress;text.textContent='Generating traces · '+data.progress+'%'
+    return
+   }
+   finish()
+   worker?.terminate();worker=null
+   loadData(data)
+   if(remember)storeDemo('delta')
+  }
+  task.postMessage('build')
+ }catch{stop(true)}
+}
 function demo(){
 worker?.terminate();worker=null
 let n=320,count=132*168,values=new Float32Array(n*count),headers=new Uint8Array(count*240),h=new DataView(headers.buffer)
@@ -1386,7 +1489,7 @@ d.mapping=options.mapping;d.gatherOnly=mode==1&&!d.shape;d.gridConfirmed=mode==2
 worker.postMessage({f,offset,overlay,options,inlineCount})}
 $('file').onchange=e=>{openSurveyFiles(e.target.files);e.target.value=''}
 document.ondragover=e=>e.preventDefault()
-document.ondrop=e=>{e.preventDefault();openSurveyFiles(e.dataTransfer.files)}
+document.ondrop=e=>{e.preventDefault();if(!$("deltaBuild").open)openSurveyFiles(e.dataTransfer.files)}
 const unique=a=>[...new Set(a)].sort((a,b)=>a-b)
 function loadData(d,remap=false,cursor=null){
 D=d;initInterpret(d,remap);if(!remap){prepare(d);prepareFill()}if(!d.preview){previousData=null;sourceFile=null;}H=new DataView(d.headers.buffer);let ids=Array.from({length:d.count},(_,j)=>j)
@@ -1402,6 +1505,11 @@ let uncertain=volume&&!d.shape&&!d.demo&&!d.gridConfirmed&&sortCode!=4&&
  (ids.some(j=>val(j,5)!=0)||shots.some(k=>groups.get(k).length>1&&groups.get(k).some(j=>val(j,2)>0)))
 if(uncertain)volume=false
 S=0;A=Math.floor(Y.length*.48);B=Math.floor(X.length*.54);Z=Math.floor(d.n*.52);page=trace=0
+$('deltaGuide').hidden=!d.delta||!volume
+if(d.delta&&volume&&!remap){
+ $('deltaTarget').selectedIndex=0
+ ;[A,B,Z]=deltaTargets[0]
+}
 if(volume&&d.inlineCount&&cursor){
  const a=Y.indexOf(cursor.line),b=X.indexOf(cursor.crossline)
  if(a>=0&&b>=0&&Number.isInteger(cursor.sample)&&cursor.sample>=0&&cursor.sample<d.n){
@@ -1552,7 +1660,7 @@ function line(a,b,color='#53677f'){c.strokeStyle=['#1c2a39','#233141'].includes(
 function reset(draw=true){yaw=.64;pitch=.43;zoom=1;dx=dy=0;if(draw)paint()}
 function scale(f){zoom=Math.max(.3,Math.min(20,zoom*f));paint()}
 function paint(){
-if(!D)return
+if(!D||D.starting)return
 syncStructureScale()
 $('traceDock').hidden=![0,1,5].includes(tab)||D.preview||D.variable||timingIssue||tab===0&&![0,2,4].includes($('mode').selectedIndex)
 if([2,3].includes(tab)){$('locatorGroup').hidden=true;return}
@@ -1799,12 +1907,12 @@ window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;i
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
  panel('Workstation setup',setupNav(false)+`
- <div class=row><strong>Seis3D · 4.44.0</strong><em class=push id=windowMode></em></div>
+ <div class=row><strong>Seis3D · 4.45.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
  <div class=row><button id=verifyShell>Check files</button><button hidden id=repairShell>Restore app files</button></div>
- <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.44.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
+ <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.45.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
  installState()
  const button=$('installApp'),status=$('shellStatus'),verify=$('verifyShell'),repair=$('repairShell')
  button.onclick=async()=>{
@@ -1831,7 +1939,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'4.44.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'4.45.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response
@@ -1871,4 +1979,4 @@ let b=document.createElement('button');b.textContent=k;b.onclick=async()=>{try{$
 let del=document.createElement('button');del.textContent='Delete';del.onclick=async()=>{if(confirm('Delete this cached copy?')){await cache('delete',k);r.remove()}}
 r.append(b,del);list.append(r)}
 }catch(e){say(e.message)}}
-</script><script src="proj4.js"></script><script src="coordinates.js"></script><script src="earth.js"></script><script src="location.js"></script><script src="studio.js"></script><script src="interpret.js"></script><script src="appearance.js"></script><script>demo()</script></html>
+</script><script src="proj4.js"></script><script src="coordinates.js"></script><script src="earth.js"></script><script src="location.js"></script><script src="studio.js"></script><script src="interpret.js"></script><script src="appearance.js"></script><script>startDemo()</script></html>

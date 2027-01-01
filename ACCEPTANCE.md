@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 69 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 70 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -241,3 +241,7 @@ Run `test_gate_compare.py` against the viewer URL. In offline Chromium, compare 
 ## 4.44.0 · Survey review
 
 Run `test_review_desk.py` against the viewer URL in Chromium. After an offline reload, check independent bin and sample positions in all four panes, divider dragging, camera selection, section enlargement, the narrow fallback, view restoration and startup preferences. Check snapping to displayed traces in wiggle mode and full bin resolution in overlay mode. Search and pin methods, then verify the AGC and 3D discontinuity editors open without running processing. Set `SEIS3D_LOG_DIR` to an existing output directory for synthetic screenshots in both themes. Use `test_wiggle.py` for polarity and gaps, `test_scene.py` for single-scene ray picks and `test_gate_display.py` for gate QC.
+
+## 4.45.0 · Pelican Delta
+
+Run `test_delta.py` with the base viewer URL. On a desktop Chromium profile, verify 44,559,936 finite samples, four targets, 37.5 m coordinates, trace order, the channel contrast and the first arrival at the 95 m seabed on IL 1116, XL 2000. The direct 34 Hz Ricker comparison allows 0.017 absolute amplitude for noise and bed interference. Compare a complete trace before and after offline regeneration and check the compact preference and cancellation. The runner uses `#nordbank` for earlier fixtures and the default route for the demo and shell checks. App startup requires a browser with workers and deflate decompression for Pelican Delta. These tests do not validate field amplitudes or fault interpretation.

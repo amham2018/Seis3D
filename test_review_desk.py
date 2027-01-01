@@ -14,7 +14,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append(str(e)))
     ev, wait = page.evaluate, page.wait_for_function
     page.set_default_timeout(10000)
-    page.goto(sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8173/')
+    page.goto((sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8173/').split('#')[0]+'#nordbank')
     ev('navigator.serviceWorker.ready.then(()=>true)')
     page.context.set_offline(True)
     page.reload()

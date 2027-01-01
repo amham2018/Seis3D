@@ -12,7 +12,7 @@ with sync_playwright() as p:
     t.on('pageerror',lambda e: errors.append(str(e)))
     ev=t.evaluate
     t.set_default_timeout(12000)
-    t.goto(sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:8173/')
+    t.goto((sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:8173/').split('#')[0]+'#nordbank')
     t.wait_for_function('D.demo')
 
     def snap(name):

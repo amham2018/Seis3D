@@ -12,7 +12,7 @@ with sync_playwright() as p:
     page=browser.new_page(viewport=dict(width=1360,height=850))
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
-    page.goto(sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:8173/')
+    page.goto((sys.argv[1] if len(sys.argv)>1 else 'http://127.0.0.1:8173/').split('#')[0]+'#nordbank')
     page.wait_for_function('D.demo')
     page.set_default_timeout(10000)
     ev=page.evaluate

@@ -753,7 +753,7 @@ const syncDesktop=(()=>{
   entry('Color palette…',()=>palettePanel(tab===4)),tool(6),entry('Save display PNG',()=>snapshot())]
  const groups={
   File:()=>[entry('Open survey…',()=>$('file').click(),'Ctrl+O'),tool(1),entry('Local cache…',library),
-   entry('Cache current survey',saveCache,'',$('save').disabled),null,tool(13),entry('Export display as PNG…',imagePanel,'',[2,3].includes(tab)),entry('Load demo survey',()=>demo()),null,entry('Workstation setup…',interfacePanel,'Ctrl+,')],
+   entry('Cache current survey',saveCache,'',$('save').disabled),null,tool(13),entry('Export display as PNG…',imagePanel,'',[2,3].includes(tab)),entry('Demo surveys…',demoChoices),null,entry('Workstation setup…',interfacePanel,'Ctrl+,')],
   Survey:()=>[tool(0),tool(2),tool(3),null,tool(7),tool(14),tool(4)],
   View:()=>[...views.map((_,i)=>view(i)),null,...slices(),section(2,'Shot gather'),section(3,'All traces'),null,...modes()],
   QC:()=>[tool(8),entry('Result QC…',resultPanel,'',!resultMethods.has(backup)),entry('Sample gate and planned grid…',()=>{qc();reviewGate();$('gateA').focus()},'',D.preview),

@@ -1,8 +1,29 @@
-# Seis3D 4.44.0 · Survey workstation
+# Seis3D 4.45.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.45.0 · Pelican Delta
+
+[Open Pelican Delta](https://amham2018.github.io/Seis3D/#delta) · [Illustrated guide](docs/feature-log/4.45.0.pdf) · [Open the compact Nordbank survey](https://amham2018.github.io/Seis3D/#nordbank)
+
+Choose **File → Demo surveys → Open Pelican Delta**. The initial time slice crosses a sinuous channel at 520 ms. In **Survey explorer → Interpretation targets**, choose a feature and press **Go** to position the linked panes. Click a pane title for a larger section.
+
+| Target | Inline | Crossline | Two-way time |
+| --- | ---: | ---: | ---: |
+| Channel bend | 1094 | 2107 | 520 ms |
+| Growth fault | 1116 | 2107 | 1064 ms |
+| Sand lens | 1132 | 2140 | 1204 ms |
+| Deep rollover | 1076 | 2217 | 1852 ms |
+
+This synthetic poststack grid spans 12 × 9 km at 37.5 m spacing. It has 241 inlines, 321 crosslines and 576 samples per trace at 4 ms from time zero. Trace values and headers alone require about 188 MiB. A worker builds the volume locally, including offline after the app has been cached. **Use Nordbank** cancels startup generation. The smaller survey opens by default below 1024 px or when the browser reports 2 GiB of device memory or less. **Use this choice at startup** saves a preference on this device. Explicit demo links override that preference. Use Nordbank to reproduce older examples.
+
+### Model provenance and limits
+
+[SeisModel Studio](https://amham2018.github.io/SeisModel-Studio/online.html) generated the seabed and first two package tops from **Delta with growth faults** (seed 17, structure 1.18, faults 1.25, 90 m water setting, 12 m vertical search step). Missing top depths were interpolated along each row, with nearest values at the ends, then rounded to metres. The worker stores these synthetic controls as compressed row differences. Interval velocities of 1500, 2200 and 3200 m/s set the time framework.
+
+Seis3D adds seeded thin-bed reflectivity, fault displacement, a sand lens, channel fill, 34/26/19 Hz zero-phase Ricker pulses, noise and lateral smoothing. The four targets are starting points for interpretation. Coordinates are local and amplitudes are relative. This demonstration omits prestack acquisition, multiples, wave propagation and migration. There are no field traces or measured fluid properties.
 
 ## 4.44.0 · Survey review and processing toolbox
 

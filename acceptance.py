@@ -25,7 +25,7 @@ except ImportError:
 REQUIRED = set("""
 appearance attributes boundary compute coordinates delivery desktop fold fold_scan gate_stream spectral frequency gather_search grid import_matrix
 integrity interface interpret layouts line_geometry linked numpy_axes fortran numpy_pair precision project receiver region rev2_layout roundtrip
-exchange scan scene sector semblance discontinuity structure_scale image_export method_browser presets preset_transfer setup slope slope_margins workbench result profiles toolbar filter gate_span stream_rms rms_grid margins inline_window shot_lines viewer views section_views region_recall region_picks horizon_backup layer_merge gate_display gate_tiles gate_export gate_compare review_desk wiggle workspace
+exchange scan scene sector semblance discontinuity structure_scale image_export method_browser presets preset_transfer setup slope slope_margins workbench result profiles toolbar filter gate_span stream_rms rms_grid margins inline_window shot_lines viewer views section_views region_recall region_picks horizon_backup layer_merge gate_display gate_tiles gate_export gate_compare review_desk delta wiggle workspace
 """.split())
 FIXTURES = {
     'f3.sgy': '6008d05547c6b8f6050cea7ca4683f1be3fac260235cad47eb5e61ee05d2ce23',
@@ -136,7 +136,9 @@ def main():
                 elif not chrome:
                     result = dict(status='missing dependency', module='chromium')
                 else:
-                    params = [str(path.parent), url, name] if field else [url]
+                    # Existing fixtures use Nordbank axes and counts. Exercise the new default separately.
+                    start = url if name in ('test_delta.py', 'test_setup.py') else url+'#nordbank'
+                    params = [str(path.parent), url, name] if field else [start]
                     result = measure([sys.executable, str(script), *params], target/(name+'.log'), args.timeout)
                 results[name] = result
                 print(name, result, flush=True)
