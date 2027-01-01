@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 71 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 72 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -253,3 +253,7 @@ Run `test_analytic.py` against the viewer URL. Check the preview offline in both
 ## 4.47.0 · Whole-trace batches
 
 Run `test_analytic.py` with the default viewer URL. Check progress, pause, resume and cancel offline on Pelican Delta. Verify that an interrupted replacement preserves the previous layer, cursor, clip and source array. The 2D phase line ends with a single trace in its second batch. The 3D frequency cube crosses two boundaries inside inlines. Compare every sample and missing mask to the NumPy reference, including gaps on either side of each boundary, with the 4.46.0 tolerances. Verify the 2 MiB buffer, larger single-trace exception and QC JSON. Use `test_filter.py` and `test_workbench.py` on the compact demo to check the shared worker path.
+
+## 4.48.0 · Three-trace preview and line batches
+
+Run `test_line_batches.py` with the viewer URL. Check an offline reload of Pelican Delta, both themes at 1200 × 760 and 1440 × 900, preview navigation, progress and cancellation. On a 2,047-trace NumPy line and a reverse-order SEG-Y grid of 19 × 243 bins with four holes, compare both attributes at every loaded sample with a NumPy residual-energy reference. Require equal missing masks and absolute error ≤0.000001. Check coverage, line ends, partial batches, original record order, preserving the previous layer after cancel, resuming from 2,046 positions and the QC JSON memory plan. Use `test_analytic.py` for the shared worker path.

@@ -1,8 +1,20 @@
-# Seis3D 4.47.0 · Survey workstation
+# Seis3D 4.48.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.48.0 · Inspect three traces before processing a line
+
+[Illustrated guide](docs/feature-log/4.48.0.pdf) · [Try Pelican Delta](https://amham2018.github.io/Seis3D/#delta)
+
+Choose **Process → Attributes → 2D line semblance** or **2D discontinuity**. The first three curves share an amplitude scale. The fourth shows the result from 0 to 1. Click the plot, use the arrow keys or enter a sample to inspect the gate without moving the survey cursor. The preview uses original data and supports 2–65,536 samples per trace.
+
+A complete sample has three finite amplitudes. At 75% minimum coverage, a seven-sample gate needs six complete samples. At trace tops and bottoms the percentage applies to the shorter gate. Line ends, missing neighbors, missing center samples, insufficient coverage and zero gate energy leave blanks. Discontinuity equals one minus semblance. Dip, noise and polarity changes can also increase it.
+
+For a single line, confirm that records are ordered poststack traces at uniform spacing. For a regular volume, processing follows crossline order inside each inline. **Apply** starts a CPU worker. Use **Pause**, **Resume** or **Cancel processing** in the status bar. Progress counts grid positions including holes, or records on a single line. The output keeps file order. **QC → Result QC → Save QC JSON** records the batch plan.
+
+The worker reuses a 2 MiB sample buffer or enough for three whole traces if larger. Budget separately for trace indices, source data, previous and pending results, scratch space and browser overhead. Pausing retains memory for this session. The 3D neighborhood methods still have their previous memory requirements.
 
 ## 4.47.0 · Analytic processing in batches
 

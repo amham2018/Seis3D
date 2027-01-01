@@ -525,8 +525,8 @@ function recordResult(selected,opt,dt,engine,threshold){
   if(opt[key]!==undefined)parameters[key]=opt[key]
  }
  if(selected<7)parameters.intervalMs=opt.intervalKnown?dt:null
+ if(opt.batch)parameters.batch=opt.batch
  if(selected>=3&&selected<=6){
-  parameters.batch=opt.batch
   parameters.fft='Independent finite runs, zero padded to next power of two'
   if(selected>=5){
    parameters.phaseFloorPercent=opt.phaseFloor
@@ -535,7 +535,7 @@ function recordResult(selected,opt,dt,engine,threshold){
   }
  }
  if(opt.gate)parameters.gate=opt.gate
- if(opt.grid){
+ if(opt.grid||opt.line){
   parameters.aperture=opt.line?(volume?'1 × 3 inline':'3 ordered traces'):
    selected===14?'3 × 1':'3 × 3'
   if(selected===15)parameters.aperture='1 × 3 crossline slope'
@@ -694,7 +694,7 @@ async function resultPanel(){
  if(method.parameters.fft)$('resultMethod').textContent+=' · Independent finite runs'
  if(method.parameters.batch){
   const {batches,bufferBytes}=method.parameters.batch
-  $('resultMethod').textContent+=' · '+count(batches)+' CPU '+(batches===1?'batch':'batches')+' · '+analyticMemory(bufferBytes)+' input buffer'
+  $('resultMethod').textContent+=' · '+count(batches)+' CPU '+(batches===1?'batch':'batches')+' · '+batchMemory(bufferBytes)+' input buffer'
  }
  if(method.parameters.phaseFloorPercent!=null)$('resultMethod').textContent+=' · Floor '+method.parameters.phaseFloorPercent+'% of run peak'
  const {adjacentInlines,usedInlines}=method.parameters
@@ -713,7 +713,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.47.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.48.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -777,15 +777,26 @@ function semblanceBins(grid,width,cell,n,margin,line){
  }
  return offsets
 }
-function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,margin,line,discontinuity,agcMode,gainLimit}){
- const out=new Float32Array(values.length).fill(NaN)
+function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,margin,line,discontinuity,agcMode,gainLimit},batch=null){
+ const out=batch?batch.result:new Float32Array(values.length).fill(NaN)
  const span=2*radius+1
  const top=new Float64Array(span),bottom=new Float64Array(span),count=new Uint32Array(span)
- for(let cell=0;cell<(grid?grid.length:values.length/n);cell++){
-  const j=grid?grid[cell]:cell
+ const cells=batch?batch.length:grid?grid.length:values.length/n
+ for(let cell=0;cell<cells;cell++){
+  const j=batch?cell+1:grid?grid[cell]:cell
   if(j<0)continue
-  const neighbors=grid?semblanceBins(grid,width,cell,n,margin,line):null
-  if(grid&&neighbors.length<minBins)continue
+  let neighbors=null,destination=j
+  if(batch){
+   // Input is in sorted grid order, output in original file order.
+   // Reject row ends even if the next row is present in the same batch.
+   const col=(batch.first+cell)%width,ids=batch.indices
+   destination=ids[j]
+   if(col===0||col===width-1||destination<0||ids[j-1]<0||ids[j+1]<0)continue
+   neighbors=[(j-1)*n,j*n,(j+1)*n]
+  }else if(grid){
+   neighbors=semblanceBins(grid,width,cell,n,margin,line)
+   if(neighbors.length<minBins)continue
+  }
   let floor=0
   if(agcMode&&gainLimit){
    let energy=0,valid=0
@@ -803,7 +814,7 @@ function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,m
    if(z<0||z>=n)return
    const v=values[j*n+z]
    if(!Number.isFinite(v))return
-   if(grid){
+   if(neighbors){
     let sum=0,sq=0
     for(const base of neighbors){
      const x=base<values.length?values[base+z]:margin.samples[base-values.length+z]
@@ -850,7 +861,7 @@ function windowAttribute(values,n,{attr,radius,grid,width,minValid=0,minBins=2,m
      }
      case 11:v=energy?Math.max(0,Math.min(1,sum/energy)):NaN;if(discontinuity)v=1-v;break
     }
-    if(Number.isFinite(Math.fround(v)))out[j*n+z]=v
+    if(Number.isFinite(Math.fround(v)))out[destination*n+z]=v
    }
   }
  }
@@ -1086,11 +1097,14 @@ function attributeControls(){
  if(kind>=14)$('slopeAxis').textContent='Positive slope means later samples toward increasing '+(kind===14?'inline':'crossline')+' numbers.'
  $('clipTools').hidden=kind===13||kind===5
  $('analyticTools').hidden=kind<3||kind>6
- $('batchPlan').hidden=$('analyticTools').hidden
+ previewLine()
+ const lineJob=lineAttribute(selected)
+ $('batchPlan').hidden=$('analyticTools').hidden&&!lineJob
  if(!$('batchPlan').hidden){
-  const {traces,batches,bufferBytes,resultBytes}=analyticBatchPlan(D)
-  $('batchPlan').textContent='CPU · '+batches.toLocaleString('en-US')+(batches===1?' batch':' batches')+' · '+analyticMemory(bufferBytes)+' buffer · '+analyticMemory(resultBytes)+' result'
-  $('batchPlan').title='Up to '+traces.toLocaleString('en-US')+' whole traces per batch. Excludes source, previous result, FFT and temporary storage.'
+  const {traces,batches,bufferBytes,resultBytes,unit}=traceBatchPlan(D,lineJob,lineJob&&volume?G:null)
+  $('batchPlan').textContent='CPU · '+batches.toLocaleString('en-US')+(batches===1?' batch':' batches')+' · '+batchMemory(bufferBytes)+' buffer · '+batchMemory(resultBytes)+' result'
+  $('batchPlan').title='Up to '+traces.toLocaleString('en-US')+' '+(unit||'traces')+' per batch.'+
+   (lineJob?' Includes one neighboring trace per side in the sample buffer.':'')+' Excludes source, previous result and workspace.'
  }
  $('floorField').hidden=kind<5||kind>6
  $('spectralHelp').textContent=kind===13?
@@ -1315,38 +1329,48 @@ async function computeRMS(values,n,radius,progress,minValid=0){
   return {result,engine}
  }finally{device.destroy()}
 }
-// One job owns one worker. Only complete traces cross the boundary.
-// Recycle the input buffer and write each result directly into its final slice.
-function startAnalytic({data}){
+// One worker owns the pending output. Each message returns the same input
+// storage for reuse. A line tile has one extra trace at either end.
+function startTraceBatches({data}){
  try{
-  const {n,total,dt,opt}=data
-  const result=new Float32Array(total),scratch=analyticWorkspace(n)
-  let offset=0
-  function batch({data:{buffer}}){
+  const {n,total,dt,opt}=data,plan=opt.batch
+  const result=new Float32Array(total)
+  const scratch=opt.line?null:analyticWorkspace(n)
+  if(opt.line)result.fill(NaN)
+  const positions=plan.positions??total/n
+  let done=0
+  function batch({data:{buffer,indices}}){
    try{
-    const length=Math.min(buffer.length,total-offset)
-    if(!length||length%n)throw Error('Incomplete analytic trace batch.')
-    const end=offset+length
-    analyticVolume(buffer.subarray(0,length),n,dt,opt,null,result.subarray(offset,end),scratch)
-    offset=end
-    if(end===total)postMessage({result,engine:'CPU'},[result.buffer])
-    else postMessage({buffer,done:end/n},[buffer.buffer])
+    const length=Math.min(plan.traces,positions-done)
+    if(length<=0||buffer.byteLength!==plan.bufferBytes)throw Error('Incomplete trace batch.')
+    if(opt.line){
+     if(indices.byteLength!==plan.indexBytes)throw Error('Missing trace positions.')
+     windowAttribute(buffer,n,opt,{result,indices,first:done,length})
+    }else{
+     analyticVolume(buffer.subarray(0,length*n),n,dt,opt,null,result.subarray(done*n,(done+length)*n),scratch)
+    }
+    done+=length
+    if(done===positions)postMessage({result,engine:'CPU'},[result.buffer])
+    else postMessage({buffer,indices,done},indices?[buffer.buffer,indices.buffer]:[buffer.buffer])
    }catch(error){postMessage({failure:error.message})}
   }
   onmessage=batch
   batch({data})
  }catch(error){postMessage({failure:error.message})}
 }
-function analyticBatchPlan(d){
+function traceBatchPlan(d,line=false,grid=null){
  const bytesPerTrace=d.n*Float32Array.BYTES_PER_ELEMENT
- const traces=Math.min(d.count,Math.max(1,Math.floor(2**21/bytesPerTrace)))
- return {traces,batches:Math.ceil(d.count/traces),bufferBytes:traces*bytesPerTrace,resultBytes:d.count*bytesPerTrace}
+ const positions=grid?grid.length:d.count,extra=line?2:0
+ const traces=Math.min(positions,Math.max(1,Math.floor(2**21/bytesPerTrace)-extra))
+ const plan={traces,batches:Math.ceil(positions/traces),bufferBytes:(traces+extra)*bytesPerTrace,resultBytes:d.count*bytesPerTrace}
+ if(line)Object.assign(plan,{positions,unit:grid?'bins':'traces',neighborsPerSide:1,indexBytes:(traces+extra)*Int32Array.BYTES_PER_ELEMENT})
+ return plan
 }
-function analyticMemory(bytes){
+function batchMemory(bytes){
  return bytes>=1048576?(bytes/1048576).toFixed(2)+' MiB':Math.ceil(bytes/1024)+' KiB'
 }
-function submitAnalytic(worker,d,dt,opt,fail){
- const plan=opt.batch,source=d.values
+function submitTraceBatches(worker,d,dt,opt,fail){
+ const plan=opt.batch,source=d.values,positions=plan.positions??d.count
  if(source.length!==d.n*d.count)throw Error('The loaded sample count changed.')
  const meter=$('batchProgress'),pause=$('pauseProcessing'),counter=$('batchCount')
  const format=x=>x.toLocaleString('en-US')
@@ -1355,24 +1379,37 @@ function submitAnalytic(worker,d,dt,opt,fail){
   const state=paused?(waiting?'Paused':'Pausing'):'CPU'
   if($('batchState').textContent!==state)$('batchState').textContent=state
   meter.value=done
-  counter.textContent=format(done)+' / '+format(d.count)+' traces'
-  $('batchPercent').textContent=Math.floor(100*done/d.count)+'%'
+  counter.textContent=format(done)+' / '+format(positions)+' '+(plan.unit||'traces')
+  $('batchPercent').textContent=Math.floor(100*done/positions)+'%'
   pause.textContent=paused?'Resume':'Pause'
-  pause.disabled=done+plan.traces>=d.count&&!waiting
+  pause.disabled=done+plan.traces>=positions&&!waiting
  }
- function send(buffer){
+ function send({buffer,indices}){
   if(worker!==processor)return
   if(d!==D||d.values!==source)return fail('Survey changed.')
-  const start=done*d.n
-  buffer.set(source.subarray(start,start+buffer.length))
-  const message=done?{buffer}:{buffer,n:d.n,total:source.length,dt,opt}
-  worker.postMessage(message,[buffer.buffer])
+  if(indices){
+   // Missing slots keep their position. The worker checks all three IDs
+   // before reading samples, so stale storage cannot fill a gap.
+   for(let i=0;i<indices.length;i++){
+    const cell=done+i-1
+    const id=cell<0||cell>=positions?-1:opt.grid?opt.grid[cell]:cell
+    indices[i]=id
+    if(id>=0)buffer.set(source.subarray(id*d.n,(id+1)*d.n),i*d.n)
+   }
+  }else{
+   const start=done*d.n
+   buffer.set(source.subarray(start,start+buffer.length))
+  }
+  const message={buffer,indices}
+  if(!done)Object.assign(message,{n:d.n,total:source.length,dt,opt:{...opt,grid:null}})
+  worker.postMessage(message,indices?[buffer.buffer,indices.buffer]:[buffer.buffer])
  }
  function advance(data){
-  if(data.done!==done+plan.traces||data.buffer.byteLength!==plan.bufferBytes)return fail('Unexpected analytic batch.')
+  if(data.done!==done+plan.traces||data.buffer.byteLength!==plan.bufferBytes||
+     data.indices?.byteLength!==plan.indexBytes)return fail('Unexpected trace batch.')
   done=data.done
-  if(paused)waiting=data.buffer
-  else send(data.buffer)
+  if(paused)waiting=data
+  else send(data)
   status()
  }
  pause.onclick=()=>{
@@ -1384,12 +1421,13 @@ function submitAnalytic(worker,d,dt,opt,fail){
   }
   status()
  }
- $('batchLabel').textContent=attributeNames[opt.attr]
+ $('batchLabel').textContent=attributeNames[opt.line?(opt.discontinuity?19:17):opt.attr]
  pause.hidden=plan.batches===1
- meter.max=d.count
+ meter.max=positions
+ meter.setAttribute('aria-label','Completed '+(plan.unit||'traces'))
  $('batchMonitor').hidden=false
  status()
- send(new Float32Array(plan.traces*d.n))
+ send({buffer:new Float32Array(plan.bufferBytes/4),indices:opt.line?new Int32Array(plan.traces+2):null})
  return advance
 }
 async function runTransform({data}){
@@ -1614,6 +1652,113 @@ function rmsFilePanel(){
 function lineAttribute(selected){return selected===17||selected===19}
 function kernelFor(selected){
  return selected===16?7:lineAttribute(selected)||selected===18?11:selected
+}
+// Preview the same three original traces and gate as the worker, even while
+// another layer is on screen. The editor's sample never moves the survey.
+function previewLine(){
+ const selected=num('attr'),panel=$('linePreview')
+ panel.hidden=!lineAttribute(selected)
+ $('linePlot').resize?.disconnect()
+ if(panel.hidden)return
+ const plot=$('linePlot'),field=$('lineSample'),caption=$('lineCaption')
+ const n=D.n,r=$('windowRadius').valueAsNumber,pct=gateCoverage()
+ const middle=volume?B:trace,width=volume?X.length:D.count
+ const ids=[-1,0,1].map(dx=>{
+  const col=middle+dx
+  return col<0||col>=width?-1:volume?at(col,A):col
+ })
+ $('lineTitle').textContent=(volume?'IL '+Y[A]:'File order')+' · Three traces · Shared scale'
+ plot.hidden=true
+ plot.onclick=plot.onkeydown=field.oninput=null
+ const message=text=>{caption.textContent=text}
+ if(D.gatherOnly||!volume&&!$('lineOrdered').checked)return message(lineOrderError)
+ if(timingIssue||D.variable||width<3||volume&&!regularLine(X))return message('Check spacing and trace lengths before processing.')
+ if(ids.some(j=>j<0))return message('Blank result · The center and both adjacent traces must be present on this line.')
+ if(!gateSpec()||pct===null)return message('Check the gate and minimum complete percentage.')
+ if(n>65536||n<2)return message('Preview requires 2–65,536 samples per trace.')
+ const raw=new Float32Array(3*n)
+ ids.forEach((j,i)=>raw.set(D.values.subarray(j*n,(j+1)*n),i*n))
+ const values=windowAttribute(raw,n,{grid:[0,1,2],width:3,attr:11,line:true,minBins:3,
+  radius:r,minValid:pct,discontinuity:selected===19}).subarray(n,2*n)
+ const axis=gateAxis(),unit=axis?.unit||'sample',origin=D.depthOrigin??originTime
+ const position=k=>axis?+(origin+k*axis.step).toPrecision(9):k
+ const ctx=plot.getContext('2d'),left=116,span=Math.min(97,n)
+ let lo=-1,dx=1
+ function draw(){
+  const z=field.valueAsNumber
+  if(!Number.isInteger(z)||z<0||z>=n){
+   plot.hidden=true
+   return message('Enter a sample from 0 to '+(n-1)+'.')
+  }
+  plot.hidden=false
+  const w=plot.clientWidth,h=plot.clientHeight,dpr=devicePixelRatio||1
+  plot.width=Math.round(w*dpr);plot.height=Math.round(h*dpr);ctx.scale(dpr,dpr)
+  const start=Math.max(0,z-r),end=Math.min(n-1,z+r)
+  if(lo<0||z<lo||z>=lo+span)lo=Math.max(0,Math.min(n-span,z-Math.floor(span/2)))
+  dx=(w-left-12)/(span-1)
+  const x=k=>left+dx*(k-lo),pitch=(h-22)/4
+  const hi=lo+span-1,ink=theme[4],accent=theme[6],gold=theme[7]?'#944500':'#ffbb65'
+  let valid=0,peak=0
+  for(let k=start;k<=end;k++)if(Number.isFinite(raw[k])&&Number.isFinite(raw[n+k])&&Number.isFinite(raw[2*n+k]))valid++
+  for(let i=0;i<3;i++)for(let k=lo;k<=hi;k++){
+   const v=raw[i*n+k]
+   if(Number.isFinite(v))peak=Math.max(peak,Math.abs(v))
+  }
+  ctx.fillStyle=theme[1];ctx.fillRect(0,0,w,h)
+  ctx.fillStyle=getComputedStyle(plot).getPropertyValue('--tint')
+  const from=Math.max(left,x(start)-dx/2),to=Math.min(x(hi),x(end)+dx/2)
+  ctx.fillRect(from,0,to-from,h-22)
+  ctx.font='12px sans-serif';ctx.fillStyle=theme[5];ctx.fillText(unit,9,h-6)
+  const ticks=Math.min(span-1,Math.max(1,Math.floor((w-left)/88)))
+  for(let i=0;i<=ticks;i++){
+   const k=lo+Math.round((span-1)*i/ticks)
+   ctx.fillStyle=theme[3];ctx.fillRect(x(k),0,1,h-22)
+   ctx.textAlign=i===0?'left':i===ticks?'right':'center'
+   ctx.fillStyle=theme[5];ctx.fillText(position(k),x(k),h-6)
+  }
+  ctx.textAlign='left'
+  for(let i=0;i<4;i++){
+   const y=pitch*(i+.5),color=i===3?gold:i===1?accent:ink
+   ctx.fillStyle=theme[3];ctx.fillRect(left,y,x(hi)-left,1)
+   ctx.fillStyle=color
+   ctx.fillText(i===3?(selected===19?'Discontinuity':'Semblance'):
+    (volume?'XL '+X[middle+i-1]:'Trace '+sourceId(ids[i])),9,y+4,left-16)
+   if(i===3){
+    ctx.fillText('1',left-12,y-.43*pitch+6)
+    ctx.fillText('0',left-12,y+.43*pitch)
+   }
+   ctx.strokeStyle=color;ctx.lineWidth=i===1||i===3?1.7:1.1;ctx.beginPath()
+   let next=false
+   for(let k=lo;k<=hi;k++){
+    const v=i===3?values[k]:raw[i*n+k]
+    if(!Number.isFinite(v)){next=false;continue}
+    const py=y-.43*pitch*(i===3?2*v-1:v/(peak||1))
+    ctx[next?'lineTo':'moveTo'](x(k),py);next=true
+   }
+   ctx.stroke()
+  }
+  ctx.fillStyle=ink;ctx.fillRect(x(z),0,1,h-22)
+  const length=end-start+1,required=Math.max(1,Math.ceil(length*pct/100))
+  const result=Number.isFinite(values[z])?values[z].toFixed(6):
+   !Number.isFinite(raw[n+z])?'Blank (missing center)':valid<required?'Blank (coverage)':'Blank (zero energy)'
+  message((axis?position(z)+' '+unit:'Sample '+z)+' · Gate '+start+'–'+end+' · Complete '+valid+'/'+length+' · Need '+required+
+   ' · Result '+result+(start<lo||end>hi?' · Gate extends beyond plot':''))
+ }
+ field.oninput=draw
+ plot.onclick=e=>{field.value=lo+Math.max(0,Math.min(span-1,Math.round((e.offsetX-left)/dx)));draw()}
+ plot.onkeydown=e=>{
+  const z=field.valueAsNumber,k={ArrowLeft:z-1,ArrowRight:z+1,Home:0,End:n-1}[e.key]
+  if(!Number.isInteger(k))return
+  e.preventDefault();e.stopPropagation();field.value=Math.max(0,Math.min(n-1,k));draw()
+ }
+ plot.resize=new ResizeObserver(()=>{
+  if(plot.clientWidth&&plot.width!==Math.round(plot.clientWidth*(devicePixelRatio||1)))draw()
+ })
+ plot.resize.observe(plot)
+ draw()
+}
+function regularLine(axis){
+ return axis.every((v,i)=>i<2||Math.abs(v-axis[i-1]-(axis[1]-axis[0]))<1e-6)
 }
 function showAperture(selected){
  const el=$('aperture')
@@ -2048,6 +2193,10 @@ function processPanel(attributes=false,preferred=null){
  <canvas id=gainPlot width=1180 height=246 tabindex=0 title="Click or use ← → to inspect a gate" aria-describedby=gainCaption aria-label="Input and AGC. Use left and right arrows to inspect samples."></canvas>
  <small id=gainCaption aria-live=polite></small></div>
  <label id=confirmLine hidden><input id=lineOrdered type=checkbox> I verified one ordered poststack line with uniform trace spacing.</label>
+ <div id=linePreview hidden>
+ <div id=lineHead><strong id=lineTitle></strong><label>Sample <input id=lineSample type=number min=0 max=${D.n-1} step=1 value=${Math.max(0,Math.min(D.n-1,Z||0))}></label></div>
+ <canvas id=linePlot tabindex=0 aria-label="Three original traces and attribute. Click or use arrow keys to inspect a sample." aria-describedby=lineCaption></canvas>
+ <output id=lineCaption aria-live=polite></output></div>
  <div id=windowTools><h3>Analysis window</h3>
  <div class=fields>
  <label class=parameter id=spanField ${gateAxis()?'':'hidden'} title="First to last sample center. Nearest centered gate, ties upward.">Span (${gateAxis()?.unit||'samples'})<input id=gateSpan type=number step=any min=0></label>
@@ -2100,13 +2249,13 @@ function processPanel(attributes=false,preferred=null){
  $('filterTools').oninput=()=>{warn('');previewFilter()}
  $('spectralTools').oninput=spectralSettings
  bindGainCursor()
- $('lineOrdered').onchange=()=>{if(!D.gatherOnly&&$('warning').textContent===lineOrderError)warn('')}
+ $('lineOrdered').onchange=()=>{previewLine();if(!D.gatherOnly&&$('warning').textContent===lineOrderError)warn('')}
  $('minComplete').oninput=$('rmsCoverage').oninput=describeCoverage
  $('windowRadius').oninput=()=>editGate()
  $('gateSpan').oninput=()=>editGate(true)
  editGate()
  $('minBins').oninput=()=>{if($('warning').textContent===binError&&$('minBins').validity.valid)warn('')}
- $('windowTools').oninput=previewGain
+ $('windowTools').oninput=()=>{previewGain();previewLine()}
  if($('useMargins'))$('useMargins').onchange=()=>showAperture(num('attr'))
  attributeControls();bindMethodBrowser();bindProcessingPresets()
 }
@@ -2390,16 +2539,15 @@ function processingPlan(preset=false){
    opt.agcMode=true;opt.gainLimit=limit;opt.webgpu=false
   }
   if(opt.attr===11){
-   const regular=axis=>axis.every((v,i)=>i<2||Math.abs(v-axis[i-1]-(axis[1]-axis[0]))<1e-6)
    if(lineAttribute(selected)){
     if(D.gatherOnly||(!preset&&!volume&&!$('lineOrdered').checked))return warn(lineOrderError)
-    if(volume?!regular(X)||X.length<3:D.count<3)return warn('At least three regularly spaced traces are required.')
-    opt.grid=volume?G:Int32Array.from({length:D.count},(_,i)=>i)
+    if(volume?!regularLine(X)||X.length<3:D.count<3)return warn('At least three regularly spaced traces are required.')
+    opt.grid=volume?G:null
     opt.width=volume?X.length:D.count
     opt.minBins=3;opt.line=true;opt.discontinuity=selected===19
    }else{
     opt.discontinuity=selected===18
-    if(!volume||!regular(X)||!regular(Y))return warn('3D semblance requires a regular inline and crossline grid with unique bins')
+    if(!volume||!regularLine(X)||!regularLine(Y))return warn('3D semblance requires a regular inline and crossline grid with unique bins')
     opt.minBins=num('minBins')
     if(!Number.isInteger(opt.minBins)||opt.minBins<2||opt.minBins>9)return warn(binError)
     opt.grid=G;opt.width=X.length
@@ -2417,12 +2565,12 @@ function applyProcess(){
  const {dt,opt,p,selected}=plan
  const d=D,source=d.values,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
- const analytic=selected>=3&&selected<=6
- if(analytic)opt.batch=analyticBatchPlan(d)
- const kernels=analytic?[startAnalytic,analyticWorkspace,analyticVolume]:
+ const batched=opt.line||selected>=3&&selected<=6
+ if(batched)opt.batch=traceBatchPlan(d,opt.line,opt.grid)
+ const kernels=batched?[startTraceBatches,analyticWorkspace,analyticVolume]:
   [readMargins,computeRMS,runTransform,slopeVolume,spectralVolume,transform]
  const code=[fft,semblanceBins,windowAttribute,filterWeights,...kernels].join('\n')
- const url=URL.createObjectURL(new Blob([code,analytic?'\nonmessage=startAnalytic':'\nonmessage=runTransform']))
+ const url=URL.createObjectURL(new Blob([code,batched?'\nonmessage=startTraceBatches':'\nonmessage=runTransform']))
  const worker=processor=new Worker(url)
  URL.revokeObjectURL(url)
  let fallback='',advance
@@ -2434,11 +2582,11 @@ function applyProcess(){
   if(worker!==processor)return
   if(D!==d||source!==d.values)return fail('Survey changed.')
   if(data.failure!=null)return fail(data.failure)
-  if(analytic&&data.buffer){
+  if(batched&&data.buffer){
    try{advance(data)}catch(error){fail(error.message)}
    return
   }
-  if(analytic&&data.result?.length!==d.count*d.n)return fail('Incomplete result.')
+  if(batched&&data.result?.length!==d.count*d.n)return fail('Incomplete result.')
   if(data.percent!=null)return say('WebGPU RMS · '+data.percent+'%')
   if(data.fallback!=null){fallback=data.fallback;return say('Retrying on CPU · '+fallback)}
   stopProcessor()
@@ -2452,18 +2600,18 @@ function applyProcess(){
   if(opt.minBins)semblanceResults.set(processed,{line:opt.line,radius:opt.radius,minBins:opt.minBins,minValid:opt.minValid,margin:data.margin})
   delete $('linkedReadout').dataset.summary
   pipeline=processLabel=label+(opt.agcMode?(opt.gainLimit?' · limit '+opt.gainLimit+'×':' · unlimited'):'')+(opt.margins?' · adjacent IL':'')+(opt.minBins?' · ≥'+opt.minBins+' bins':'')+(opt.minValid?' · ≥'+opt.minValid+(opt.minBins?'% complete':'% valid'):'')+(opt.webgpu?' · '+data.engine:'')
-  spatialResult=!!opt.grid;summary();paint()
+  spatialResult=!!(opt.grid||opt.line);summary();paint()
   say(data.engine+' complete'+(fallback?' · '+fallback:'')+' · B toggles original')
  }
  worker.onerror=e=>fail(e.message)
  worker.onmessageerror=()=>fail('Worker transfer failed.')
  try{
-  if(analytic)advance=submitAnalytic(worker,d,dt,opt,fail)
+  if(batched)advance=submitTraceBatches(worker,d,dt,opt,fail)
   else worker.postMessage([d.values,d.n,dt,opt])
  }catch(error){fail(error.message);return warn(error.message)}
  closeLab()
  $('cancelProcessing').hidden=false
- say(analytic?'':opt.webgpu?'Checking WebGPU…':'Processing traces…')
+ say(batched?'':opt.webgpu?'Checking WebGPU…':'Processing traces…')
 }
 function toggleProcess(){
  if(!backup)return warn('Apply processing first')
@@ -2736,7 +2884,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.47.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.48.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -4013,7 +4161,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.47.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.48.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -4464,7 +4612,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.47.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.48.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

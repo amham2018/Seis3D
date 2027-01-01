@@ -45,8 +45,8 @@ def reference(data, kind, floor):
 
 def check_monitor(page):
     ev=page.evaluate
-    assert ev("analyticBatchPlan({n:600000,count:2}).traces===1")
-    assert ev("analyticBatchPlan({n:256,count:2048}).batches===1")
+    assert ev("traceBatchPlan({n:600000,count:2}).traces===1")
+    assert ev("traceBatchPlan({n:256,count:2048}).batches===1")
     if not ev('D.delta'):
         return
     page.set_viewport_size(dict(width=1440,height=900))
