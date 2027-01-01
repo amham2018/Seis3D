@@ -1,8 +1,20 @@
-# Seis3D 4.49.0 · Survey workstation
+# Seis3D 4.50.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.50.0 · Inspect RMS gain and window statistics
+
+[Illustrated guide](docs/feature-log/4.50.0.pdf) · [Try Pelican Delta](https://amham2018.github.io/Seis3D/#delta)
+
+Choose **Process → Attributes → RMS AGC**. On Pelican Delta set radius to 12 samples, minimum valid to 75% and gain limit to 2×. The input, output and relative gain have independent vertical scales. Enter a sample, click the plot or use the arrow keys. Choose a full trace or 129 or 65 samples. The survey cursor stays in place.
+
+Relative gain is full-trace RMS divided by local RMS, capped at the selected limit. A zero limit disables capping. The limit controls amplification relative to full-trace RMS normalization. Output amplitudes can exceed the limit. Zero-energy gates produce zero with undefined gain. Missing centers and gates below the coverage threshold stay blank. **QC → Result QC → Save QC JSON** records limited samples, affected traces and zero RMS gates under `parameters.gainQC`. Only valid, positive-energy gates where the cap reduced gain count as limited.
+
+The same preview shows Window RMS, Mean absolute amplitude, Window energy and Amplitude standard deviation. All use original samples. Preview supports traces up to 262,144 samples. The CPU worker processes whole traces with a reusable 2 MiB input buffer or one longer trace. **Pause** stops between batches. **Cancel processing** preserves the previous result. Keep memory available for the original, previous and pending results, gate workspace and browser overhead.
+
+Experimental WebGPU remains available for Window RMS. Its preview uses the CPU. The GPU route and its automatic fallback retain their existing memory requirements and cancellation controls. Result QC records the engine used.
 
 ## 4.49.0 · Inspect and process 3D structural attributes
 
