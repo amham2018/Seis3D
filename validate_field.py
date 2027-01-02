@@ -3,6 +3,7 @@
 import shutil
 from test_band_power import check_band
 from test_record_review import verify_copy
+from test_header_copy import verify_edit
 import segyio, numpy as np, sys, base64
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -137,6 +138,14 @@ with sync_playwright() as p:
                     np.testing.assert_array_equal(ieee.attributes(word)[:], original.attributes(word)[:])
             ev("closeLab()")
             print("IEEE samples and 14 header fields matched", flush=True)
+            edited = verify_edit(t, path.read_bytes(), ">")
+            with segyio.open(str(edited), ignore_geometry=True) as changed, \
+                    segyio.open(str(path), ignore_geometry=True) as original:
+                np.testing.assert_array_equal(changed.trace.raw[:], a)
+                for word, selection, value in [(121, slice(2,10), 36), (123, slice(2), 17)]:
+                    wanted = original.attributes(word)[:].copy()
+                    wanted[selection] = value
+                    np.testing.assert_array_equal(changed.attributes(word)[:], wanted)
         if name == "f3.sgy":
             ev("switchTab(3)")
             t.select_option("#columnGroup", index=1)

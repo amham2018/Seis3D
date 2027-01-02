@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 83 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 84 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -313,13 +313,19 @@ With the three checksum-verified fixtures, run `python validate_field.py ../fiel
 
 Both count-only copies matched the independent byte comparison. segyio reread the expected count on every trace and all original amplitudes. Separately, the standard regenerated revision 1 IEEE export preserved decoded samples and 14 selected header fields on both inputs. This checks the chosen fixed layouts. It does not establish the intended source record lengths or resolve Viking coordinates.
 
+## 4.59.0 · Selective trace edits
+
+Run `python test_header_copy.py http://127.0.0.1:8173/#nordbank`. Offline Chromium opens 96 traces in each byte order. Set the instrument gain constant at byte 121 to 36 on traces 10 through 3 in descending order. Set the initial gain at byte 123 to 17 on traces 1 and 2. Compare every byte in the downloaded file with a Python struct reference. Check reopening, undo, reversal to the original, protected overlaps, dynamic mappings, range limits and floating-point editing. The two values are test markers only.
+
+The three-file `validate_field.py` command above repeats the selective copy on F3 and Viking. Both copies matched the byte reference, including untouched traces and original count conflicts. segyio independently checked both edited words on all 894 traces and all 319,050 decoded samples. The test does not establish correct gain settings, coordinate units or intended trace lengths. The same run checked the count-only and regenerated IEEE outputs. The original 128 MiB and 100,000-trace limits still apply. Larger files and revision 2 copies remain open.
+
 ## Professional workflow benchmarks
 
-Status at 4.58.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. Only the record review, public sample comparisons and subset round trips were rerun for this entry.
+Status at 4.59.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. The focused checks for this entry covered header edits, record review, public sample and export comparisons, offline startup and responsive dialogs.
 
 | Workflow | Status | Evidence and open acceptance criteria |
 | --- | --- | --- |
-| SeiSee · Header editing and copies | Partial | The 4.58.0 checks above passed. Extend the independent comparison to custom edits, protected-byte collisions and larger files. |
+| SeiSee · Header editing and copies | Partial | The bounded edit and export workflow passed the 4.58.0 and 4.59.0 comparisons above. Large surveys, extended headers and broader field layouts remain open. |
 | Landmark · Project recovery | Partial | `test_project.py` checks multi-survey snapshots, units and geometry. Require reopen with verified source lineage and recoverable session edits. |
 | ProMAX · Processing flow | Untested | Single-gather moveout exists. Demonstrate velocity picks, NMO, statics and stack against a known reflector model after flow reload. |
 | Omega · Imaging and scale | Partial | `test_volume_batches.py` and `test_rms_engine.py` cover tiled attributes and restart. Require reference migration accuracy, memory ceilings, throughput and recovery on target hardware. |

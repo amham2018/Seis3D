@@ -460,20 +460,26 @@ const recordSources=new WeakMap()
 function recordAction(){
  return D.bin&&!D.preview?'<button id=recordCheck onclick="recordReview()">Review record lengths</button>':''
 }
-async function recordReview(){
- const d=D,file=recordSources.get(d)
+function recordLimit(d){
+ const file=recordSources.get(d)
+ if(!file||!d.bin)return 'Exact copy requires a complete original SEG-Y file. Verify regenerated exports separately.'
+
  const {little,n,start,stride,count,rev,fmt}=d
- const group=headerMode(d),stacked=group==='Stacked'
  const limit=128*1024*1024
  const bin=new DataView(d.bin)
  const u=p=>bin.getUint16(p-3201,little)
- const reason=!file||d.variable||d.sourceIds||d.offset||count!==d.total?'Reopen the complete original fixed-record SEG-Y file. Windows, extracts and caches are excluded.':
+ return d.variable||d.sourceIds||d.offset||count!==d.total?'Reopen the complete original fixed-record SEG-Y file. Windows, extracts and caches are excluded.':
   file.size>limit||count>100000?'Use a complete file up to 128 MiB and 100,000 traces.':
   ![0,1].includes(rev)||u(3501)!==rev*256||
   rev===1&&(u(3503)!==1||u(3505)!==0)||start!==3600||file.size!==start+count*stride||u(3221)!==n||u(3225)!==fmt||
   stride!==240+n*({1:4,2:4,3:2,5:4,8:1}[fmt]||0)?
   'Requires SEG-Y revision 0 or fixed revision 1, a 3,600-byte file header, original format 1, 2, 3, 5 or 8 and matching binary count and record size.':''
+}
+async function recordReview(){
+ const d=D,file=recordSources.get(d),reason=recordLimit(d)
  if(reason)return warn(reason)
+ const {little,n,start,stride,count,rev,fmt}=d
+ const group=headerMode(d),stacked=group==='Stacked'
  panel('SEG-Y · Record lengths','<div id=recordScan role=status>Reading original trace headers…</div>')
  const scan=$('recordScan')
  const active=()=>lab.open&&D===d&&scan.isConnected
@@ -583,19 +589,147 @@ async function recordReview(){
  }
  filter()
 }
+// Original headers for net changes, independent of the bounded undo stack.
+// Never attach file handles or the journal to a project or portable cache.
+const headerJournals=new WeakMap()
+function headerLocks(){
+ const m=lineMapping()
+ const ranges=[[1,36,'Trace identity and grouping'],[37,90,'Survey geometry'],[91,118,'Timing and sampling'],
+  [157,180,'Acquisition time, weighting and channels'],[181,200,'CDP, grid and shot geometry'],[215,216,'Time scalar'],[231,232,'Source measurement unit']]
+ for(const [start,label] of [[fields[20][1],'Inline'],[fields[21][1],'Crossline'],[shotLineByte(),'Shot line'],[m?.line,'2D line'],[m?.position,'2D position']]){
+  if(start)ranges.unshift([start,start+3,label])
+ }
+ if(D.su)ranges.unshift([181,240,'SU extension omitted by SEG-Y export'])
+ if(D.rev>=2)ranges.unshift([233,240,'Revision 2 extension metadata'])
+ return ranges
+}
 function editPanel(){
- if(D.shape)return say('This array has no SEG-Y headers')
- panel('Trace header editor',`<p>Define the custom field or replace its raw value across ${pool.length} selected traces. Geometry and timing fields are protected. Export a copy to retain changes.</p>
- ${recordAction()}
- <h3>Field definition</h3>
- <div class=fields>${input('byte','Start byte',custom,1)}<label>Data type ${choice('typ',types,types.indexOf(dtype))}</label>${input('mult','Scale',factor)}</div>
- <div class=row><button onclick="defineField()">Set field</button><button onclick="saveTemplate()">Save template</button><button onclick="useTemplate()">Load template</button></div>
- <h3>Selected headers</h3>
- <div class=row>${input('replacement','Raw value')}<button onclick="editValues()">Replace selected</button><button onclick="undoEdit()">Undo</button></div>`)
+ if(D.shape||D.preview||!D.headers?.length)return say('Load trace headers before editing.')
+ const d=D,locks=headerLocks(),reason=recordLimit(d)
+ const journal=headerJournals.get(d)
+ const endian=d.little?'Little endian':'Big endian'
+ panel('Trace header editor',`<div id=wordDesk>
+ <div class=row><b>${escapeText(d.name)}</b> · <span>${pool.length.toLocaleString()} of ${D.count.toLocaleString()} traces selected</span> · ${endian}
+ <span class=push></span>${recordAction()}</div>
+ <div class=wordTools>
+ ${input('byte','Start byte',custom,1)}
+ <label>Type ${choice('typ',types,types.indexOf(dtype))}</label>
+ ${input('mult','Display scale',factor)}
+ ${input('replacement','New raw value')}</div>
+ <div class=row><select id=wordPreset aria-label="Standard trace word"><option value="">Custom word</option></select><button onclick="defineField()">Show field</button><button onclick="saveTemplate()">Save template</button><button id=wordTemplate>Load template</button>
+ <button class=push id=wordUndo ${undo.length?'':'disabled'}>Undo edit (${undo.length})</button>
+ <button class=primary id=wordApply disabled>Apply to selection</button></div>
+ <div class=wordBand aria-hidden=true></div>
+ <div class=wordTicks aria-hidden=true><span>1</span><span>40</span><span>80</span><span>120</span><span>160</span><span>200</span><span>240</span></div>
+ <div class=row><b id=wordSpan></b><span id=wordNote role=status></span></div>
+ <div id=wordTable><table><thead><tr><th>Source trace</th><th>Current bytes</th><th>Raw</th><th>Scaled</th><th>Proposed bytes</th><th>Stored value</th></tr></thead><tbody id=wordRows></tbody></table></div>
+ <div class=row><span>Hex in file order · Scale affects display only</span><span class=push id=wordPage></span><button id=wordBack>Previous</button><button id=wordNext>Next</button></div>
+ <div id=wordCopy><div class=row><b id=wordState></b><button class=push id=wordSave disabled>Save edited copy</button></div>
+ <small id=wordScope></small></div></div>`)
+ const $w=id=>$('word'+id)
+ const presets=[
+  [9,'Shot','Int32'],[21,'CDP','Int32'],[37,'Offset','Int32'],[71,'Coordinate scalar'],
+  [109,'Delay'],[115,'Samples','Uint16'],[117,'Interval','Uint16'],[119,'Gain type'],
+  [121,'Instrument gain constant'],[123,'Initial instrument gain'],[125,'Correlated'],
+  [127,'Sweep start Hz'],[129,'Sweep end Hz'],[131,'Sweep length ms'],[141,'Alias filter Hz'],
+  [145,'Notch filter Hz'],[149,'Low cut Hz'],[151,'High cut Hz']
+ ]
+ for(const [p,name] of presets)$w('Preset').add(new Option(p+' · '+name,p))
+ $w('Preset').onchange=()=>{
+  const preset=presets.find(([p])=>p===+$w('Preset').value)
+  if(!preset)return $('byte').focus()
+  $('byte').value=preset[0];$('typ').value=types.indexOf(preset[2]||'Int16')
+  $('mult').value=1;$('replacement').value=''
+  refreshWord()
+ }
+ const band=$('wordDesk').querySelector('.wordBand')
+ const locked=(p,w)=>locks.find(([a,b])=>p<=b&&p+w>a)
+ for(let p=1;p<=240;p++){
+  const cell=document.createElement('i')
+  const lock=locked(p,1)
+  if(lock)cell.className='locked'
+  cell.title='Byte '+p+' · '+(lock?lock[2]+' (read only)':'Select start byte')
+  cell.onclick=()=>{$('byte').value=p;$('replacement').value='';refreshWord()}
+  band.append(cell)
+ }
+ let offset=0
+ const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join(' ').toUpperCase()
+ function refreshWord(){
+  const list=$w('Rows')
+  list.replaceChildren()
+  $w('Apply').disabled=true
+  $w('Span').textContent=''
+  $w('Preset').value=''
+  for(const cell of band.children)cell.classList.remove('target')
+  const end=Math.min(pool.length,offset+50)
+  $w('Page').textContent=(offset+1)+'–'+end+' of '+pool.length
+  $w('Back').disabled=!offset;$w('Next').disabled=end>=pool.length
+  try{
+   const [p,t,w,f]=definition(),guard=locked(p,w)
+   if(presets.some(([start,,type])=>p===start&&t===(type||'Int16')))$w('Preset').value=p
+   for(let k=p-1;k<p+w-1;k++)band.children[k].classList.add('target')
+   $w('Span').textContent='Bytes '+p+'–'+(p+w-1)
+   let plan
+   try{
+    plan=headerProposal()
+    $w('Note').textContent='Pending · '+pool.length+' traces · '+(plan.stored!==plan.v?'Rounded to '+plan.stored:'Review before applying')
+    $w('Apply').disabled=false
+   }catch(e){$w('Note').textContent=e.message}
+   for(const j of pool.slice(offset,end)){
+    const a=j*240+p-1,x=H['get'+t](a,d.little)
+    const tr=list.insertRow()
+    for(const value of [sourceId(j),hex(d.headers.subarray(a,a+w)),x,x*f,plan?hex(plan.bytes):'—',plan?plan.stored:'—'])tr.insertCell().textContent=value
+   }
+   $w('Span').classList.toggle('blocked',!!guard)
+  }catch(e){$w('Note').textContent=e.message}
+  $w('Table').scrollTop=0
+  $w('Save').disabled=!!reason||!journal?.size||!!$('replacement').value||$('replacement').validity.badInput
+ }
+ for(const id of ['byte','typ','mult','replacement'])$(id).oninput=refreshWord
+ $w('Template').onclick=()=>{useTemplate();refreshWord()}
+ $w('Back').onclick=()=>{offset-=50;refreshWord()}
+ $w('Next').onclick=()=>{offset+=50;refreshWord()}
+ $w('Apply').onclick=editValues
+ $w('Undo').onclick=undoEdit
+ $w('State').textContent=reason?'Session editing only':(journal?.size||0)+' changed traces · Full-file copy'
+ $w('Scope').textContent=reason||'Includes all applied header edits, even outside the filter. Original samples and file order are preserved. Existing count conflicts remain. Apply or clear pending input first.'
+ $w('Save').onclick=async()=>{
+  const desk=$('wordDesk'),save=$w('Save')
+  const active=()=>desk.isConnected&&lab.open&&D===d
+  if(!journal?.size||reason||save.disabled)return
+  for(const node of desk.querySelectorAll('input,select,button'))node.disabled=true
+  try{
+   const file=recordSources.get(d),data=new Uint8Array(await file.arrayBuffer())
+   if(!active())return
+   if(file.size!==data.length)throw Error('Source size changed. Reopen the file.')
+   for(const [j,original] of journal){
+    const at=d.start+j*d.stride
+    for(let k=0;k<240;k++){
+     if(data[at+k]!==original[k])throw Error('Original header changed on trace '+(j+1)+'. Reopen the source.')
+     const x=d.headers[j*240+k]
+     if(x===original[k])continue
+     if(locked(k+1,1))throw Error('An edited word is now protected. Review the active geometry mapping.')
+     data[at+k]=x
+    }
+   }
+   download(new Blob([data]),file.name.replace(/\.(segy|sgy)$/i,'')+'-edited.sgy')
+   warn('Copy requested. Verify it independently before use.')
+  }catch(e){if(active())warn(e.message)}
+  finally{
+   if(active()){
+    for(const node of desk.querySelectorAll('input,select,button'))node.disabled=false
+    $w('Undo').disabled=!undo.length
+    refreshWord()
+   }
+  }
+ }
+ refreshWord()
 }
 function definition(){
- let p=num('byte'),t=types[num('typ')],w=parseInt(t.match(/\d+/)[0])/8,f=num('mult')
- if(!Number.isInteger(p)||p<1||p+w>241||!f)throw Error('Check byte range and nonzero scalar')
+ const p=num('byte'),t=types[num('typ')],f=num('mult')
+ if(!t||!Number.isFinite(f)||!f)throw Error('Choose a type and a finite nonzero display scale.')
+ const w=parseInt(t.match(/\d+/)[0])/8
+ if(!Number.isInteger(p)||p<1||p+w>241)throw Error('Keep the complete field within bytes 1–240.')
  return [p,t,w,f]
 }
 function defineField(){
@@ -603,25 +737,55 @@ function defineField(){
 }
 function saveTemplate(){try{localStorage.setItem('Seis3D-field',JSON.stringify(definition()));warn('Saved in this browser')}catch(e){warn(e.message)}}
 function useTemplate(){let v=JSON.parse(localStorage.getItem('Seis3D-field'));if(!v)return warn('No saved template');$('byte').value=v[0];$('typ').value=types.indexOf(v[1]);$('mult').value=v[3]}
+function headerProposal(){
+ const [p,t,w]=definition()
+ const lock=headerLocks().find(([a,b])=>p<=b&&p+w>a)
+ if(lock)throw Error('Read only · '+lock[2]+' ('+lock[0]+'–'+lock[1]+')')
+ const v=$('replacement').valueAsNumber
+ if(!Number.isFinite(v))throw Error('Enter a finite raw value to preview changes.')
+ const bytes=new Uint8Array(w),test=new DataView(bytes.buffer)
+ test['set'+t](0,v,D.little)
+ const stored=test['get'+t](0,D.little)
+ if(!Number.isFinite(stored)||(!t.startsWith('Float')&&stored!==v))throw Error('Value outside field range or not an integer.')
+ return {p,w,bytes,v,stored}
+}
+function trackHeader(j){
+ const journal=headerJournals.get(D),old=journal?.get(j)
+ if(old&&old.every((x,k)=>x===D.headers[j*240+k]))journal.delete(j)
+}
 function editValues(){
  try{
-  let [p,t,w]=definition(),v=num('replacement'),test=new DataView(new ArrayBuffer(8))
-  if(!$('replacement').value)throw Error('Enter a value')
-  const line=shotLineByte()
-  if(line&&p<=line+3&&p+w>line)throw Error('Reset shot grouping before editing the line word.')
-  if([[fields[20][1],fields[20][1]+3],[fields[21][1],fields[21][1]+3],[9,16],[109,118],[189,196],[215,216]].some(([a,b])=>p<=b&&p+w>a))throw Error('Protected trace identification, geometry or timing field')
-  test['set'+t](0,v);if(!Number.isFinite(test['get'+t](0))||(!t.startsWith('Float')&&test['get'+t](0)!=v))throw Error('Value outside field range')
-  let data=new Uint8Array(pool.length*w)
-  pool.forEach((j,k)=>{let a=j*240+p-1;data.set(D.headers.subarray(a,a+w),k*w);H['set'+t](a,v,D.little)})
+  const {p,w,bytes}=headerProposal()
+  const ids=pool.filter(j=>bytes.some((x,k)=>D.headers[j*240+p-1+k]!==x))
+  if(!ids.length)return warn('All selected values already match.')
+  const data=new Uint8Array(ids.length*w)
+  if(!recordLimit(D)&&!headerJournals.has(D))headerJournals.set(D,new Map())
+  const journal=headerJournals.get(D)
+  ids.forEach((j,k)=>{
+   const a=j*240+p-1
+   if(journal&&!journal.has(j))journal.set(j,D.headers.slice(j*240,j*240+240))
+   data.set(D.headers.subarray(a,a+w),k*w)
+   D.headers.set(bytes,a);trackHeader(j)
+  })
   surveyLocations.delete(D)
-  undo.push({p,w,data,ids:pool.slice()});if(undo.length>8)undo.shift()
-  defineField()
+  undo.push({p,w,data,ids});if(undo.length>8)undo.shift()
+  ;[custom,dtype,width,factor]=definition()
+  field=22;switchTab(3);editPanel()
+  warn('Applied to '+ids.length+' traces. Undo is available for the last eight edits.')
  }catch(e){warn(e.message)}
 }
 function undoEdit(){
- let op=undo.pop();if(!op)return warn('No edits to undo')
+ const op=undo.at(-1)
+ if(!op)return warn('No edits to undo')
+ if(headerLocks().some(([a,b])=>op.p<=b&&op.p+op.w>a))return warn('Restore the earlier header mapping before undoing this edit.')
+ undo.pop()
  surveyLocations.delete(D)
- op.ids.forEach((j,k)=>D.headers.set(op.data.subarray(k*op.w,(k+1)*op.w),j*240+op.p-1))
+ const journal=headerJournals.get(D)
+ op.ids.forEach((j,k)=>{
+  if(journal&&!journal.has(j))journal.set(j,D.headers.slice(j*240,j*240+240))
+  D.headers.set(op.data.subarray(k*op.w,(k+1)*op.w),j*240+op.p-1)
+  trackHeader(j)
+ })
  if(shotLineByte()){buildShots();linkTrace(trace)}
  closeLab();switchTab(3)
 }
@@ -954,7 +1118,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.58.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.59.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -3706,7 +3870,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.58.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.59.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -3909,7 +4073,7 @@ function rmsPanel(probe=null){
    if(backup!==result)throw Error('Result changed. Reopen the RMS gate map.')
    if(G.length>3000000)throw Error('Slice export supports up to 3 million bins. Load a smaller region.')
    const codes=Uint8Array.from(G,status)
-   const meta={schema:'seis3d.rms-slice.v1',version:'4.58.0',layer:'B',shape:[ny,nx],order:['inline','crossline'],
+   const meta={schema:'seis3d.rms-slice.v1',version:'4.59.0',layer:'B',shape:[ny,nx],order:['inline','crossline'],
     method:method.method,unit:method.unit,engine:method.engine,rmsChecks:method.parameters.rmsChecks,
     vertical:axis,sample:z,gateInclusive:[first(),last()],indexBase:0,
     radius,minValidPercent:minValid,gainLimit:gainLimit??null,statusLabels:labels,counts,sourceTraceBase:1,absentTrace:0}
@@ -5181,7 +5345,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.58.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.59.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -5632,7 +5796,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.58.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.59.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

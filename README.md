@@ -1,8 +1,16 @@
-# Seis3D 4.58.0 · Survey workstation
+# Seis3D 4.59.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.59.0 · Selective trace header edits
+
+Use **Survey → Filter & sort** to select trace numbers. Open **Survey → Edit headers**. Choose a standard word or enter a one-based start byte and data type. The byte ruler, raw values and proposed hex bytes follow the selection. Display scale does not change the bytes written. Check the entire field against the delivery specification, especially for nonstandard layouts. **Apply to selection** updates the in-memory headers. **Undo edit** retains up to eight operations in this session.
+
+**Save edited copy** includes every applied header change across filters. The file keeps its original record order, sample bytes, existing count conflicts and unselected records. Clear or apply pending input before saving. Check the copy independently. A metadata edit can change how other software interprets samples even though their bytes stay identical. Processing is excluded. Standard Export regenerates headers for a subset and can change precision.
+
+The copy command shares the original-file limits below. It excludes cached surveys, windows, variable records, SU and revision 2. Standard geometry, trace identity, timing and active mapping overlaps are read-only. These guards cannot identify custom vendor definitions. [Illustrated edit and copy guide](docs/feature-log/4.59.0.pdf) · [Workflow evidence](ACCEPTANCE.md#professional-workflow-benchmarks)
 
 ## 4.58.0 · Review and reconcile SEG-Y record lengths
 

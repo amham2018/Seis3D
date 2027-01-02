@@ -289,6 +289,29 @@ body.iconTools #bench button span{display:none}
   font:var(--type)/1.45 var(--ui);color:var(--ink)}
  dialog[open]{display:flex;flex-direction:column}
  #lab{width:52em}
+ #lab:has(#wordDesk){width:min(1060px,96vw)}
+ #wordDesk{font-variant-numeric:tabular-nums}
+ #lab .wordTools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 18px;padding:10px 0;border-block:1px solid var(--line)}
+ #lab .wordTools label{display:grid;grid-template-columns:auto minmax(5em,1fr);align-items:center;gap:8px}
+ #lab #wordDesk .wordTools :is(input,select){width:100%;text-align:right}
+ .wordBand{display:grid;grid-template-columns:repeat(240,minmax(0,1fr));height:14px;margin:12px 0 4px}
+ .wordBand i{cursor:pointer;background:var(--edge);border-inline-start:1px solid var(--panel)}
+ .wordBand i.locked{background:var(--mut)}
+ .wordBand i.target{background:var(--a);outline:1px solid var(--a);z-index:1}
+ .wordBand i:hover{background:var(--a)}
+ .wordTicks{display:flex;justify-content:space-between;color:var(--mut);font:var(--minor) var(--digits)}
+ #wordSpan{color:var(--a)}
+ #wordDesk #wordSpan.blocked{color:var(--ink)}
+ #wordTable{max-height:clamp(140px,36vh,390px);overflow:auto;border:1px solid var(--edge);scrollbar-width:thin}
+ #wordTable table{border-collapse:collapse;white-space:nowrap;width:100%;font:var(--minor) var(--digits)}
+ #wordTable :is(td,th){padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;color:var(--ink)}
+ #wordTable th{position:sticky;top:0;background:var(--panel);font:600 var(--minor) var(--ui)}
+ #wordTable td:nth-last-child(-n+2){background:var(--tint)}
+ #wordTable tr:hover{background:var(--hover)}
+ #wordCopy{border-top:1px solid var(--edge);padding-top:3px}
+ #wordScope{color:var(--mut);line-height:1.5}
+ @media(max-width:1000px){#lab .wordTools{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:600px){#lab .wordTools{grid-template-columns:1fr}}
  #lab:has(#recordDesk){width: min(1100px,96vw)}
  #recordDesk{font-variant-numeric:tabular-nums}
  #recordDesk .rcTitle{color:var(--mut);margin-bottom:10px}
@@ -1100,7 +1123,7 @@ body.iconTools #bench button span{display:none}
 <div id=rightSplit tabindex=0 role=separator aria-label="Display properties width" aria-orientation=vertical aria-valuemin=232 aria-valuemax=360 title="Drag or use arrow keys · Double-click to reset"></div>
 <div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button><button id=inspectToggle aria-label="Toggle display properties" title="Toggle display properties (F8)" aria-controls=inspector></button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=sliceStrip></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article>
 <aside id=inspector aria-label="Display properties"><div id=inspectTitle>Display properties<button id=inspectClose aria-label="Hide display properties" title="Hide display properties (F8)">›</button></div></aside></main>
-<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.58</button><em>●</em><div id=batchMonitor hidden role=group aria-label="Batch processing">
+<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.59</button><em>●</em><div id=batchMonitor hidden role=group aria-label="Batch processing">
 <span id=batchMethod><span id=batchState role=status></span><span id=batchLabel></span></span><progress id=batchProgress aria-label="Completed traces"></progress>
 <span id=batchPercent></span><span id=batchCount></span>
 <button id=pauseProcessing title="Pause after the current batch or resume from the next trace">Pause</button>
@@ -2095,12 +2118,12 @@ window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;i
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
  panel('Workstation setup',setupNav(false)+`
- <div class=row><strong>Seis3D · 4.58.0</strong><em class=push id=windowMode></em></div>
+ <div class=row><strong>Seis3D · 4.59.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
  <div class=row><button id=verifyShell>Check files</button><button hidden id=repairShell>Restore app files</button></div>
- <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.58.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
+ <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.59.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
  installState()
  const button=$('installApp'),status=$('shellStatus'),verify=$('verifyShell'),repair=$('repairShell')
  button.onclick=async()=>{
@@ -2127,7 +2150,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'4.58.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'4.59.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response
