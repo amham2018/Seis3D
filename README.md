@@ -1,8 +1,31 @@
-# Seis3D 4.63.0 · Survey workstation
+# Seis3D 4.64.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.64.0 · Synthetic well tie
+
+[Illustrated guide](docs/feature-log/4.64.0.pdf) · [Open Pelican Delta](https://amham2018.github.io/Seis3D/#delta) · [Validation and benchmark gaps](ACCEPTANCE.md#professional-workflow-benchmarks)
+
+1. Choose **Interpret → Synthetic well tie → Delta sand example**. On inline 1132, crossline 2140, set **Pick TWT** to **1204 ms**. Compare the modeled sand top with the original trace. The tracks share a two-way time axis. The overlay scales the synthetic and seismic independently to their absolute peaks.
+2. Press **+** next to the trace number. The same vertical model now faces crossline 2141. The peak moves from 0 to −4 ms. The applied shift stays at zero. On a grid the buttons step across the inline, stopping at gaps. On a line they follow loaded trace order.
+3. Click the lag curve or choose **Use peak |r|** to apply the lag with the largest absolute Pearson correlation. Positive shifts delay the synthetic. A negative correlation warrants a polarity check. **Reverse synthetic** changes the modeled wavelet sign only.
+4. Click a track or enter a time to select the nearest gated sample. **Survey review** links a grid pick to the four views. **Open trace** jumps to the original trace and sample. **Export tie JSON** includes the layer table, sampling, trace ID, coefficients, scan before polarity reversal and aligned synthetic. Keep this private with the original data. Export before leaving the survey. The JSON is a report without project restore.
+
+For your own well, select the seismic trace at the well location, then use **Load CSV** or paste a comma-separated table with the exact header below. Each row defines properties from that top to the next. Enter the first top's two-way time in the seismic datum. Check units and location manually. There is no automatic spatial match.
+
+```csv
+TVD_m,Vp_m_s,Rho_g_cc
+990,2200,2.30
+1173,3200,1.87
+1333,2400,1.90
+1376.2,3200,1.81
+```
+
+The Delta example uses a first top at 938.181818 ms and a 26 Hz zero-phase Ricker wavelet. These illustrative properties model three interfaces. The seismic also contains other events and noise. Use 2–2000 increasing vertical depths, a uniform time trace, 16–8192 gated samples and a scan of 1–256 sample intervals each way. The last velocity extends below the last top. This vertical normal-incidence approximation omits deviated paths, checkshot corrections, transmission losses, multiples and estimated wavelet phase. A high correlation can also result from cycle skipping.
+
+To reproduce the polarity example in the guide, run `python test_well_tie.py --fixture tie-example` with the test dependencies. This creates a new folder. Open **Vertical.sgy → Skip · use defaults**, choose **Trace plot** and enter trace **121**. In **Interpret → Synthetic well tie**, load **Vertical.csv**. Use a 240 ms first top, 25 Hz peak, 220–740 ms gate and ±40 ms scan. Choose **Model and correlate**. Expect a negative peak at +12 ms. Choose **Use peak |r|** and **Reverse synthetic**. The synthetic then matches this idealized fixture.
 
 ## 4.63.0 · Fault sticks in linked seismic views
 
