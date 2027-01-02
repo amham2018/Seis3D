@@ -1,8 +1,22 @@
-# Seis3D 4.62.0 · Survey workstation
+# Seis3D 4.63.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.63.0 · Fault sticks in linked seismic views
+
+[Illustrated guide](docs/feature-log/4.63.0.pdf) · [Open Pelican Delta](https://amham2018.github.io/Seis3D/#delta) · [Benchmark evidence](ACCEPTANCE.md#professional-workflow-benchmarks)
+
+1. In **Survey explorer**, choose **Growth fault → Go**. Open **Interpret → Fault sticks**. On inline **1116**, click along a break or use **Append** with the following crossline and zero-based sample pairs in order.
+   `(2098, 170) (2101, 203) (2107, 266) (2113, 327) (2120, 385) (2129, 461)`
+2. Select **3 → Survey review**. Look for the stick on the inline and in the 3D intersection, with crossing markers on crossline **2107** and the **1064 ms** slice. Open the editor again and choose **Open trace** to inspect source trace **37344**.
+3. Advance to inline **1117** with **+**. Append `(2099, 170) (2108, 266) (2120, 385) (2129, 461)`. Use **Rename** to label the stick. A new line starts a separate stick. Use the list to resume an existing one. Multiple samples on the same trace are allowed.
+4. **Save sticks** downloads a private JSON file. Save before reloading, remapping or switching surveys. Reopen the same data with the same name and grid, then choose **Open sticks**. Check the verified counts before choosing **Replace sticks**. **Undo** reverses up to ten edits, including replacement. The fingerprint checks for mismatches and cannot authenticate a file's creator.
+
+These illustrative picks follow the original amplitude section. The editor uses an independent sampled 99th percentile clip. Straight segments connect picks in bin and sample space. The 3D overlay draws in front of the intersection planes. There is no interpolated surface, automatic fault detection or solid volume overlay. Sticks are separate from project recovery and saved views.
+
+Use a rectangular, fully populated grid with regular labels and uniform sampling. The editor supports up to 8192 bins or samples per axis, 8 million cells per vertical section, 64 sticks and 5000 vertices. Backup imports are limited to 2 MiB. Keep a copy of the original survey.
 
 ## 4.62.0 · Project recovery for SEG-Y header edits
 

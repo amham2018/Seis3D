@@ -289,6 +289,33 @@ body.iconTools #bench button span{display:none}
   font:var(--type)/1.45 var(--ui);color:var(--ink)}
  dialog[open]{display:flex;flex-direction:column}
  #lab{width:52em}
+ #lab:has(#fsDesk){width:min(1540px,98vw)}
+ #fsDesk{font-variant-numeric:tabular-nums}
+ #fsName{max-width:25vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #fsTools{border-block:1px solid var(--line);padding-block:7px}
+ #lab #fsDesk .row label{display:flex;flex:0 1 auto;gap:6px;align-items:center}
+ #lab #fsLine{width:9em}
+ #lab #fsGain{width:5.5em}
+ #fsSplit{display:grid;grid-template-columns:minmax(0,1fr) 322px;gap:12px;height:clamp(305px,57vh,750px);margin:8px 0}
+ #fsFrame,#fsTable{overflow:auto;min-height:0;border:1px solid var(--edge);scrollbar-width:thin}
+ #lab #fsCanvas{display:block;width:100%;min-width:425px;height:100%;cursor:crosshair}
+ #fsSide{display:flex;flex-direction:column;gap:6px;min-height:0}
+ #lab #fsSide .row{margin:0;gap:6px}
+ #fsChip{width:12px;height:12px;border:1px solid var(--edge)}
+ #lab #fsList,#lab #fsTitle{flex:1;min-width:0;max-width:none}
+ #fsTable{flex:1}
+ #fsTable table{width:100%;border-collapse:collapse;font:var(--minor) var(--digits)}
+ #lab #fsTable :is(th,td){padding:4px;text-align:right;border-bottom:1px solid var(--line)}
+ #lab #fsTable th{position:sticky;top:0;background:var(--panel);font-family:var(--ui)}
+ #lab #fsTable button{font:inherit;min-height:0;padding:1px 6px}
+ #fsRows tr{cursor:pointer}
+ #fsRows tr:hover{background:var(--hover)}
+ #fsRows tr.chosen{background:var(--tint);box-shadow:inset 3px 0 var(--a)}
+ #fsEntry{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ #lab #fsEntry label{display:grid;gap:3px}
+ #lab #fsEntry input{width:100%;min-width:0}
+ #fsStatus{padding:7px 9px;border-left:3px solid var(--a);background:var(--tint);font-weight:600;margin-bottom:5px}
+ @media(max-width:820px){#fsSplit{grid-template-columns:minmax(0,1fr);height:auto}#fsFrame{height:310px}#fsSide{height:320px}}
  #lab:has(#recDesk){width:min(1360px,98vw)}
  #recDesk{font-variant-numeric:tabular-nums}
  #recGrid{display:grid;grid-template-columns:1fr 1.36fr 1.1fr;gap:14px;margin:8px 0}
@@ -1200,7 +1227,7 @@ body.iconTools #bench button span{display:none}
 <div id=rightSplit tabindex=0 role=separator aria-label="Display properties width" aria-orientation=vertical aria-valuemin=232 aria-valuemax=360 title="Drag or use arrow keys · Double-click to reset"></div>
 <div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button><button id=inspectToggle aria-label="Toggle display properties" title="Toggle display properties (F8)" aria-controls=inspector></button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=sliceStrip></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article>
 <aside id=inspector aria-label="Display properties"><div id=inspectTitle>Display properties<button id=inspectClose aria-label="Hide display properties" title="Hide display properties (F8)">›</button></div></aside></main>
-<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.62</button><em>●</em><div id=batchMonitor hidden role=group aria-label="Batch processing">
+<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.63</button><em>●</em><div id=batchMonitor hidden role=group aria-label="Batch processing">
 <span id=batchMethod><span id=batchState role=status></span><span id=batchLabel></span></span><progress id=batchProgress aria-label="Completed traces"></progress>
 <span id=batchPercent></span><span id=batchCount></span>
 <button id=pauseProcessing title="Pause after the current batch or resume from the next trace">Pause</button>
@@ -1995,7 +2022,7 @@ c.drawImage(im,x*im.width,y*im.height,m*im.width,l*im.height,x,y,m,l);c.restore(
 let q=[point(x,y),point(x+m,y),point(x+m,y+l),point(x,y+l)]
 q.forEach((p,i)=>line(p,q[(i+1)%4],'#b5fff3aa'))}})}}
 parts.sort((a,b)=>a.order-b.order).forEach(t=>t.draw())
-if(!solid){draw3DHorizons(P,w,h,n);sceneCursor(parts,P(...f))}
+if(!solid){draw3DHorizons(P,w,h,n);faultOverlay(c,faultSets.get(G),p=>P((p.x+.5)/w,(p.y+.5)/h,(p.z+.5)/n));sceneCursor(parts,P(...f))}
 let [x,y]=near,left=[0,1].flatMap(x=>[0,1].map(y=>[x,y])).sort((a,b)=>P(...a,0)[0]-P(...b,0)[0])[0]
 for(let i=0;i<=4;i++){let p=P(...left,i/4);label(+((D.depthOrigin??originTime)+i*(n-1)*(D.depthStep||D.dt||1)/4).toFixed(2),p[0]-11,p[1]+4,'#a7bcd2','right')}
 const placed=[]
@@ -2052,6 +2079,7 @@ if(style&&!flat)drawWiggles(a,b,w,h,m,n,get)
 if(!flat)drawHorizons(a,b,w,h,m,n,id)
 drawDivider(a,b,w,h);drawRuler(a,b,w,h,m,n,id)
 sectionPlate(a,b,w,h,m,n,id,k,flat,line2D)
+if(volume&&[0,1,4].includes(k))faultPlane(c,flat?2:k,a,b,w,h,m,n,flat?Z:k?B:A)
 probe=(u,v,click)=>{let x=Math.floor((u-a)/w*m),z=Math.floor((v-b)/h*n)
 if(x<0||x>=m||z<0||z>=n)return ''
 let j=id(x,z);if(j<0)return 'Missing bin'
@@ -2195,12 +2223,12 @@ window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;i
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
  panel('Workstation setup',setupNav(false)+`
- <div class=row><strong>Seis3D · 4.62.0</strong><em class=push id=windowMode></em></div>
+ <div class=row><strong>Seis3D · 4.63.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
  <div class=row><button id=verifyShell>Check files</button><button hidden id=repairShell>Restore app files</button></div>
- <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.62.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
+ <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.63.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
  installState()
  const button=$('installApp'),status=$('shellStatus'),verify=$('verifyShell'),repair=$('repairShell')
  button.onclick=async()=>{
@@ -2227,7 +2255,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'4.62.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'4.63.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response
@@ -2267,4 +2295,4 @@ let b=document.createElement('button');b.textContent=k;b.onclick=async()=>{try{$
 let del=document.createElement('button');del.textContent='Delete';del.onclick=async()=>{if(confirm('Delete this cached copy?')){await cache('delete',k);r.remove()}}
 r.append(b,del);list.append(r)}
 }catch(e){say(e.message)}}
-</script><script src="proj4.js"></script><script src="coordinates.js"></script><script src="earth.js"></script><script src="location.js"></script><script src="studio.js"></script><script src="interpret.js"></script><script src="recovery.js"></script><script src="cmp.js"></script><script src="sps.js"></script><script src="signal.js"></script><script src="appearance.js"></script><script>startDemo()</script></html>
+</script><script src="proj4.js"></script><script src="coordinates.js"></script><script src="earth.js"></script><script src="location.js"></script><script src="studio.js"></script><script src="interpret.js"></script><script src="fault.js"></script><script src="recovery.js"></script><script src="cmp.js"></script><script src="sps.js"></script><script src="signal.js"></script><script src="appearance.js"></script><script>startDemo()</script></html>

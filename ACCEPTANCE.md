@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 87 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 88 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -347,9 +347,17 @@ For a reproducible source fingerprint, partition consecutive whole records into 
 
 The three-fixture `validate_field.py` command also captures F3 and Viking together, reloads, opens both originals in reverse order, restores byte 121 on traces 3–10, saves copies and checks undo. Both copies matched independent Python byte references. segyio verified the changed gain words and all 319,050 decoded amplitudes across 894 traces. This preserves existing record length conflicts and Viking coordinate flags. Project-wide processing, interpretation and large-file recovery remain open.
 
+## 4.63.0 · Fault stick geometry and recovery
+
+Run `python test_fault_sticks.py http://127.0.0.1:8173/#nordbank` and `python test_review_desk.py http://127.0.0.1:8173/#nordbank` with the local server above. On synthetic Pelican Delta, vertex 3 linked to inline 1116, crossline 2107, sample 266 and source trace 37344. The adjacent stick linked to trace 37687. Both themes were reviewed at 1200 × 760 and 1440 × 900.
+
+The independent Python fixture writes a reverse-order 12 × 32 SEG-Y grid. A 100 ms delay, 2 ms interval and peaks at samples 50 and 62 put the events at 200 and 224 ms. The test checks the peaks, repeated picks on a trace, native coordinates and source IDs. The crossline segment between samples 48 and 76 intersects inline 808 at sample 62. Offline reload, verified replacement, undo and re-export preserved both sticks. A changed name in the backup and a one-byte change in a source amplitude both blocked replacement.
+
+The three-fixture `validate_field.py` check passed again, including the F3 and Viking export and recovery comparisons above. These field excerpts test data handling. Fault interpretation was checked on synthetic grids only.
+
 ## Professional workflow benchmarks
 
-Status at 4.62.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. The focused checks for this entry covered project recovery, selective edits, public sample and export comparisons, offline startup and responsive dialogs.
+Status at 4.63.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. The focused checks for this entry covered fault sticks, linked review, offline reload and public sample and export comparisons.
 
 | Workflow | Status | Evidence and open acceptance criteria |
 | --- | --- | --- |
@@ -358,4 +366,4 @@ Status at 4.62.0 uses the named workflows as acceptance targets. A partial resul
 | ProMAX · Processing flow | Partial | `test_cmp_flow.py` recovered the known velocity, applied signed residuals, matched NMO and stack and replayed one CMP. Verify multi-time picks, field statics and a multi-gather flow. |
 | Omega · Imaging and scale | Partial | `test_volume_batches.py` and `test_rms_engine.py` cover tiled attributes and restart. Require reference migration accuracy, memory ceilings, throughput and recovery on target hardware. |
 | VISTA · Acquisition QC | Partial | `test_fold.py`, `test_receiver.py` and `test_fold_scan.py` exercise header geometry. `test_sps_review.py` matched synthetic SPS 2.1 geometry and planted defects above. Verify a paired field survey, larger spreads, other units and multicomponent records. |
-| Petrel · Interpretation | Partial | `test_interpret.py`, `test_section_views.py` and `test_workspace.py` cover picks, navigation and layout. Verify faults and well ties through a synchronized project reopen. |
+| Petrel · Interpretation | Partial | `test_interpret.py`, `test_section_views.py` and `test_workspace.py` cover picks, navigation and layout. `test_fault_sticks.py` adds ordered sticks and crossing checks. Verify interpreted field faults, surfaces, well ties and unified project reopen. |
