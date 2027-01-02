@@ -1,8 +1,30 @@
-# Seis3D 4.59.0 · Survey workstation
+# Seis3D 4.60.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.60.0 · SPS geometry review
+
+Open a complete acquisition SEG-Y and choose **QC → SPS geometry review**. Select local SPS source (S), receiver (R) and relation (X) files. Check that the files share the same metric grid and datum. Choose **Compare**. The review reads all original trace headers regardless of display filters. It does not change the survey or transform coordinates.
+
+**Plan extent** fits the located SPS bins. **Full extent** includes recorded outliers. **Bin table** ranks the largest absolute fold differences first. Select a bin to inspect channels with either a planned or recorded midpoint there. Under **Trace review**, choose **Exceptions** or **Missing traces**. Select a field record and channel to compare station coordinates, horizontal distances and grid azimuths. **Open trace** goes to the recorded trace when present. **Review JSON** saves all results including file names and coordinates. Keep it private.
+
+The reader accepts a subset of [SEG SPS 2.1](https://seg.org/wp-content/uploads/2025/11/seg_sps_rev2.1.pdf) (record layouts on pages 10–11 and definitions on pages 20 and 23). Use fixed ASCII columns, H00 SPS 2.1 and H20 metre headers in each file. If present, H201 must indicate factor 1. Supply one instrument and source per field record, one recording and component, consecutive ascending channels and uniformly spaced receiver IDs in either direction. F10.2 identifiers and F9.1 / F10.1 coordinates without decimal points use implied decimals. Confirm the recording numbers and channels correspond to trace bytes 9 and 13. Use binary measurement system 1 and trace coordinate units 1. Each SPS file is limited to 6 MiB. The limits are 50,000 points per point file, 50,000 expanded channels and 50,000 traces.
+
+To generate the synthetic example, run this Python snippet at the repository root with the [test dependencies](ACCEPTANCE.md) installed. It creates four new files and refuses to overwrite existing ones.
+
+```python
+from test_sps_review import fixture
+data, files, *_ = fixture()
+with open("Meridian-QC.sgy", "xb") as f:
+    f.write(data)
+for kind, blob in files.items():
+    with open("Meridian." + kind.lower() + "ps", "xb") as f:
+        f.write(blob)
+```
+
+[Illustrated walkthrough](docs/feature-log/4.60.0.pdf) · [Workflow evidence and gaps](ACCEPTANCE.md#professional-workflow-benchmarks)
 
 ## 4.59.0 · Selective trace header edits
 
@@ -518,6 +540,7 @@ The HTML workstation uses JavaScript and bundled WebAssembly. No Python installa
 | --- | --- |
 | OpenVDS | Local single-page HueDataStore, Dimensions_012LOD0, channel 0, direct uncompressed R32, one component, zero margins. Sample (ms or m), crossline, inline order. Browser excludes cloud and compressed bricks. Local SDK conversion tested with uncompressed and ZIP volumes using OpenVDS 3.4.9. |
 | OpendTect CBVS | Experimental little-endian regular v2 Float32 grid with one unscaled component and one trace per bin. No positional auxiliaries. Supply vertical units. |
+| SEG SPS 2.1 | Read-only S/R/X review against complete metric acquisition SEG-Y. Single-component spreads up to 50,000 channels. JSON report only. No reprojection or SPS writer. |
 | SEG-D | Experimental 8036, 8038, 8058 and 8080 records (up to 256), Sercel-style extended counts, fixed lengths, one scan, no skew, auxiliary traces or trailers. Raw file order with relative zero start. |
 | HDF5 | Supported real numeric arrays with available HDF5 filters. Verify fill values and scaling. |
 | NetCDF | Classic CDF-1/2 fixed short, int, float and double variables. NetCDF-4 via raw HDF5 arrays only. |

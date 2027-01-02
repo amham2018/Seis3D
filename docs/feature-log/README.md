@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2027-01-02 | [4.60.0 PDF](4.60.0.pdf) | Compare SPS stations and channels against SEG-Y, map fold differences and inspect missing traces |
 | 2027-01-01 | [4.59.0 PDF](4.59.0.pdf) | Preview selected SEG-Y header words, apply or undo changes and save an original-format copy |
 | 2027-01-01 | [4.58.0 PDF](4.58.0.pdf) | Inspect original SEG-Y count words, separate angular warnings and save an independently verifiable copy |
 | 2027-01-01 | [4.57.0 PDF](4.57.0.pdf) | Map band power, compare spectra, rank traces and export QC evidence |

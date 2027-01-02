@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 84 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 85 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -319,9 +319,19 @@ Run `python test_header_copy.py http://127.0.0.1:8173/#nordbank`. Offline Chromi
 
 The three-file `validate_field.py` command above repeats the selective copy on F3 and Viking. Both copies matched the byte reference, including untouched traces and original count conflicts. segyio independently checked both edited words on all 894 traces and all 319,050 decoded samples. The test does not establish correct gain settings, coordinate units or intended trace lengths. The same run checked the count-only and regenerated IEEE outputs. The original 128 MiB and 100,000-trace limits still apply. Larger files and revision 2 copies remain open.
 
+## 4.60.0 · SPS station and channel reconciliation
+
+Run `python test_sps_review.py http://127.0.0.1:8173/#nordbank` with the local server above. The Chromium test reloads offline. A Python fixture supplies 16 shots with 12 channels each, alternating receiver order, fractional point IDs and negative grid coordinates. It calculates independent midpoint counts in integer tenths of a metre for every 25 m bin from origin (0, 0). Bin indices round down. The test checks planned horizontal distances in metres and clockwise grid azimuths in degrees to absolute error below 1e-9. The default tolerance for station distances and absolute header offset versus SPS distance is 1 m.
+
+* The clean case located 192 planned and recorded positions with no exceptions or changed bins. Wrong versions, feet and three-component channel increments were rejected.
+* The defect case had 204 expanded channels and 192 recorded traces. Missing and duplicate stations and relations reduced usable planned positions to 154. One angular unit code reduced usable recorded positions to 191. Repeated recorded traces count toward file fold. The comparison matched every reference bin, including 30 changed bins out of 66, and produced 45 exception rows. Trace 1 has a possible receiver coordinate swap and a wrapped azimuth difference of −180°. Record 1002 lacks channel 3.
+* Map and table selection, missing trace handling, the JSON report and the trace link were exercised in the browser. The linked map selected five rows at E 200, N 2275. Both themes were checked at 1200 × 760 and 1440 × 900. A map cell smaller than a pixel requires the bin table for selection.
+
+The separate F3 and Viking export checks above have no paired SPS records. They cannot validate acquisition matching. Confirm CRS, header conventions, field record uniqueness and survey completeness independently. No vendor layout or real SPS survey has been certified.
+
 ## Professional workflow benchmarks
 
-Status at 4.59.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. The focused checks for this entry covered header edits, record review, public sample and export comparisons, offline startup and responsive dialogs.
+Status at 4.60.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. The focused checks for this entry covered SPS geometry, desktop navigation, public sample and export comparisons, offline startup and responsive dialogs.
 
 | Workflow | Status | Evidence and open acceptance criteria |
 | --- | --- | --- |
@@ -329,5 +339,5 @@ Status at 4.59.0 uses the named workflows as acceptance targets. A partial resul
 | Landmark · Project recovery | Partial | `test_project.py` checks multi-survey snapshots, units and geometry. Require reopen with verified source lineage and recoverable session edits. |
 | ProMAX · Processing flow | Untested | Single-gather moveout exists. Demonstrate velocity picks, NMO, statics and stack against a known reflector model after flow reload. |
 | Omega · Imaging and scale | Partial | `test_volume_batches.py` and `test_rms_engine.py` cover tiled attributes and restart. Require reference migration accuracy, memory ceilings, throughput and recovery on target hardware. |
-| VISTA · Acquisition QC | Partial | `test_fold.py`, `test_receiver.py` and `test_fold_scan.py` exercise header geometry. Reconcile SPS source, receiver and relation records and detect planted geometry defects. |
+| VISTA · Acquisition QC | Partial | `test_fold.py`, `test_receiver.py` and `test_fold_scan.py` exercise header geometry. `test_sps_review.py` matched synthetic SPS 2.1 geometry and planted defects above. Verify a paired field survey, larger spreads, other units and multicomponent records. |
 | Petrel · Interpretation | Partial | `test_interpret.py`, `test_section_views.py` and `test_workspace.py` cover picks, navigation and layout. Verify faults and well ties through a synchronized project reopen. |

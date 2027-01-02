@@ -757,7 +757,7 @@ const syncDesktop=(()=>{
   Survey:()=>[tool(0),tool(2),tool(3),null,tool(7),tool(14),tool(4)],
   View:()=>[...views.map((_,i)=>view(i)),null,...slices(),section(2,'Shot gather'),section(3,'All traces'),null,...modes()],
   QC:()=>[entry('Signal diagnostics…',signalReview,'',D.preview),tool(8),entry('Result QC…',resultPanel,'',!resultMethods.has(backup)),entry('Sample gate and planned grid…',()=>{qc();reviewGate();$('gateA').focus()},'',D.preview),
-   grid(),entry('Offset and azimuth…',()=>sectorPanel(),'',D.preview||headerMode(D)!=='Acquisition'),
+   grid(),entry('SPS geometry review…',spsReview,'',D.preview),entry('Offset and azimuth…',()=>sectorPanel(),'',D.preview||headerMode(D)!=='Acquisition'),
    entry('Shot gather QC…',()=>shotReview(),'',D.preview||headerMode(D)!=='Acquisition'),tool(11),tool(0),null,entry('Signal QC table',()=>{switchTab(3);$('columnGroup').selectedIndex=3;table()})],
   Process:()=>[tool(9),tool(10),tool(12),null,...[16,17,19,18].map(id=>entry(attributeNames[id]+'…',()=>processPanel(true,id),'',D.preview||id===18&&!volume)),null,...[['Moveout',gatherPanel],['Velocity analysis',velocityPanel]].map(([s,f])=>entry(s,()=>{sectionType=2;switchTab(1);f()},'',!shots.length||D.preview))],
   Interpret:()=>[tool(5),tool(15),tool(4)],
