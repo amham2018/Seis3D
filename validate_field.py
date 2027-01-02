@@ -2,6 +2,7 @@
 
 import shutil
 from test_band_power import check_band
+from test_record_review import verify_copy
 import segyio, numpy as np, sys, base64
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -118,6 +119,24 @@ with sync_playwright() as p:
         else:
             check_band(t,a,1000/ev("D.dt"),"Hz",10,40)
         t.click("#sdClose")
+        if not name.endswith("npy"):
+            counts = (414, 0, 0) if name == "f3.sgy" else (480, 0, 480)
+            copy = verify_copy(t, path.read_bytes(), ">", counts)
+            with segyio.open(str(copy), ignore_geometry=True) as fixed:
+                np.testing.assert_array_equal(fixed.trace.raw[:], a)
+                np.testing.assert_equal(fixed.attributes(115)[:], a.shape[1])
+            # Separately check the normal regenerated rev 1 IEEE export.
+            ev("exportPanel()")
+            with t.expect_download(timeout=5000) as out:
+                ev("exportData('sgy')")
+            with segyio.open(str(out.value.path()), ignore_geometry=True) as ieee, \
+                    segyio.open(str(path), ignore_geometry=True) as original:
+                assert ieee.bin[3225] == 5 and ieee.bin[3221] == a.shape[1]
+                np.testing.assert_array_equal(ieee.trace.raw[:], a)
+                for word in [9, 13, 21, 37, 71, 73, 77, 81, 85, 89, 181, 185, 189, 193]:
+                    np.testing.assert_array_equal(ieee.attributes(word)[:], original.attributes(word)[:])
+            ev("closeLab()")
+            print("IEEE samples and 14 header fields matched", flush=True)
         if name == "f3.sgy":
             ev("switchTab(3)")
             t.select_option("#columnGroup", index=1)

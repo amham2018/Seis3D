@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 82 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 83 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -299,3 +299,29 @@ Run `test_signal.py` with the Nordbank URL to check linked traces, injected find
 Run `test_band_power.py` with the viewer URL. Reload Pelican Delta offline and check map navigation, trace sorting, linked inspection, invalid bands and exports. Compare the CSV with a two-sided NumPy FFT to within 1e-8 percentage points, requiring identical exclusion masks. Time and depth fixtures exercise a 96-sample gate padded to 128, Nyquist, non-finite samples, constant traces and reversed grid axes.
 
 The three checksum-verified field fixtures in `validate_field.py` also passed this comparison on the full loaded gate. F3 SEG-Y used 414 × 75 and Viking used 480 × 600 at 4 ms, both over 10–40 Hz. F3 NumPy used 2,500 × 463 over 0.04–0.16 cycles/sample. Maximum absolute error across 3,394 traces was below 4e-13 percentage points. Both SEG-Y cases reported fixed-length conflicts. Viking used the explicit 600-sample override despite a 1,500-sample trace header and had coordinates outside the declared angular range. The comparison checks arithmetic on these reads. Geometry, header intent and field acquisition quality remain unresolved.
+
+## 4.58.0 · SEG-Y record review
+
+Run `python test_record_review.py http://127.0.0.1:8173/#nordbank` against the local application. In offline Chromium the 96-trace IEEE fixtures in both byte orders must show 24 conflicts, 24 missing counts and 32 angular flags. Compare each original offset, count, coordinate word and angular flag using Python struct. Check the entire downloaded file byte for byte against a copy with only the count words replaced. Reopen it and require zero changes available, preserved angular flags and a working trace link.
+
+With the three checksum-verified fixtures, run `python validate_field.py ../field-fixtures http://127.0.0.1:8173/#nordbank`. The following checks passed for this release.
+
+| Input | Original count → binary count | Count words changed | Angular flags | Samples checked per export |
+| --- | --- | ---: | ---: | ---: |
+| F3 SEG-Y, Int16 | 462 → 75 | 414 | 0 | 31,050 |
+| Viking SEG-Y, IBM float | 1,500 → 600 | 480 | 480 | 288,000 |
+
+Both count-only copies matched the independent byte comparison. segyio reread the expected count on every trace and all original amplitudes. Separately, the standard regenerated revision 1 IEEE export preserved decoded samples and 14 selected header fields on both inputs. This checks the chosen fixed layouts. It does not establish the intended source record lengths or resolve Viking coordinates.
+
+## Professional workflow benchmarks
+
+Status at 4.58.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. Only the record review, public sample comparisons and subset round trips were rerun for this entry.
+
+| Workflow | Status | Evidence and open acceptance criteria |
+| --- | --- | --- |
+| SeiSee · Header editing and copies | Partial | The 4.58.0 checks above passed. Extend the independent comparison to custom edits, protected-byte collisions and larger files. |
+| Landmark · Project recovery | Partial | `test_project.py` checks multi-survey snapshots, units and geometry. Require reopen with verified source lineage and recoverable session edits. |
+| ProMAX · Processing flow | Untested | Single-gather moveout exists. Demonstrate velocity picks, NMO, statics and stack against a known reflector model after flow reload. |
+| Omega · Imaging and scale | Partial | `test_volume_batches.py` and `test_rms_engine.py` cover tiled attributes and restart. Require reference migration accuracy, memory ceilings, throughput and recovery on target hardware. |
+| VISTA · Acquisition QC | Partial | `test_fold.py`, `test_receiver.py` and `test_fold_scan.py` exercise header geometry. Reconcile SPS source, receiver and relation records and detect planted geometry defects. |
+| Petrel · Interpretation | Partial | `test_interpret.py`, `test_section_views.py` and `test_workspace.py` cover picks, navigation and layout. Verify faults and well ties through a synchronized project reopen. |

@@ -289,6 +289,33 @@ body.iconTools #bench button span{display:none}
   font:var(--type)/1.45 var(--ui);color:var(--ink)}
  dialog[open]{display:flex;flex-direction:column}
  #lab{width:52em}
+ #lab:has(#recordDesk){width: min(1100px,96vw)}
+ #recordDesk{font-variant-numeric:tabular-nums}
+ #recordDesk .rcTitle{color:var(--mut);margin-bottom:10px}
+ #recordDesk .rcTitle b{color:var(--ink)}
+ #recordDesk .rcStats{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;border-block:1px solid var(--edge);padding:8px 0;color:var(--mut)}
+ #recordDesk .rcStats b{color:var(--ink);margin-right:20px;font:600 1.12em var(--digits)}
+ #lab #recordDesk .row>label{display:flex;flex:0 1 auto;gap:8px;align-items:center}
+ #lab #recordDesk .row>label select{max-width:100%}
+ #rcSplit{display:grid;grid-template-columns:1.55fr 1fr;gap:12px}
+ #rcList,#rcInspector{border:1px solid var(--edge);min-width:0}
+ #rcList{height:clamp(244px,36vh,380px);overflow:auto;scrollbar-width:thin}
+ #rcList table{width:100%;border-collapse:collapse;white-space:nowrap;font:var(--minor) var(--digits)}
+ #rcList td,#rcList th{padding:4px 10px;text-align:right;border-bottom:1px solid var(--line);color:var(--ink)}
+ #rcList th{position:sticky;top:0;color:var(--mut);background:var(--panel);font:600 var(--minor) var(--ui)}
+ #rcList :is(td,th):last-child{text-align:left;font-family:var(--ui)}
+ #rcList tbody tr{cursor:pointer}
+ #rcList tr:hover{background:var(--hover)}
+ #rcList tr.current{background:var(--tint);box-shadow:inset 3px 0 var(--a)}
+ #lab #rcList button{min-height:0;padding:1px 8px;font:inherit}
+ #rcInspector{padding:0 12px 10px;background:var(--panel)}
+ #rcDetail{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 12px}
+ #rcDetail>*{border-top:1px solid var(--line);padding:5px 0;color:var(--mut)}
+ #rcDetail b{text-align:right;color:var(--ink);font:500 1em/1.35 var(--digits)}
+ #rcPlan{border-top:1px solid var(--edge);padding-top:10px}
+ #recordDesk p{color:var(--mut)}
+ @media(max-width:850px){#rcSplit{grid-template-columns:1fr}}
+
  #lab:has(#ui_theme),#lab:has(#shellStatus){width:49em}
  #lab:has(#sp),#lab:has(#segySettings){width:62em}
  #lab.expanded,#dlg.expanded{width:calc(100vw - 16px)!important;height:calc(100dvh - 16px);max-width:none;max-height:none}
@@ -1073,7 +1100,7 @@ body.iconTools #bench button span{display:none}
 <div id=rightSplit tabindex=0 role=separator aria-label="Display properties width" aria-orientation=vertical aria-valuemin=232 aria-valuemax=360 title="Drag or use arrow keys · Double-click to reset"></div>
 <div id=documents><button id=toggleDock title="Toggle survey explorer (F9)" aria-label="Toggle survey explorer" aria-controls=dock>◧</button><nav id=tabs aria-label="Displays"></nav><button id=moreDisplay title="Display menu (Shift+F10)" aria-label="Display menu" aria-haspopup=menu>•••</button><button id=inspectToggle aria-label="Toggle display properties" title="Toggle display properties (F8)" aria-controls=inspector></button></div><div class=bar><div class=row id=tools></div><div class="row push" id=camera><button id=quickWig title="Toggle wiggles (W)" onclick="toggleWiggle()"><svg width="21" height="16" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M0 9h4l3-7 4 14 4-12 3 8 2-3h4"/></svg>Wiggle</button><button aria-label="Choose palette" id=colorKey onclick="palettePanel(tab===4)"></button><button title="Zoom out" onclick="scale(.8)">−</button><button title="Zoom in" onclick="scale(1.25)">＋</button><button onclick="reset()">Reset</button><button onclick="snapshot()">PNG</button></div></div><div id=sliceStrip></div><div id=stage tabindex=0 aria-label="Seismic display. Shift F10 opens display commands."><canvas id=view></canvas><div id=panel hidden></div><i id=cursorMark hidden aria-hidden=true></i></div></article>
 <aside id=inspector aria-label="Display properties"><div id=inspectTitle>Display properties<button id=inspectClose aria-label="Hide display properties" title="Hide display properties (F8)">›</button></div></aside></main>
-<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.57</button><em>●</em><div id=batchMonitor hidden role=group aria-label="Batch processing">
+<footer><button id=appSetup title="Install and check offline startup" onclick="workstationPanel()">App · 4.58</button><em>●</em><div id=batchMonitor hidden role=group aria-label="Batch processing">
 <span id=batchMethod><span id=batchState role=status></span><span id=batchLabel></span></span><progress id=batchProgress aria-label="Completed traces"></progress>
 <span id=batchPercent></span><span id=batchCount></span>
 <button id=pauseProcessing title="Pause after the current batch or resume from the next trace">Pause</button>
@@ -1602,6 +1629,7 @@ if(d.error){
 }
 if('progress' in d){say('Decoding • '+d.progress+'%');return}
 if(overlay)return attach(d)
+if(d.bin&&!d.preview&&!d.shape&&/\.(sgy|segy)$/i.test(f.name))recordSources.set(d,f)
 d.mapping=options.mapping;d.gatherOnly=mode==1&&!d.shape;d.gridConfirmed=mode==2;d.source=d.total>d.count&&!d.preview?f:null;loadData(d,false,cursor)}
 worker.postMessage({f,offset,overlay,options,inlineCount})}
 $('file').onchange=e=>{openSurveyFiles(e.target.files);e.target.value=''}
@@ -2067,12 +2095,12 @@ window.addEventListener('appinstalled',()=>{installed=true;installRequest=null;i
 appWindow.addEventListener?.('change',installState)
 function workstationPanel(){
  panel('Workstation setup',setupNav(false)+`
- <div class=row><strong>Seis3D · 4.57.0</strong><em class=push id=windowMode></em></div>
+ <div class=row><strong>Seis3D · 4.58.0</strong><em class=push id=windowMode></em></div>
  <p id=installHelp></p><button hidden class=primary id=installApp>Install Seis3D</button>
  <h3>Offline startup</h3>
  <p id=shellStatus role=status>Checking local app files…</p>
  <div class=row><button id=verifyShell>Check files</button><button hidden id=repairShell>Restore app files</button></div>
- <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.57.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
+ <p><small>This check covers the application only. Keep original surveys and export unsaved edits before closing. Browser storage may be cleared.</small></p><h3>About Seis3D</h3><p><small>Local processing only · v4.58.0<br>Proprietary evaluation edition<br>Authorized internal use only.<br>No redistribution or resale.<br>© 2026 All rights reserved</small></p>`)
  installState()
  const button=$('installApp'),status=$('shellStatus'),verify=$('verifyShell'),repair=$('repairShell')
  button.onclick=async()=>{
@@ -2099,7 +2127,7 @@ function workstationPanel(){
      const channel=new MessageChannel()
      port=channel.port1
      port.onmessage=e=>resolve(e.data)
-     reg.active.postMessage({type:'shell-check',restore,release:'4.57.0'},[channel.port2])
+     reg.active.postMessage({type:'shell-check',restore,release:'4.58.0'},[channel.port2])
     }).catch(reject)
    })
    const result=await response

@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2027-01-01 | [4.58.0 PDF](4.58.0.pdf) | Inspect original SEG-Y count words, separate angular warnings and save an independently verifiable copy |
 | 2027-01-01 | [4.57.0 PDF](4.57.0.pdf) | Map band power, compare spectra, rank traces and export QC evidence |
 | 2027-01-01 | [4.56.0 PDF](4.56.0.pdf) | Inspect original traces, select a SEG-D record and open a converted OpenVDS volume |
 | 2027-01-01 | [4.55.0 PDF](4.55.0.pdf) | Review WebGPU RMS checks, inspect the largest sampled error and verify a full CPU restart |

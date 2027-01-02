@@ -1,8 +1,24 @@
-# Seis3D 4.57.0 · Survey workstation
+# Seis3D 4.58.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.58.0 · Review and reconcile SEG-Y record lengths
+
+Choose **Run QC → Review record lengths** or **Edit headers → Review record lengths**. Group records by sample count and unit code. Select a trace to compare the original count and proposed bytes. Offsets are zero-based from the start of the file. **Open trace** links to the waveform. **Review JSON** includes the original file name, raw coordinate words and record details. Treat that report as survey data.
+
+Verify the fixed layout against the acquisition or delivery specification. After confirmation, **Save SEG-Y copy** replaces every missing or conflicting trace count at bytes 115–116 with the binary count. All other bytes stay intact. This uses the **entire original file**. Selection, table filters, session edits and processing do not apply. Reopen the copy to confirm the result. Angular warnings use coordinate codes 2 and 3, with CDP positions in stacked revision 1 mode and source/receiver positions in acquisition mode. No CRS correction is attempted.
+
+Supported here are complete original .sgy or .segy files through 128 MiB and 100,000 traces, revision 0 or fixed revision 1, 3,600-byte file header, formats 1, 2, 3, 5 or 8 and an exact binary count and stride match. Variable records, windows and caches are excluded. Matching file size alone cannot establish the correct interpretation.
+
+[Illustrated guide](docs/feature-log/4.58.0.pdf) · [Workflow evidence and gaps](ACCEPTANCE.md#professional-workflow-benchmarks)
+
+To reproduce the example with the test dependencies installed, run the following from the checkout in a directory where Shelf-96.sgy does not already exist.
+
+```sh
+python -c "from test_record_review import synthetic; open('Shelf-96.sgy','xb').write(synthetic('>'))"
+```
 
 ## 4.57.0 · Map spectral band power
 

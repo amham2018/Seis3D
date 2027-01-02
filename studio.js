@@ -416,7 +416,7 @@ function qc(){
  if(!D.shape&&bins.size===1&&bins.has('0,0'))issues['Repeated inline / crossline']=[]
  let gaps=volume?G.reduce((a,j)=>a+(j<0),0):null
  panel('Survey QC',`<p id=surveyName></p>
- <button class=primary onclick="closeLab();signalReview()">Signal diagnostics · All loaded traces</button>
+ <button class=primary onclick="closeLab();signalReview()">Signal diagnostics · All loaded traces</button> ${recordAction()}
  ${D.shape||D.demo?'':'<label>Header checks <select id=headerMode><option>Acquisition</option><option>Stacked</option></select></label><p>'+escapeText(scopeNote(D))+'</p>'}
  ${(D.source&&isWindow()||regionSources.has(D))?'<button class=primary onclick="scanEntireFile()">Scan entire file</button>':''}
 <p>${D.region?'Region · local IDs':isWindow()?'Window only':'Loaded dataset'} · Original samples · ${pool.length} selected of ${D.count} loaded traces · median nonzero peak ${med.toPrecision(5)}${gaps==null?'':' · '+gaps+' empty bins in observed full grid'}</p>
@@ -455,9 +455,138 @@ function report(){
  }
  download(new Blob([rows.join('\n')],{type:'text/csv'}),'QC.csv')
 }
+// Keep the original file out of project snapshots and portable caches.
+const recordSources=new WeakMap()
+function recordAction(){
+ return D.bin&&!D.preview?'<button id=recordCheck onclick="recordReview()">Review record lengths</button>':''
+}
+async function recordReview(){
+ const d=D,file=recordSources.get(d)
+ const {little,n,start,stride,count,rev,fmt}=d
+ const group=headerMode(d),stacked=group==='Stacked'
+ const limit=128*1024*1024
+ const bin=new DataView(d.bin)
+ const u=p=>bin.getUint16(p-3201,little)
+ const reason=!file||d.variable||d.sourceIds||d.offset||count!==d.total?'Reopen the complete original fixed-record SEG-Y file. Windows, extracts and caches are excluded.':
+  file.size>limit||count>100000?'Use a complete file up to 128 MiB and 100,000 traces.':
+  ![0,1].includes(rev)||u(3501)!==rev*256||
+  rev===1&&(u(3503)!==1||u(3505)!==0)||start!==3600||file.size!==start+count*stride||u(3221)!==n||u(3225)!==fmt||
+  stride!==240+n*({1:4,2:4,3:2,5:4,8:1}[fmt]||0)?
+  'Requires SEG-Y revision 0 or fixed revision 1, a 3,600-byte file header, original format 1, 2, 3, 5 or 8 and matching binary count and record size.':''
+ if(reason)return warn(reason)
+ panel('SEG-Y · Record lengths','<div id=recordScan role=status>Reading original trace headers…</div>')
+ const scan=$('recordScan')
+ const active=()=>lab.open&&D===d&&scan.isConnected
+ const records=[],groups=new Map()
+ let conflicts=0,missing=0,angular=0
+ const batch=Math.max(1,Math.floor(4194304/stride))
+ try{
+  for(let first=0;first<count;first+=batch){
+   const end=Math.min(count,first+batch)
+   const view=new DataView(await file.slice(start+first*stride,start+end*stride).arrayBuffer())
+   if(!active())return
+   for(let j=first;j<end;j++){
+    const p=(j-first)*stride
+    const i16=b=>view.getInt16(p+b-1,little)
+    const ns=view.getUint16(p+114,little),units=i16(89),scale=i16(71)
+    const xy=(stacked?(rev?[181,185]:[]):[73,77,81,85]).map(b=>view.getInt32(p+b-1,little))
+    const degrees=units===2||units===3
+    const invalid=degrees&&xy.some((x,i)=>Math.abs(x*scalar(scale))>(i%2?90:180)*(units===2?3600:1))
+    const key=ns+' / '+units
+    groups.set(key,(groups.get(key)||0)+1)
+    if(!ns)missing++
+    else if(ns!==n)conflicts++
+    if(invalid)angular++
+    records.push({trace:j+1,byteOffset:start+j*stride+114,ns,units,scale,xy,invalid})
+   }
+   scan.textContent='Read '+end+' of '+count+' records'
+  }
+ }catch(e){if(active())warn('Cannot read the original. Reopen the file.');return}
+ const changes=conflicts+missing
+ const label=stacked?(rev?'CDP':'Unavailable'):'Source / receiver'
+ panel('SEG-Y · Record lengths',`<div id=recordDesk>
+ <div class=rcTitle><b>${escapeText(file.name)}</b> · Rev ${rev} · Format ${fmt} · ${little?'Little':'Big'} endian · ${stride} bytes/record · ${group}</div>
+ <div class=rcStats>File traces <b>${count}</b> Binary count <b>${n}</b> Conflicts <b>${conflicts}</b> Missing <b>${missing}</b> Angular flags <b>${angular}</b></div>
+ <div class=row><label>Show <select id=rcFilter><option>All records</option><option>Count changes</option><option>Angular flags</option></select></label>
+ <label>Samples / unit code <select id=rcGroup><option value="">All groups</option></select></label>
+ <span class=push id=rcRange></span><button id=rcPrev>Previous</button><button id=rcNext>Next</button></div>
+ <div id=rcSplit><div id=rcList><table><thead><tr><th>Trace</th><th>Byte offset</th><th>Samples</th><th>Units</th><th>Finding</th></tr></thead><tbody id=rcRows></tbody></table></div>
+ <div id=rcInspector><div class=row><b id=rcTrace></b><button class=push id=rcOpen>Open trace</button></div><div id=rcDetail></div></div></div>
+ <p>Offsets start at zero. Trace bytes 115–116 hold the unsigned sample count. Angular checks use the declared units and scalar. No coordinates are changed.</p>
+ <div id=rcPlan><b>${changes?'Copy plan · '+changes+' count words → '+n+' samples':'All count words match the binary header'}</b>
+ <p>Entire original file, including hidden rows. Filters, session edits and processing are excluded. Verify record boundaries independently before changing counts.</p>
+ <div class=row><label><input type=checkbox id=rcConfirm ${changes?'':'disabled'}>I verified the ${n}-sample layout</label>
+ <button class=push id=rcReport>Review JSON</button><button class=primary id=rcSave disabled>Save SEG-Y copy</button></div></div></div>`)
+ const desk=$('recordDesk'),valid=()=>lab.open&&desk.isConnected&&D===d
+ const word=x=>[x>>8,x&255]
+ const hex=x=>(little?word(x).reverse():word(x)).map(b=>b.toString(16).padStart(2,'0')).join(' ').toUpperCase()
+ let filtered,page=0,selected
+ function inspect(r){
+  selected=r
+  $('rcOpen').disabled=!r
+  $('rcTrace').textContent=r?'Trace '+r.trace:'No matches'
+  for(const row of $('rcRows').rows)row.classList.toggle('current',+row.dataset.id===r?.trace)
+  if(!r){$('rcDetail').replaceChildren();return}
+  const unit=['Unknown','Length','Arc seconds','Degrees','DMS'][r.units]||'Unknown'
+  const xy=r.xy.map(x=>Number((x*scalar(r.scale)).toPrecision(12)))
+  const pairs=stacked?[['CDP XY',xy.join(', ')||'Unavailable']]:[['Source XY',xy.slice(0,2).join(', ')],['Receiver XY',xy.slice(2).join(', ')]]
+  $('rcDetail').innerHTML=[['Original',r.ns+' · '+hex(r.ns)],['Copy',n+' · '+hex(n)],['Unit code',r.units+' · '+unit],['Scalar',r.scale],...pairs,['Angular QC',!xy.length||![2,3].includes(r.units)?'Not assessed':r.invalid?'Outside range':'Within range']].map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('')
+ }
+ function render(){
+  const list=$('rcRows')
+  list.replaceChildren()
+  for(const r of filtered.slice(page,page+50)){
+   const row=list.insertRow()
+   row.dataset.id=r.trace
+   row.insertCell().innerHTML='<button>'+r.trace+'</button>'
+   const finding=[!r.ns?'Missing':r.ns!==n?'Conflict':'',r.invalid?'Angular':''].filter(Boolean).join(' · ')
+   for(const value of [r.byteOffset,r.ns,r.units,finding||'—'])row.insertCell().textContent=value
+   row.onclick=()=>inspect(r)
+  }
+  $('rcRange').textContent=filtered.length?(page+1)+'–'+Math.min(page+50,filtered.length)+' of '+filtered.length:'No matches'
+  $('rcPrev').disabled=!page;$('rcNext').disabled=page+50>=filtered.length
+  $('rcList').scrollTop=0
+  inspect(filtered[page])
+ }
+ function filter(){
+  const mode=$('rcFilter').selectedIndex,key=$('rcGroup').value
+  filtered=records.filter(r=>(!key||r.ns+' / '+r.units===key)&&(!mode||(mode===1?r.ns!==n:r.invalid)))
+  page=0;render()
+ }
+ for(const [key,num] of groups)$('rcGroup').add(new Option(key+' ('+num+')',key))
+ $('rcFilter').onchange=$('rcGroup').onchange=filter
+ $('rcPrev').onclick=()=>{page-=50;render()}
+ $('rcNext').onclick=()=>{page+=50;render()}
+ $('rcOpen').onclick=()=>{if(valid()&&selected){closeLab();linkTrace(selected.trace-1);switchTab(5)}}
+ $('rcConfirm').onchange=()=>{$('rcSave').disabled=!changes||!$('rcConfirm').checked}
+ $('rcReport').onclick=()=>{
+  const report={schema:'seis3d.record-review.v1',source:file.name,bytes:file.size,rev,fmt,little,start,stride,count,binarySamples:n,
+   conflicts,missing,angular,mode:group,xyRaw:label,offsetBase:0,traceBytes:[115,116],plan:'Set all differing counts to binarySamples',records}
+  download(new Blob([JSON.stringify(report)],{type:'application/json'}),'record-review.json')
+ }
+ $('rcSave').onclick=async()=>{
+  if(!valid()||!changes||!$('rcConfirm').checked)return
+  $('rcSave').disabled=$('rcConfirm').disabled=true
+  try{
+   const data=await file.arrayBuffer()
+   if(!valid())return
+   const view=new DataView(data)
+   if(data.byteLength!==file.size||view.getUint16(3220,little)!==n)throw Error()
+   for(const r of records)if(r.ns!==n){
+    if(view.getUint16(r.byteOffset,little)!==r.ns)throw Error()
+    view.setUint16(r.byteOffset,n,little)
+   }
+   download(new Blob([data]),file.name.replace(/\.(segy|sgy)$/i,'')+'-counts.sgy')
+   warn('Download requested. Reopen the copy to verify the counts. The source remains unchanged.')
+  }catch(e){if(valid())warn('Copy cancelled. Reopen the original and confirm its layout.')}
+  finally{if(valid()){$('rcConfirm').disabled=false;$('rcConfirm').checked=false}}
+ }
+ filter()
+}
 function editPanel(){
  if(D.shape)return say('This array has no SEG-Y headers')
  panel('Trace header editor',`<p>Define the custom field or replace its raw value across ${pool.length} selected traces. Geometry and timing fields are protected. Export a copy to retain changes.</p>
+ ${recordAction()}
  <h3>Field definition</h3>
  <div class=fields>${input('byte','Start byte',custom,1)}<label>Data type ${choice('typ',types,types.indexOf(dtype))}</label>${input('mult','Scale',factor)}</div>
  <div class=row><button onclick="defineField()">Set field</button><button onclick="saveTemplate()">Save template</button><button onclick="useTemplate()">Load template</button></div>
@@ -825,7 +954,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.57.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.58.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -3577,7 +3706,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.57.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.58.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -3780,7 +3909,7 @@ function rmsPanel(probe=null){
    if(backup!==result)throw Error('Result changed. Reopen the RMS gate map.')
    if(G.length>3000000)throw Error('Slice export supports up to 3 million bins. Load a smaller region.')
    const codes=Uint8Array.from(G,status)
-   const meta={schema:'seis3d.rms-slice.v1',version:'4.57.0',layer:'B',shape:[ny,nx],order:['inline','crossline'],
+   const meta={schema:'seis3d.rms-slice.v1',version:'4.58.0',layer:'B',shape:[ny,nx],order:['inline','crossline'],
     method:method.method,unit:method.unit,engine:method.engine,rmsChecks:method.parameters.rmsChecks,
     vertical:axis,sample:z,gateInclusive:[first(),last()],indexBase:0,
     radius,minValidPercent:minValid,gainLimit:gainLimit??null,statusLabels:labels,counts,sourceTraceBase:1,absentTrace:0}
@@ -5052,7 +5181,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.57.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.58.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -5503,7 +5632,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.57.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.58.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`
