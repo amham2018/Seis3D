@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 85 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 86 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -329,15 +329,25 @@ Run `python test_sps_review.py http://127.0.0.1:8173/#nordbank` with the local s
 
 The separate F3 and Viking export checks above have no paired SPS records. They cannot validate acquisition matching. Confirm CRS, header conventions, field record uniqueness and survey completeness independently. No vendor layout or real SPS survey has been certified.
 
+## 4.61.0 · CMP velocity, residual statics, NMO and mean stack
+
+Run `python test_cmp_flow.py http://127.0.0.1:8173/#nordbank` on the local server above. Chromium reloads offline and exercises both the reference gather and a separate NumPy-generated SEG-Y. Each contains five 27 Hz Ricker events, 41 signed offsets from −1000 to 1000 m, a 40 ms delay and 551 samples at 2 ms. The prescribed corrections range from −12 to 12 ms. The scan tests 1400 through 3000 m/s every 20 m/s.
+
+For zero-offset time t in ms, sample the original at `tx − correction`, where `tx = sqrt(t² + (1000 × offset / velocity)²)`. Use one linear interpolation. Mute outside the input or when tx exceeds 1.5t at the default stretch limit. The output mean uses all remaining samples, with null for zero fold. For semblance, include time samples with at least three contributors and RMS above 0.001% of gather peak. Divide the sum of squared amplitude sums by the sum of live fold times summed squared amplitudes over ±6 samples. The centre must qualify. Insufficient energy can hide weak events, and varying fold can bias a peak.
+
+At 480 ms both cases recovered 2200 m/s and fold 41. The maximum corrected arrival error was 0 ms within the ±20 ms search gate (limit 2 ms). All corrected values and missing positions matched NumPy with absolute tolerance 2e-7. Maximum absolute stack error was below 4e-15. The 0.9791 semblance readout agreed with the independent calculation to 1e-7 before rounding. All 551 fold values matched. The test checks a slower interactive pick, rejection of an invalid stretch and a silent peak, exact stack and fold replay, rejection of a modified stack and detection of a changed gather sample. Both themes were reviewed at 1200 × 760 and 1440 × 900.
+
+The separate F3 and Viking export checks do not validate velocity analysis. This is synthetic single-CMP evidence. Field statics, multi-time velocity functions, line-wide processing, memory and throughput on target devices remain open.
+
 ## Professional workflow benchmarks
 
-Status at 4.60.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. The focused checks for this entry covered SPS geometry, desktop navigation, public sample and export comparisons, offline startup and responsive dialogs.
+Status at 4.61.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. The focused checks for this entry covered CMP processing and replay, desktop navigation, public sample and export comparisons, offline startup and responsive dialogs.
 
 | Workflow | Status | Evidence and open acceptance criteria |
 | --- | --- | --- |
 | SeiSee · Header editing and copies | Partial | The bounded edit and export workflow passed the 4.58.0 and 4.59.0 comparisons above. Large surveys, extended headers and broader field layouts remain open. |
 | Landmark · Project recovery | Partial | `test_project.py` checks multi-survey snapshots, units and geometry. Require reopen with verified source lineage and recoverable session edits. |
-| ProMAX · Processing flow | Untested | Single-gather moveout exists. Demonstrate velocity picks, NMO, statics and stack against a known reflector model after flow reload. |
+| ProMAX · Processing flow | Partial | `test_cmp_flow.py` recovered the known velocity, applied signed residuals, matched NMO and stack and replayed one CMP. Verify multi-time picks, field statics and a multi-gather flow. |
 | Omega · Imaging and scale | Partial | `test_volume_batches.py` and `test_rms_engine.py` cover tiled attributes and restart. Require reference migration accuracy, memory ceilings, throughput and recovery on target hardware. |
 | VISTA · Acquisition QC | Partial | `test_fold.py`, `test_receiver.py` and `test_fold_scan.py` exercise header geometry. `test_sps_review.py` matched synthetic SPS 2.1 geometry and planted defects above. Verify a paired field survey, larger spreads, other units and multicomponent records. |
 | Petrel · Interpretation | Partial | `test_interpret.py`, `test_section_views.py` and `test_workspace.py` cover picks, navigation and layout. Verify faults and well ties through a synchronized project reopen. |

@@ -1,8 +1,29 @@
-# Seis3D 4.60.0 · Survey workstation
+# Seis3D 4.61.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.61.0 · CMP velocity analysis and stack
+
+Choose **Process → CMP velocity and stack** to open the built-in reference gather without replacing the current survey. The input, NMO result, semblance spectrum, live fold and mean stack share a time axis. Compare **Zero → Scan** against **Reset → Scan** to see the effect of the known residual statics. Select **Peak at time** at 480 ms to recover 2200 m/s. Click the spectrum or type a time and trial velocity and choose **Apply pick**. The dashed curve predicts the arrival on each original trace, including its residual shift. Columns follow offset rank, so their physical spacing may vary.
+
+For field work select **Loaded SEG-Y**, enter the CDP and choose **Read gather**. Verify the midpoint convention, signed offset units and acquisition mode first. The analysis reads all original records matching the ensemble number at byte 21, sorted by signed metre offset at byte 37. Display filters and processed samples are ignored. A repeated ensemble number on unrelated lines would mix them. Supply only files where the number uniquely identifies a single CMP. **Read gather** resets corrections. The SEG-Y input starts with zero residuals. Enter the desired corrections by original trace number and scan again. Positive corrections delay an event. Header statics are never automatically reapplied.
+
+**Save flow + stack** writes JSON with trial parameters, picked sample and constant velocity, trace IDs, offsets, signed shifts, input fingerprint, mean stack and live fold. Keep the file private. Open the same survey before choosing **Replay JSON** for SEG-Y. Replay checks the selected gather and recomputes both arrays. The fingerprint covers the decoded gather and timing, not unrelated traces or all source headers. Exact comparisons may reject different numerical implementations. Use HTTPS or localhost.
+
+This CPU workflow requires complete, fixed-length, metric acquisition SEG-Y with uniform timing, nonnegative delay, matching trace sample counts and intervals, and trace codes 0 or 1. Confirm live traces independently. Limits are 256 traces, 8192 samples per trace, at least three distinct absolute offsets, 2–301 velocity trials and 16 million sample evaluations. One constant velocity applies to the gather. There is no survey-wide stack or automatic static estimation.
+
+To reproduce the loaded example with the [test dependencies](ACCEPTANCE.md), run the following at the repository root. Open Mesa.sgy using **Skip · use defaults** and read CDP 704. Enter the printed corrections in trace order.
+
+```python
+from test_cmp_flow import fixture, segy
+with open("Mesa.sgy", "xb") as f:
+    f.write(segy())
+print(fixture()[2].tolist())
+```
+
+[Illustrated walkthrough](docs/feature-log/4.61.0.pdf) · [Workflow evidence and gaps](ACCEPTANCE.md#professional-workflow-benchmarks)
 
 ## 4.60.0 · SPS geometry review
 
