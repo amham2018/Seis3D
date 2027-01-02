@@ -531,6 +531,7 @@ function recordResult(selected,opt,dt,engine,threshold){
  if(selected<7)parameters.intervalMs=opt.intervalKnown?dt:null
  if(opt.batch)parameters.batch=opt.batch
  if(opt.gateQC)parameters.gateQC=opt.gateQC
+ if(opt.rmsChecks)parameters.rmsChecks=opt.rmsChecks
  if(opt.gainQC)parameters.gainQC=opt.gainQC
  if(opt.slopeQC){
   parameters.slopeQC=opt.slopeQC
@@ -695,6 +696,10 @@ async function resultPanel(){
  if(!method)return warn('Apply a processing workbench method first.')
  panel('Result QC',`<div id=resultReview>
  <div class=scopeLine><strong>${method.method}</strong>Layer B · Loaded window · ${method.unit} · ${escapeText(method.engine)}</div>
+ <div id=engineReview hidden>
+ <div class=row><strong id=checkTitle></strong><button hidden id=largestCheck class=push>Inspect largest relative error</button></div>
+ <div id=checkStats></div><small id=checkDetail></small>
+ </div>
  <div id=scanResult role=status>Scanning samples…</div>
  <div id=resultStats hidden>
  <div class=distribution><div class=row><strong>Sample distribution</strong><small class=push id=binPeak></small></div>
@@ -711,6 +716,23 @@ async function resultPanel(){
  <h3>Processing record</h3><p id=resultMethod></p>
  <small>All loaded traces before display gain and filtering by trace selection. Above clip counts values exceeding the processing clip in magnitude, independent of the visible scale. Blank samples include masked edges and undefined values.</small>
  </div></div><div class=actions><button onclick="closeLab()">Close</button><button id=reviewGates hidden onclick="rmsPanel()">RMS gate map</button><button hidden id=saveKeyed>Save keyed PNG</button><button class="primary push" disabled id=saveResult>Save QC JSON</button></div>`)
+ const audit=method.parameters.rmsChecks
+ if(audit){
+  $('resultMethod').nextElementSibling.textContent='All loaded traces before display gain. Counts above clip use the processing clip.'
+  const {tiles,finite,blank,worst,fallback}=audit
+  $('engineReview').hidden=false
+  $('checkTitle').textContent=fallback?'CPU restart · '+fallback:'WebGPU spot checks · Direct CPU gates'
+  $('checkStats').textContent=fallback?'Discarded GPU tiles · '+tiles+' · Recomputed all traces on CPU':
+   tiles+' tiles · '+finite.toLocaleString('en-US')+' finite · '+blank+' blank · Max relative error '+
+   (worst?audit.maxRelative.toExponential(3):'—')+' · Limit '+audit.tolerance.toExponential()
+  $('checkDetail').textContent=fallback?'Only the CPU result and its gate statuses are retained.':
+   worst?'Largest relative error at source trace '+sourceId(worst.traceIndex)+', sample '+worst.sample+
+    ' · CPU '+worst.reference.toPrecision(9)+' · GPU '+worst.value.toPrecision(9):'All sampled gates were blank.'
+  if(volume&&worst&&!fallback&&gateFlags.has(result)){
+   $('largestCheck').hidden=false
+   $('largestCheck').onclick=()=>{if(backup===result)rmsPanel(worst)}
+  }
+ }
  const status=$('scanResult')
  const current=()=>lab.open&&status.isConnected&&backup===result
  const display=structuralDisplay()
@@ -778,7 +800,8 @@ async function resultPanel(){
  if(method.parameters.batch){
   const {batches,bufferBytes,tileRows,tileCols}=method.parameters.batch
   const label=tileRows?(batches===1?'tile':'tiles')+' · '+tileRows+' IL × '+tileCols+' XL maximum':batches===1?'batch':'batches'
-  $('resultMethod').textContent+=' · '+count(batches)+' CPU '+label+' · '+batchMemory(bufferBytes)+' input buffer'
+  const unit=audit&&!audit.fallback?(batches===1?' WebGPU tile':' WebGPU tiles'):' CPU '+label
+  $('resultMethod').textContent+=' · '+count(batches)+unit+' · '+batchMemory(bufferBytes)+' input buffer'
  }
  if(method.parameters.phaseFloorPercent!=null)$('resultMethod').textContent+=' · Floor '+method.parameters.phaseFloorPercent+'% of run peak'
  const {adjacentInlines,usedInlines}=method.parameters
@@ -801,7 +824,7 @@ async function resultPanel(){
  $('saveResult').disabled=false
  $('saveResult').onclick=()=>{
   if(!current())return warn('Result changed. Reopen Result QC.')
-  const report={schema:'seis3d.result.v1',version:'4.54.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
+  const report={schema:'seis3d.result.v1',version:'4.55.0',layer:'B',...method,...(display?{display}:{}),statistics:s}
   download(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),'Seis3D-result-QC.json')
  }
 }
@@ -1444,6 +1467,15 @@ function previewSlope(){
 }
 const binError='Minimum bins must be a whole number from 2 to 9.'
 const lineOrderError='Use a verified ordered poststack line or a regular grid.'
+function showRmsPlan(){
+ $('gpuPlan').hidden=num('attr')!==7||!num('computeMode')
+ if(!$('gpuPlan').hidden){
+  const plan=traceBatchPlan(D,false,null,true)
+  $('gpuPlan').textContent=D.n>262144||num('windowRadius')>64?'Outside WebGPU limits · CPU retry':
+   plan.batches.toLocaleString('en-US')+(plan.batches===1?' tile · ':' tiles · ')+plan.traces+' traces max · '+batchMemory(plan.bufferBytes)+' input · '+
+   batchMemory(plan.resultBytes)+' result'+(volume?' · '+batchMemory(Math.ceil(D.values.length/4))+' QC':'')
+ }
+}
 function attributeControls(){
  const selected=num('attr'),kind=kernelFor(selected),windowed=kind>=7
  for(const b of $('methodList').querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.method===selected)
@@ -1457,9 +1489,9 @@ function attributeControls(){
  if([binError,coverageError,lineOrderError].includes($('warning').textContent))warn('')
  if($('marginField'))$('marginField').hidden=lineAttribute(selected)||kind!==11&&kind!==14
  $('completeField').hidden=$('binField').hidden=kind!==11
- $('coverageField').hidden=$('rmsEngine').hidden=kind!==7
+ $('coverageField').hidden=kind!==7
  if(lineAttribute(selected))$('binField').hidden=true
- if(selected===16)$('rmsEngine').hidden=true
+ $('rmsChoice').hidden=$('rmsEngine').hidden=selected!==7
  $('coverageNote').hidden=kind!==7&&kind!==11
  if(!$('coverageNote').hidden)describeCoverage()
  $('spectralTools').hidden=kind<12||kind>=14
@@ -1470,6 +1502,7 @@ function attributeControls(){
  previewLine();previewVolume();previewSlope()
  const lineJob=lineAttribute(selected),volumeJob=volume&&(kind===11&&!lineJob||kind>=14)
  const cpuWindow=amplitude&&(selected!==7||num('computeMode')===0)
+ showRmsPlan()
  $('batchPlan').hidden=$('analyticTools').hidden&&!lineJob&&!volumeJob&&!cpuWindow&&$('spectralTools').hidden
  if(!$('batchPlan').hidden){
   const plan=volumeJob?volumeBatchPlan(D,G,X.length):traceBatchPlan(D,lineJob,lineJob&&volume?G:null)
@@ -1619,7 +1652,24 @@ function transform(values,n,dt,opt){
  return result
 }
 // Worker-only RMS. Whole traces per tile keep window edges independent of transfers.
+function rmsChecks(){
+ return {tiles:0,finite:0,blank:0,tolerance:1e-5,maxRelative:null,maxAbsolute:null,worst:null}
+}
+// Standalone computation and the transferable batch worker share one kernel.
 async function computeRMS(values,n,radius,progress,minValid=0){
+ const capacity=Math.min(values.length,Math.floor(262144/n)*n)
+ const gpu=await openRmsDevice(capacity,n,radius,minValid)
+ try{
+  const result=new Float32Array(values.length),checks=rmsChecks()
+  for(let offset=0;offset<values.length;offset+=capacity){
+   const data=values.subarray(offset,offset+capacity)
+   await gpu.run(data,result,offset,checks)
+   progress(Math.floor(100*(offset+data.length)/values.length))
+  }
+  return {result,engine:gpu.engine,checks}
+ }finally{gpu.close()}
+}
+async function openRmsDevice(capacity,n,radius,minValid){
  const tile=262144
  if(n>tile||radius>64)throw Error('window or trace exceeds WebGPU limits')
  if(!navigator.gpu)throw Error('WebGPU unavailable')
@@ -1632,7 +1682,6 @@ async function computeRMS(values,n,radius,progress,minValid=0){
  let lost=false
  device.lost.then(()=>{lost=true})
  try{
-  const capacity=Math.min(values.length,Math.floor(tile/n)*n)
   const bytes=capacity*4,usage=GPUBufferUsage
   device.pushErrorScope('validation')
   const input=device.createBuffer({size:bytes,usage:usage.STORAGE|usage.COPY_DST})
@@ -1667,9 +1716,8 @@ async function computeRMS(values,n,radius,progress,minValid=0){
   const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
    {binding:0,resource:{buffer:input}},{binding:1,resource:{buffer:output}}]})
   if(await device.popErrorScope())throw Error('WebGPU setup failed')
-  const result=new Float32Array(values.length)
-  for(let offset=0;offset<values.length;offset+=capacity){
-   const data=values.subarray(offset,offset+capacity)
+  async function run(data,result,offset,checks){
+   if(lost)throw Error('WebGPU device lost')
    for(let k=0;k<data.length;k++){
     const a=Math.abs(data[k])
     if(Number.isFinite(a)&&a!==0&&(a<1e-16||a>1e16))throw Error('amplitude outside safe GPU range')
@@ -1685,23 +1733,57 @@ async function computeRMS(values,n,radius,progress,minValid=0){
    result.set(new Float32Array(staging.getMappedRange(0,data.byteLength)),offset)
    staging.unmap()
    if(await device.popErrorScope()||lost)throw Error('WebGPU dispatch failed')
-   // Compare both trace ends and interior samples before accepting a tile.
-   for(let j=0;j<=16;j++){
-    const i=offset+Math.floor((data.length-1)*j/16),z=i%n
+   // Only commit checks after the whole tile passes. Short tiles use
+   // unique probes and include the first and last samples.
+   const probes=Math.min(17,data.length),next={...checks}
+   const stride=(data.length-2)/Math.max(1,probes-2)
+   for(let j=0;j<probes;j++){
+    // Avoid repeatedly sampling the last column on power-of-two grids.
+    // Pick one point in each disjoint interior stratum.
+    const i=j===0?0:j===probes-1?data.length-1:1+Math.floor(stride*(j-1+(j*7%17)/17))
+    const z=i%n
     let energy=0,count=0
-    for(let k=i-Math.min(z,radius);k<=i+Math.min(n-z-1,radius);k++){
-     if(Number.isFinite(values[k])){energy+=values[k]**2;count++}
+    const start=i-Math.min(z,radius),stop=i+Math.min(n-z-1,radius)
+    for(let k=start;k<=stop;k++){
+     if(Number.isFinite(data[k])){energy+=data[k]**2;count++}
     }
-    const ref=Math.sqrt(energy/count)
-    const length=1+Math.min(z,radius)+Math.min(n-z-1,radius)
-    const valid=Number.isFinite(values[i])&&count*100>=minValid*length
-    if(valid?!(Math.abs(result[i]-ref)<=1e-5*ref):!Number.isNaN(result[i]))
-     throw Error('WebGPU reference check failed')
+    const value=result[offset+i]
+    if(!Number.isFinite(data[i])||count*100<minValid*(stop-start+1)){
+     if(!Number.isNaN(value))throw Error('WebGPU reference check failed')
+     next.blank++
+     continue
+    }
+    const reference=Math.sqrt(energy/count),delta=Math.abs(value-reference)
+    if(!(delta<=next.tolerance*reference))throw Error('WebGPU reference check failed')
+    const relative=reference?delta/reference:0
+    if(!next.worst||relative>next.maxRelative){
+     next.maxRelative=relative
+     next.worst={traceIndex:Math.floor((offset+i)/n),sample:z,reference,value}
+    }
+    next.maxAbsolute=Math.max(next.maxAbsolute??0,delta)
+    next.finite++
    }
-   progress(Math.floor(100*(offset+data.length)/values.length))
+   Object.assign(checks,next)
+   checks.tiles++
   }
-  return {result,engine}
- }finally{device.destroy()}
+  return {engine,run,close:()=>device.destroy()}
+ }catch(error){device.destroy();throw error}
+}
+// Finite centers with a blank result failed coverage. In the accepted
+// input range even one nonzero sample gives a normal float32 mean square.
+function classifyRmsTile(data,result,offset,{flags,gateQC}){
+ for(let k=0;k<data.length;k++){
+  const i=offset+k,v=result[i]
+  if(!Number.isFinite(data[k])){
+   if(!Number.isNaN(v))throw Error('Invalid WebGPU output')
+   gateQC.missing++;continue
+  }
+  if(v>0&&Number.isFinite(v))continue
+  if(v!==0&&!Number.isNaN(v))throw Error('Invalid WebGPU output')
+  flags[i>>>2]|=(v===0?2:3)<<((i&3)*2)
+  if(v===0)gateQC.zero++
+  else gateQC.lowCoverage++
+ }
 }
 // One worker owns the pending output. Each message returns the same input
 // storage for reuse. A line tile has one extra trace at either end.
@@ -1716,6 +1798,8 @@ async function startTraceBatches({data}){
   if(windowed||spectral||slope)result.fill(NaN)
   if(slope)opt.slopeQC={neighbors:0,edges:0,invalid:0,weak:0,limit:0,ambiguous:0,flat:0}
   if(spectral)opt.spectralQC={edges:0,gaps:0,weak:0,overflow:0}
+  let gpu,engine='CPU'
+  const checks=opt.webgpu?rmsChecks():null
   if(opt.mapGates){
    // Two bits per loaded sample, in source order. Missing centers are
    // recovered from the immutable input and take precedence over coverage.
@@ -1726,12 +1810,37 @@ async function startTraceBatches({data}){
   if(opt.margins)opt.margin=await readMargins(opt.margins,opt.width,n,total/n)
   const positions=plan.positions??total/n
   let done=0,ordinal=0
-  function batch({data:{buffer,indices}}){
+  async function batch({data:{buffer,indices}}){
    try{
     const tile=plan.tileRows?volumeTile(plan,ordinal++):null
     const length=tile?tile.rows*tile.cols:Math.min(plan.traces,positions-done)
     if(length<=0||buffer.byteLength!==plan.bufferBytes)throw Error('Incomplete trace batch.')
-    if(spectral){
+    if(opt.webgpu){
+     try{
+      if(!gpu)gpu=await openRmsDevice(buffer.length,n,opt.radius,opt.minValid)
+      engine=gpu.engine;checks.adapter=engine
+      const data=buffer.subarray(0,length*n)
+      await gpu.run(data,result,done*n,checks)
+      if(opt.flags)classifyRmsTile(data,result,done*n,opt)
+     }catch(error){
+      gpu?.close();gpu=null
+      // Restart at trace zero, reusing the pending output. Never publish
+      // mixed-engine values or flags, even after a late device failure.
+      engine='CPU fallback';opt.webgpu=false
+      const reason=error.message
+      checks.fallback=['window or trace exceeds WebGPU limits','WebGPU unavailable','no WebGPU adapter',
+       'amplitude outside safe GPU range','WebGPU device lost','WebGPU reference check failed',
+       'WebGPU setup failed','WebGPU dispatch failed','Invalid WebGPU output'].includes(reason)?reason:'WebGPU execution failed'
+      result.fill(NaN)
+      if(opt.flags){
+       opt.flags.fill(0)
+       for(const key in opt.gateQC)opt.gateQC[key]=0
+      }
+      done=0
+      postMessage({buffer,done,fallback:checks.fallback},[buffer.buffer])
+      return
+     }
+    }else if(spectral){
      spectralVolume(buffer.subarray(0,length*n),n,opt,result.subarray(done*n,(done+length)*n),coeff)
     }else if(windowed||slope){
      if(indices?.byteLength!==plan.indexBytes)throw Error('Missing trace positions.')
@@ -1746,7 +1855,8 @@ async function startTraceBatches({data}){
      if(margin)transfer.push(margin.samples.buffer)
      const threshold=opt.attr===5||opt.attr===13?180:percentClip(result,percentile)
      if(opt.flags)transfer.push(opt.flags.buffer)
-     postMessage({result,engine:'CPU',margin,threshold,flags:opt.flags,gateQC:opt.gateQC,gainQC:opt.gainQC,slopeQC:opt.slopeQC,spectralQC:opt.spectralQC},transfer)
+     gpu?.close()
+     postMessage({result,engine,checks,margin,threshold,flags:opt.flags,gateQC:opt.gateQC,gainQC:opt.gainQC,slopeQC:opt.slopeQC,spectralQC:opt.spectralQC},transfer)
     }else postMessage({buffer,indices,done},indices?[buffer.buffer,indices.buffer]:[buffer.buffer])
    }catch(error){postMessage({failure:error.message})}
   }
@@ -1791,10 +1901,11 @@ function fillVolumeTile(tile,buffer,indices,d,opt){
   }
  }
 }
-function traceBatchPlan(d,line=false,grid=null){
+function traceBatchPlan(d,line=false,grid=null,webgpu=false){
  const bytesPerTrace=d.n*Float32Array.BYTES_PER_ELEMENT
  const positions=grid?grid.length:d.count,extra=line?2:0
- const traces=Math.min(positions,Math.max(1,Math.floor(2**21/bytesPerTrace)-extra))
+ const budget=webgpu?2**20:2**21
+ const traces=Math.min(positions,Math.max(1,Math.floor(budget/bytesPerTrace)-extra))
  const plan={traces,batches:Math.ceil(positions/traces),bufferBytes:(traces+extra)*bytesPerTrace,resultBytes:d.count*bytesPerTrace}
  if(line)Object.assign(plan,{positions,unit:grid?'bins':'traces',neighborsPerSide:1,indexBytes:(traces+extra)*Int32Array.BYTES_PER_ELEMENT})
  return plan
@@ -1807,9 +1918,10 @@ function submitTraceBatches(worker,d,dt,opt,fail,percentile){
  if(source.length!==d.n*d.count)throw Error('The loaded sample count changed.')
  const meter=$('batchProgress'),pause=$('pauseProcessing'),counter=$('batchCount')
  const format=x=>x.toLocaleString('en-US')
- let done=0,paused=false,waiting=null,ordinal=0,expected=0
+ let done=0,paused=false,waiting=null,ordinal=0,expected=0,started=false
+ let engine=opt.webgpu?'WebGPU':'CPU'
  function status(){
-  const state=paused?(waiting?'Paused':'Pausing'):'CPU'
+  const state=paused?(waiting?'Paused':'Pausing'):engine
   if($('batchState').textContent!==state)$('batchState').textContent=state
   meter.value=done
   counter.textContent=format(done)+' / '+format(positions)+' '+(plan.unit||'traces')
@@ -1839,10 +1951,14 @@ function submitTraceBatches(worker,d,dt,opt,fail,percentile){
   }
   if(!plan.tileRows)expected=Math.min(positions,done+plan.traces)
   const message={buffer,indices}
-  if(!done)Object.assign(message,{n:d.n,total:source.length,dt,percentile,opt:{...opt,grid:null}})
+  if(!started)Object.assign(message,{n:d.n,total:source.length,dt,percentile,opt:{...opt,grid:null}})
+  started=true
   worker.postMessage(message,indices?[buffer.buffer,indices.buffer]:[buffer.buffer])
  }
  function advance(data){
+  if(data.fallback&&opt.webgpu&&engine==='WebGPU'){
+   expected=0;engine='CPU retry'
+  }
   if(data.done!==expected||data.buffer.byteLength!==plan.bufferBytes||
      data.indices?.byteLength!==plan.indexBytes)return fail('Unexpected trace batch.')
   done=data.done
@@ -1871,22 +1987,12 @@ function submitTraceBatches(worker,d,dt,opt,fail,percentile){
 async function runTransform({data}){
  try{
   const [values,n,dt,opt]=data
-  let engine='CPU',result
-  if(opt.webgpu){
-   try{
-    const out=await computeRMS(values,n,opt.radius,percent=>postMessage({percent}),opt.minValid)
-    result=out.result;engine=out.engine
-   }catch(error){
-    engine='CPU fallback'
-    postMessage({fallback:error.message})
-   }
-  }
   if(opt.margins)opt.margin=await readMargins(opt.margins,opt.width,n,values.length/n)
-  if(!result)result=transform(values,n,dt,opt)
+  const result=transform(values,n,dt,opt)
   if(opt.attr===14)delete opt.margin
   const transfer=[result.buffer]
   if(opt.margin)transfer.push(opt.margin.samples.buffer)
-  postMessage({result,engine,margin:opt.margin},transfer)
+  postMessage({result,engine:'CPU',margin:opt.margin},transfer)
  }catch(error){postMessage({failure:error.message})}
 }
 function stopProcessor(){
@@ -2339,6 +2445,7 @@ function editGate(physical=false){
   span.value=r.value&&r.valueAsNumber>=0?+(2*r.valueAsNumber*axis.step).toPrecision(14):''
  }
  const spec=gateSpec()
+ showRmsPlan()
  const out=$('gateSize')
  out.textContent=!spec?'Enter a valid radius from 0 to '+Math.min(D.n-1,2000000)+' samples.':
   spec.samples+' samples'+(axis?' · '+(+spec.appliedSpan.toPrecision(12))+' '+axis.unit+' applied at '+axis.step+' '+axis.unit+' spacing':' · Sample index only')+
@@ -2765,12 +2872,12 @@ function processPanel(attributes=false,preferred=null){
  <label class=parameter id=spanField ${gateAxis()?'':'hidden'} title="First to last sample center. Nearest centered gate, ties upward.">Span (${gateAxis()?.unit||'samples'})<input id=gateSpan type=number step=any min=0></label>
  ${input('windowRadius','Radius (samples)',Math.min(8,D.n-1),1)}<label class=parameter id=binField hidden>Minimum bins (2–9)<input id=minBins type=number min=2 max=9 step=1 value=2></label><label class=parameter id=completeField hidden>Minimum complete (%)<input id=minComplete type=number value=0 min=0 max=100 step=1></label><label class=parameter id=coverageField>Minimum valid (%)<input type=number id=rmsCoverage value=0 min=0 max=100 step=1></label>
  <label class=parameter id=limitField hidden>Gain limit (×)<input id=gainLimit type=number min=0 step=any value=12></label>
- </div><output id=gateSize></output><p id=attributeHelp></p></div>
+ <label class=parameter id=rmsChoice hidden>Compute engine ${choice('computeMode',['CPU · Reference','WebGPU'])}</label>
+ </div><output id=gateSize></output><div id=gpuPlan hidden></div><p id=attributeHelp></p></div>
  ${margins?`<div id=marginField hidden><label><input type=checkbox id=useMargins ${margins.bytes<=16777216?'checked':'disabled'}> Include adjacent source inlines</label>
  <p>${margins.bytes<=16777216?margins.rows.length+(margins.rows.length===1?' extra inline':' extra inlines')+' for calculation only. Output stays within this group.':'Adjacent samples exceed the 16 MiB limit. Only this group will be used.'}</p></div>`:''}
  <p id=coverageNote role=status hidden></p><div id=rmsEngine hidden>
- <label class=singleField>Compute engine ${choice('computeMode',['CPU · Reference','WebGPU · Experimental'])}</label>
- <small>WebGPU processes whole traces in tiles. Radius up to 64 samples. If unavailable or outside numeric limits, the CPU recomputes the full result. Software adapters may be slower.</small>
+ <small>Experimental WebGPU checks up to 17 gates per tile. Radius ≤64, trace length ≤262,144 samples. The CPU restarts from trace one if needed. Software adapters may be slower.</small>
  ${D.source&&isWindow()&&!D.variable&&D.n<=262144?'<div class=row><button id=rmsFile onclick="rmsFilePanel()">Export original file RMS…</button><small>CPU · All traces</small></div>':''}</div>
  <div id=slopeTools hidden>
  <div id=slopeHead><strong>Trace alignment</strong>
@@ -3142,12 +3249,13 @@ function applyProcess(){
  const {dt,opt,p,selected}=plan
  const d=D,source=d.values,label=(opt.attr>=14?attributeNames[opt.attr]+' · ±'+opt.lag:opt.attr>=12?(opt.attr===13?"Phase ° · ":"")+opt.hz.toFixed(3)+" Hz · Hann":attributeNames[selected])+(opt.attr>=7?' · '+(2*opt.radius+1)+' samples':' · processed')
  stopProcessor()
- const batched=opt.attr>=3&&opt.attr<=15&&!opt.webgpu
+ const batched=opt.attr>=3&&opt.attr<=15
  if(batched&&volume&&opt.attr===7)opt.mapGates=true
  if(batched)opt.batch=(opt.attr===11&&!opt.line||opt.attr>=14)?volumeBatchPlan(d,opt.grid,opt.width,opt.margins?.bytes):
-  traceBatchPlan(d,opt.line,opt.grid)
+  traceBatchPlan(d,opt.line,opt.grid,opt.webgpu)
  const kernels=batched?[startTraceBatches,volumeTile,readMargins,percentClip,analyticWorkspace,analyticVolume,hannWeights,spectralVolume]:
-  [readMargins,computeRMS,runTransform,hannWeights,spectralVolume,transform]
+  [readMargins,runTransform,hannWeights,spectralVolume,transform]
+ if(opt.webgpu)kernels.push(openRmsDevice,rmsChecks,classifyRmsTile)
  const code=[fft,semblanceBins,windowAttribute,filterWeights,slopePeak,slopeTrace,slopeVolume,...kernels].join('\n')
  const url=URL.createObjectURL(new Blob([code,batched?'\nonmessage=startTraceBatches':'\nonmessage=runTransform']))
  const worker=processor=new Worker(url)
@@ -3161,13 +3269,14 @@ function applyProcess(){
   if(worker!==processor)return
   if(D!==d||source!==d.values)return fail('Survey changed.')
   if(data.failure!=null)return fail(data.failure)
+  if(data.fallback){fallback=data.fallback;say('Retrying on CPU · '+fallback)}
   if(batched&&data.buffer){
    try{advance(data)}catch(error){fail(error.message)}
    return
   }
   if(batched&&data.result?.length!==d.count*d.n)return fail('Incomplete result.')
-  if(data.percent!=null)return say('WebGPU RMS · '+data.percent+'%')
-  if(data.fallback!=null){fallback=data.fallback;return say('Retrying on CPU · '+fallback)}
+  if(opt.mapGates&&data.flags?.length!==Math.ceil(source.length/4))return fail('Incomplete gate map.')
+  if(data.checks)opt.rmsChecks=data.checks
   stopProcessor()
   if(!backup)originalClip=clip
   processed=backup=data.result
@@ -3194,7 +3303,7 @@ function applyProcess(){
  }catch(error){fail(error.message);return warn(error.message)}
  closeLab()
  $('cancelProcessing').hidden=false
- say(batched?'':opt.webgpu?'Checking WebGPU…':'Processing traces…')
+ say(batched?'':'Processing traces…')
 }
 function toggleProcess(){
  if(!backup)return warn('Apply processing first')
@@ -3467,7 +3576,7 @@ function gateExportMeta(){
  const method=processed&&resultMethods.get(processed)
  const axes=D.demo?'synthetic':D.options?.axes?'NumPy sidecar':D.bins?'bin labels':
   D.format==='ZGY'?(D.indexAxes?'ZGY with index fallback':'ZGY annotations'):D.shape?'indices':'trace headers'
- return {schema:'seis3d.gate-maps.v1',version:'4.54.0',scope:'loaded grid',shape:[Y.length,X.length],
+ return {schema:'seis3d.gate-maps.v1',version:'4.55.0',scope:'loaded grid',shape:[Y.length,X.length],
   order:['inline','crossline'],axes,
   buffer:processed?'processed':'original',quantity:sampleQuantity(),
   processing:processed?{label:pipeline,method:method?.method,unit:method?.unit,parameters:method?.parameters}:null,
@@ -3499,9 +3608,9 @@ function gridArchive(meta,jsonName,status,fields){
  return storedArchive(members)
 }
 // A local cursor keeps the survey unchanged until the reviewer chooses Locate.
-function rmsPanel(){
+function rmsPanel(probe=null){
  const result=backup,flags=gateFlags.get(result),method=resultMethods.get(result)
- if(!volume||!flags)return warn('Apply Window RMS or RMS AGC on a grid using CPU batches.')
+ if(!volume||!flags)return warn('Apply Window RMS or RMS AGC on a grid.')
  const {radius,minValid,gainLimit,gainQC}=method.parameters
  const axis=timingIssue||D.variable?{origin:0,step:1,unit:'sample'}:method.scope.vertical
  const nx=X.length,ny=Y.length,n=D.n,raw=D.values
@@ -3512,6 +3621,10 @@ function rmsPanel(){
  const coord=k=>fmt(axis.origin+k*axis.step)
  const clamp=(a,size)=>Math.max(0,Math.min(size-1,a))
  let x=clamp(B,nx),y=clamp(A,ny),z=clamp(Z,n),counts,bitmap,lo,hi,dx,reference,previous
+ if(probe){
+  x=X.indexOf(val(probe.traceIndex,21));y=Y.indexOf(val(probe.traceIndex,20));z=probe.sample
+  if(x<0||y<0||at(x,y)!==probe.traceIndex)return warn('This trace is outside the loaded grid.')
+ }
  function status(j){
   if(j<0)return 5
   const i=j*n+z
@@ -3519,7 +3632,7 @@ function rmsPanel(){
  }
  const first=()=>Math.max(0,z-radius),last=()=>Math.min(n-1,z+radius)
  panel('RMS gate map',`<div id=rmsDesk>
- <div class=scopeLine><strong>${method.method} · Layer B</strong>${2*radius+1} samples · ≥ ${minValid}% valid
+ <div class=scopeLine><strong>${method.method} · Layer B</strong>${escapeText(method.engine)} · ${2*radius+1} samples · ≥ ${minValid}% valid
  ${gainQC?(gainLimit?' · Limit '+gainLimit+'×':' · Unlimited gain'):''}<span class=push>Loaded grid · ${ny} IL × ${nx} XL</span></div>
  <div id=rmsBar class=row><label>Display <select id=rmsMode><option>Gate status</option><option>Layer B values</option></select></label>
  <label>Sample <input type=number min=0 max=${n-1} step=1 id=rmsZ></label>
@@ -3583,6 +3696,11 @@ function rmsPanel(){
   $('rmsRead').textContent=labels[code]+' · Gate '+start+'–'+end+(j<0?'':' · '+valid+'/'+(end-start+1)+' valid\nOriginal '+fmt(raw[k])+'  ·  B '+fmt(result[k]))
   plot.hidden=j<0
   if(j<0)return
+  if(!gainQC&&code<2){
+   const reference=Math.sqrt(energy/valid)
+   const error=reference?Math.abs(result[k]-reference)/reference:result[k]===0?0:Infinity
+   $('rmsRead').textContent+='\nDirect RMS '+fmt(reference)+' · Rel. error '+error.toExponential(2)
+  }
   if(gainQC&&code<2){
    if(previous!==j){
     let sum=0,count=0
@@ -3647,6 +3765,7 @@ function rmsPanel(){
  }
  field.onchange=()=>move(Number.isInteger(field.valueAsNumber)?field.valueAsNumber:z)
  $('rmsPrev').onclick=()=>move(z-1);$('rmsNext').onclick=()=>move(z+1)
+ if(probe)$('rmsMode').selectedIndex=1
  $('rmsMode').onchange=refresh;$('rmsSpan').onchange=inspect
  $('rmsLocate').onclick=()=>{
   if(backup!==result||at(x,y)<0)return warn('Reopen the RMS gate map.')
@@ -3660,8 +3779,9 @@ function rmsPanel(){
    if(backup!==result)throw Error('Result changed. Reopen the RMS gate map.')
    if(G.length>3000000)throw Error('Slice export supports up to 3 million bins. Load a smaller region.')
    const codes=Uint8Array.from(G,status)
-   const meta={schema:'seis3d.rms-slice.v1',version:'4.54.0',layer:'B',shape:[ny,nx],order:['inline','crossline'],
-    method:method.method,unit:method.unit,vertical:axis,sample:z,gateInclusive:[first(),last()],indexBase:0,
+   const meta={schema:'seis3d.rms-slice.v1',version:'4.55.0',layer:'B',shape:[ny,nx],order:['inline','crossline'],
+    method:method.method,unit:method.unit,engine:method.engine,rmsChecks:method.parameters.rmsChecks,
+    vertical:axis,sample:z,gateInclusive:[first(),last()],indexBase:0,
     radius,minValidPercent:minValid,gainLimit:gainLimit??null,statusLabels:labels,counts,sourceTraceBase:1,absentTrace:0}
    const slice=v=>Float32Array.from(G,j=>j<0?NaN:v[j*n+z])
    const file=gridArchive(meta,'seis3d_rms_json',codes,[['original',slice(raw)],['result',slice(result)]])
@@ -4931,7 +5051,7 @@ function clientReport(){
  <style>@page{size:A4;margin:17mm}body{font:14px/1.5 system-ui;color:#152f40;max-width:840px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
  header{border-top:6px solid #087a76;padding-top:15px}header,b{color:#086663}h1{font-size:29px;margin:10px 0}h2{font-size:18px;break-after:avoid;margin:24px 0 8px}
  aside{padding:12px 16px;border-left:4px solid #b17716;background:#fff6df}table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px;border-bottom:1px solid #ccd8df}th{color:#385466}tr{break-inside:avoid}p{white-space:pre-wrap}footer{margin-top:24px;border-top:1px solid #087a76;padding-top:12px}@media print{body{margin:0;padding:0;font-size:10pt}td,th{font-size:9pt}}</style>
- <header>SEIS3D 4.54.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
+ <header>SEIS3D 4.55.0 &nbsp; / &nbsp; DELIVERY REVIEW &nbsp; / &nbsp; ${new Date().toISOString().slice(0,10)} UTC</header>
  <h1>Seismic quality control</h1>
  <p><b>Client</b> ${field('clientName')} &nbsp; <b>Project</b> ${field('projectName')} &nbsp; <b>Reviewer</b> ${field('reviewer')}</p>
  <aside><strong>${esc(scope)} · ${pool.length} selected of ${D.count} loaded traces</strong><br>${flagged.size} distinct selected traces triggered at least one check. Screening flags require interpretation. This report does not certify acceptance.</aside>
@@ -5382,7 +5502,7 @@ function scanEntireFile(){
    const field=id=>escapeText($(id).value.trim()||'Not supplied')
    const doc=`<!doctype html><html lang=en><meta charset=utf-8><title>Full survey review</title>
     <style>@page{size:A4;margin:16mm}body{font:15px/1.5 system-ui;max-width:880px;margin:4% auto;padding:16px;color:#193849;overflow-wrap:anywhere}header{border-top:6px solid #087a76;padding-top:14px;color:#087a76;font-weight:bold}h2{font-size:28px;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:9px;border-bottom:1px solid #ccd8df;text-align:left}th{background:#edf6f6}tr{break-inside:avoid}h3{break-after:avoid}p{white-space:pre-wrap}footer{margin-top:32px;border-top:1px solid teal;padding-top:16px}@media print{body{font-size:10pt;margin:0;padding:0}}</style>
-    <header>SEIS3D 4.54.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
+    <header>SEIS3D 4.55.0 · DELIVERY REVIEW · ${new Date().toISOString().slice(0,10)} UTC</header>
     <p>Client  ${field('fullClient')}   /   Project  ${field('fullProject')}   /   Reviewer  ${field('fullReviewer')}</p>
     ${summary}${amplitudePlot(review.count,i=>review.rms[i],'Source order')}${evidence}<h3>Review notes and agreed criteria</h3><p>${field('fullNotes')}</p>
     <footer>Reviewer sign-off _______________________   Date ______________</footer></html>`

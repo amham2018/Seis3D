@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 78 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 79 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -283,3 +283,9 @@ Run `test_slope_scale.py` against the viewer URL. Load known planes on time and 
 ## 4.54.0 · CPU RMS gate map
 
 Run `test_gain_map.py` with a viewer URL. Reload Pelican Delta offline and inspect the status and value maps at 1440 × 900 and 1200 × 760 in both themes. Then load 41 × 51 traces of 256 samples with descending line labels, gaps across the 2,048-trace batch boundary, quiet intervals, a spike and truncated end gates. For radius 3 and 75% coverage, compare Window RMS and RMS AGC at 2× and unlimited gain with independent direct NumPy gates. Require matching NaNs, relative tolerance 1e-6 and absolute tolerance 1e-7. Require exact packed classifications, totals, sorted slice values, statuses and source IDs. Check cancellation, A/B review, keyboard stepping and return to survey. This covers loaded CPU volumes.
+
+## 4.55.0 · Window RMS engine checks
+
+Run `test_rms_engine.py` with a viewer URL in Chromium with SwiftShader. Reload Pelican Delta offline. Pause after the first 455 traces, resume, check 171 tiles and 2,907 direct comparisons, then navigate from Result QC to the maximum sampled relative error. Check light and dark layouts at laptop and desktop widths. Cancel a repeat job and verify the previous result and gate mask are retained.
+
+Load the generated descending SEG-Y grid with 2,088 traces, three missing bins, quiet intervals and gaps across both tile boundaries. Check all 534,528 samples against direct NumPy gates at 1e-5 relative and 1e-6 absolute tolerance, matching NaNs, packed statuses and counts. Verify source identities and the sample 88 NPZ in ascending bin order. Repeat with a 1e25 spike in the third tile. Require two discarded tiles, a complete CPU restart and equality to the float32 reference. Radius 65 must fall back before any GPU tile completes. This test exercises a software adapter.

@@ -1,8 +1,18 @@
-# Seis3D 4.54.0 · Survey workstation
+# Seis3D 4.55.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.55.0 · Audit WebGPU Window RMS and CPU restarts
+
+[Illustrated guide](docs/feature-log/4.55.0.pdf) · [Try Pelican Delta](https://amham2018.github.io/Seis3D/#delta)
+
+Open **Process → Attributes → Window RMS**, choose **WebGPU**, set radius 12 and minimum valid 75%, then **Apply**. Pause at trace boundaries or cancel to keep the previous layer. The worker reuses an input buffer of up to 1 MiB for supported traces. The original, any previous result, the pending output and the packed volume mask still need memory.
+
+**Result QC → Inspect largest relative error** opens the bin and sample with the largest difference among up to 17 direct CPU checks per tile. The check requires matching blanks, exact zero for a zero reference and relative error at most 1e-5 otherwise. The map also computes a fresh direct reference at each selected valid gate. The largest sampled error is not a bound on the entire volume.
+
+If the adapter fails, a check fails, the radius exceeds 64, a trace exceeds 262,144 samples or finite nonzero amplitudes fall outside 1e-16 to 1e16 in magnitude, the worker discards partial results and starts over on CPU. **Save QC JSON** and **RMS gate map → Save slice NPZ** record the final engine. On fallback, `rmsChecks` describes the discarded attempt. Its `worst` trace index and sample are zero-based in loaded record order. Software adapters may be slower than CPU. Hardware speed and accuracy require separate device tests.
 
 ## 4.54.0 · Find gain limits in a 3D survey
 
