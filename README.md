@@ -1,8 +1,27 @@
-# Seis3D 4.55.0 · Survey workstation
+# Seis3D 4.56.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.56.0 · Signal diagnostics and field data import
+
+Choose **QC → Signal diagnostics** or **Run QC → Signal diagnostics**. Set an inclusive sample gate and the RMS ratio, then run analysis. Choose a finding to filter traces, or pick a map cell. Switch between waveform and spectrum and select **Open trace** to continue in the workstation. The spectrum removes the mean, applies a Hann window and zero-pads to the next power of two. The reported peak excludes DC. Depth and index data use spatial frequency and cycles per sample respectively.
+
+Diagnostics use all original loaded traces. Table filters and processed layers do not change the input. A window or extract only covers that subset. Use **Survey scan** separately for supported whole-file checks. CSV includes all assessed traces, while JSON includes the source, settings, counts and findings. Review threshold flags against the acquisition and processing specifications. Repeated peaks alone cannot establish clipping.
+
+**SEG-D** now lists up to 256 concatenated compatible records for individual loading. Check the selected shot, sample interval and record count. Experimental 8036 and 8038 read signed big-endian integers. 8058 and 8080 read big-endian IEEE floats. Amplitudes become float32, so large integers and doubles may round. No instrument gain correction, navigation or geometry reconstruction is applied. Only the fixed-length Sercel-style layout in the format table is supported.
+
+**Local OpenVDS conversion** supports additional SDK-readable volumes, including ZIP compression. In a Python 3.12 virtual environment with enough space for a float32 copy, run these commands on a trusted local file.
+
+```sh
+python -m pip install numpy openvds==3.4.9
+python vds_import.py input.vds decoded
+```
+
+Open **survey.npy** and **survey.npy.json** together. Review **qc.json** separately. The converter expects Sample/Time/Depth, Crossline, Inline in SDK order, regular coordinates, vertical units ms, s or m, and scalar Amplitude in channel zero. It applies a per-trace Trace mask when present and converts declared missing samples to NaN. Without that mask, absent traces may be indistinguishable from live data. It omits world coordinates, auxiliary channels and raw trace headers. The input remains unchanged. Conversion cannot recover detail lost to lossy encoding.
+
+Tests use synthetic data. Run `python test_signal.py http://localhost:8100/#nordbank` against a local server with Chromium and Playwright. For the OpenVDS round trip run `python test_vds_import.py` with SEGYImport on PATH. These checks cover specific layouts and do not certify vendor compatibility.
 
 ## 4.55.0 · Audit WebGPU Window RMS and CPU restarts
 
@@ -465,7 +484,7 @@ The HTML workstation uses JavaScript and bundled WebAssembly. No Python installa
 | --- | --- |
 | OpenVDS | Local single-page HueDataStore, Dimensions_012LOD0, channel 0, direct uncompressed R32, one component, zero margins. Sample (ms or m), crossline, inline order. No cloud or compressed bricks. |
 | OpendTect CBVS | Experimental little-endian regular v2 Float32 grid with one unscaled component and one trace per bin. No positional auxiliaries. Supply vertical units. |
-| SEG-D | Experimental single 8058 record, Sercel-style extended counts, fixed lengths, one scan, no skew, auxiliary traces or trailers. Raw file order with relative zero start. |
+| SEG-D | Experimental 8036, 8038, 8058 and 8080 records (up to 256), Sercel-style extended counts, fixed lengths, one scan, no skew, auxiliary traces or trailers. Raw file order with relative zero start. |
 | HDF5 | Supported real numeric arrays with available HDF5 filters. Verify fill values and scaling. |
 | NetCDF | Classic CDF-1/2 fixed short, int, float and double variables. NetCDF-4 via raw HDF5 arrays only. |
 | MATLAB | Level 5 real numeric arrays including compressed data, or 7.3 numeric HDF5 storage with reversed dimensions. |

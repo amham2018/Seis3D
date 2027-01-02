@@ -44,7 +44,11 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
     ev = page.evaluate
 
     def snapshot():
-        page.click('#surveyInfo')
+        if page.is_visible('#surveyInfo'):
+            page.click('#surveyInfo')
+        else:
+            page.click('#moreTools')
+            page.get_by_text('Survey info',exact=True).filter(visible=True).first.click()
         assert ev("$('surveyFacts').scrollWidth<=$('surveyFacts').clientWidth+1")
         with page.expect_download() as dl:
             page.click('#saveFacts')

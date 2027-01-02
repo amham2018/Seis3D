@@ -2,7 +2,7 @@
 'use strict'
 const themes=[
  // name, canvas, panel, controls, text, muted text, accent, light
- ['Midnight','#0a1019','#151e2a','#202e40','#edf3fb','#aabdd4','#55d2f6'],
+ ['Midnight','#0e1116','#161b22','#242e3c','#e6eaf0','#abb7ca','#71baff'],
  ['Abyss','#041220','#081e33','#12334e','#e1f6ff','#9abfd6','#51caff'],
  ['Carbon','#0b0b0e','#19191e','#28282f','#f3f3f6','#b8b8c5','#e3e5ee'],
  ['Aurora','#061916','#0d2823','#173b34','#ebfff8','#a9cdc3','#78f4ab'],
@@ -756,7 +756,7 @@ const syncDesktop=(()=>{
    entry('Cache current survey',saveCache,'',$('save').disabled),null,tool(13),entry('Export display as PNG…',imagePanel,'',[2,3].includes(tab)),entry('Demo surveys…',demoChoices),null,entry('Workstation setup…',interfacePanel,'Ctrl+,')],
   Survey:()=>[tool(0),tool(2),tool(3),null,tool(7),tool(14),tool(4)],
   View:()=>[...views.map((_,i)=>view(i)),null,...slices(),section(2,'Shot gather'),section(3,'All traces'),null,...modes()],
-  QC:()=>[tool(8),entry('Result QC…',resultPanel,'',!resultMethods.has(backup)),entry('Sample gate and planned grid…',()=>{qc();reviewGate();$('gateA').focus()},'',D.preview),
+  QC:()=>[entry('Signal diagnostics…',signalReview,'',D.preview),tool(8),entry('Result QC…',resultPanel,'',!resultMethods.has(backup)),entry('Sample gate and planned grid…',()=>{qc();reviewGate();$('gateA').focus()},'',D.preview),
    grid(),entry('Offset and azimuth…',()=>sectorPanel(),'',D.preview||headerMode(D)!=='Acquisition'),
    entry('Shot gather QC…',()=>shotReview(),'',D.preview||headerMode(D)!=='Acquisition'),tool(11),tool(0),null,entry('Signal QC table',()=>{switchTab(3);$('columnGroup').selectedIndex=3;table()})],
   Process:()=>[tool(9),tool(10),tool(12),null,...[16,17,19,18].map(id=>entry(attributeNames[id]+'…',()=>processPanel(true,id),'',D.preview||id===18&&!volume)),null,...[['Moveout',gatherPanel],['Velocity analysis',velocityPanel]].map(([s,f])=>entry(s,()=>{sectionType=2;switchTab(1);f()},'',!shots.length||D.preview))],

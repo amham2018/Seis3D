@@ -150,30 +150,51 @@ function zarr(bytes){
  }
 }
 // Sercel-style extended header, single demultiplexed IEEE field record.
-function segd(b){
- const d=new DataView(b.buffer),u=i=>d.getUint32(i)
- function bcd(i){
-  const x=b[i]
-  requireData(x%16<10&&(x>>4)<10,'Extended SEG-D counts unsupported')
-  return 10*(x>>4)+x%16
- }
- requireData(d.getUint16(2)===0x8058&&b[11]>>4===2&&b[27]===1&&b[29]===0&&bcd(30)>=2,'Expected one SEG-D 8058 scan with two additional headers')
- const h=96+32*bcd(28),dt=u(h+4)/1000,count=u(h+8),n=u(h+32)
- let p=h+32*(bcd(30)+bcd(31))
- requireData(count>0&&n>0&&count*n<=16000000&&dt>0&&dt===b[22]/16&&u(h+12)===0&&u(h+16)===count,'Check extended SEG-D counts, auxiliaries or interval')
- const samples=new Float32Array(n*count)
- for(let t=0;t<count;t++){
-  const extensions=b[p+9]
-  requireData(b[p+2]===1&&extensions<=7,'Unsupported SEG-D trace header')
-  if(extensions){
-   const size=d.getUint32(p+26)>>>8
-   requireData(!size||size===n,'Variable SEG-D trace lengths')
+function segd(bytes){
+ // Walk every record before presenting choices. Decode only the selected shot.
+ let start=0,record=0
+ while(start<bytes.length){
+  const b=bytes.subarray(start),d=new DataView(bytes.buffer,bytes.byteOffset+start,b.length)
+  const u=i=>d.getUint32(i)
+  function bcd(i){
+   const x=b[i]
+   requireData(x%16<10&&(x>>4)<10,'Extended SEG-D counts unsupported')
+   return 10*(x>>4)+x%16
   }
-  p+=20+32*extensions
-  for(let k=0;k<n;k++,p+=4)samples[t*n+k]=d.getFloat32(p)
+  requireData(++record<=256&&b.length>=96,'Unexpected SEG-D trailer or more than 256 shots')
+  const code=d.getUint16(2),width=({[0x8036]:3,[0x8038]:4,[0x8058]:4,[0x8080]:8})[code]
+  requireData(width&&b[11]>>4===2&&b[27]===1&&b[29]===0&&bcd(30)>=2,'Expected SEG-D 8036, 8038, 8058 or 8080 with one scan and two additional headers')
+  const h=96+32*bcd(28),dt=u(h+4)/1000,count=u(h+8),n=u(h+32)
+  let p=h+32*(bcd(30)+bcd(31))
+  requireData(count>0&&count<=300000&&n>0&&count*n<=16000000&&dt>0&&dt===b[22]/16&&u(h+12)===0&&u(h+16)===count,'Check extended SEG-D counts, auxiliaries or interval')
+  const offsets=new Uint32Array(count)
+  for(let t=0;t<count;t++){
+   const extensions=b[p+9]
+   requireData(b[p+2]===1&&extensions<=7,'Unsupported SEG-D trace header')
+   if(extensions){
+    const size=u(p+26)>>>8
+    requireData(!size||size===n,'Variable SEG-D trace lengths')
+   }
+   p+=20+32*extensions
+   offsets[t]=p
+   p+=width*n
+   requireData(p<=b.length,'Truncated SEG-D samples')
+  }
+  add('Record '+record+' · Shot '+u(h+36)+' · '+code.toString(16)+' · raw trace order only',[count,n],()=>{
+   const samples=new Float32Array(n*count)
+   let i=0
+   for(const offset of offsets){
+    for(let k=0,q=offset;k<n;k++,q+=width){
+     const x=code===0x8036?(d.getInt16(q)<<8)|b[q+2]:
+      code===0x8038?d.getInt32(q):code===0x8080?d.getFloat64(q):d.getFloat32(q)
+     samples[i++]=x
+     requireData(!Number.isFinite(x)||Number.isFinite(samples[i-1]),'SEG-D value exceeds float32 range')
+    }
+   }
+   return samples
+  },{inline:[1,1],crossline:[1,1],vertical:[0,dt,'ms']})
+  start+=p
  }
- requireData(p===b.length,'Multiple records or SEG-D trailer unsupported')
- add('Shot '+u(h+36)+' · trace order only',[count,n],()=>samples,{inline:[1,1],crossline:[1,1],vertical:[0,dt,'ms']})
 }
 // OpendTect CBVS v2 single-file rectangular grid, no positional auxiliaries.
 function cbvs(b){
