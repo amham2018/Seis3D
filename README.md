@@ -1,10 +1,20 @@
-# Seis3D 4.56.0 · Survey workstation
+# Seis3D 4.57.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
 
+## 4.57.0 · Map spectral band power
+
+In [Pelican Delta](https://amham2018.github.io/Seis3D/#delta), open **QC → Signal diagnostics**. Enter samples **80–207**, turn on **Band power**, enter **15–35 Hz** and choose **Run analysis**. The 77,361 synthetic traces average 64.71% in this band. Pick a map cell and use the arrow keys to compare spectra. Sort by **Highest band power**, switch to **Waveform** and choose **Open trace**. [Illustrated walkthrough](docs/feature-log/4.57.0.pdf)
+
+Each percentage measures a trace's share of non-DC power. The CPU removes the gate mean, applies a symmetric Hann taper and pads to the next power of two. Positive FFT bins count twice except Nyquist. Both band edges include bin centers. The chart shows relative magnitude. The map displays the maximum share per display cell when reduced. Grid indices do not represent physical distances. Review **Trace CSV** for every loaded trace and **Review JSON** for bin settings, counts and flagged traces.
+
+Only complete finite gates of 8–1,048,576 samples with nonzero AC power qualify. Units follow the vertical axis in Hz, cycles/m or cycles/sample. Compare identical gates and sampling. Short windows limit frequency resolution. This analysis covers loaded originals only. The local desktop launcher now serves the diagnostics module for offline startup.
+
 ## 4.56.0 · Signal diagnostics and field data import
+
+[Illustrated diagnostics, SEG-D and OpenVDS guide](docs/feature-log/4.56.0.pdf)
 
 Choose **QC → Signal diagnostics** or **Run QC → Signal diagnostics**. Set an inclusive sample gate and the RMS ratio, then run analysis. Choose a finding to filter traces, or pick a map cell. Switch between waveform and spectrum and select **Open trace** to continue in the workstation. The spectrum removes the mean, applies a Hann window and zero-pads to the next power of two. The reported peak excludes DC. Depth and index data use spatial frequency and cycles per sample respectively.
 
@@ -482,7 +492,7 @@ The HTML workstation uses JavaScript and bundled WebAssembly. No Python installa
 
 | New read-only profile | Supported input and boundaries |
 | --- | --- |
-| OpenVDS | Local single-page HueDataStore, Dimensions_012LOD0, channel 0, direct uncompressed R32, one component, zero margins. Sample (ms or m), crossline, inline order. No cloud or compressed bricks. |
+| OpenVDS | Local single-page HueDataStore, Dimensions_012LOD0, channel 0, direct uncompressed R32, one component, zero margins. Sample (ms or m), crossline, inline order. Browser excludes cloud and compressed bricks. Local SDK conversion tested with uncompressed and ZIP volumes using OpenVDS 3.4.9. |
 | OpendTect CBVS | Experimental little-endian regular v2 Float32 grid with one unscaled component and one trace per bin. No positional auxiliaries. Supply vertical units. |
 | SEG-D | Experimental 8036, 8038, 8058 and 8080 records (up to 256), Sercel-style extended counts, fixed lengths, one scan, no skew, auxiliary traces or trailers. Raw file order with relative zero start. |
 | HDF5 | Supported real numeric arrays with available HDF5 filters. Verify fill values and scaling. |

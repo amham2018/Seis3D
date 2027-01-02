@@ -1,6 +1,7 @@
 """Usage: python validate_field.py folder_with_three_public_files [viewer_url [fixture_name]]"""
 
 import shutil
+from test_band_power import check_band
 import segyio, numpy as np, sys, base64
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -112,6 +113,11 @@ with sync_playwright() as p:
             )
             r.close()
         ev("closeLab()")
+        if name.endswith("npy"):
+            check_band(t,a,1,"cycles/sample",.04,.16)
+        else:
+            check_band(t,a,1000/ev("D.dt"),"Hz",10,40)
+        t.click("#sdClose")
         if name == "f3.sgy":
             ev("switchTab(3)")
             t.select_option("#columnGroup", index=1)

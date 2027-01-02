@@ -35,7 +35,7 @@ For any format, compare source, loaded and selected counts under **Survey info**
 Use a clean checkout, Python 3.11 or newer and a Chromium executable called `chromium` on PATH. The reference environment used Linux x86-64, Python 3.12.14 and Chromium 156.0.8078.79. Install the test packages in an isolated environment. These are the versions used in the reference run.
 
 ```sh
-python -m pip install numpy==2.3.5 playwright==1.62.0 segyio==1.9.16 pyarrow==27.0.0 pyproj==3.8.0 pyzgy==0.1.1 zfpy==1.0.1.post0 psutil==7.2.2 shapely==2.2.0
+python -m pip install numpy==2.3.5 playwright==1.62.0 segyio==1.9.16 pyarrow==27.0.0 pyproj==3.8.0 pyzgy==0.1.1 zfpy==1.0.1.post0 psutil==7.2.2 shapely==2.2.0 openvds==3.4.9
 ```
 
 Obtain the [three public field fixtures](README.md#reproduce-the-public-data-check) in a directory outside this checkout. Use their original names. The runner checks SHA-256 before launching each field case. Supply a **new** output directory outside the checkout. Its parent must exist.
@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 79 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 82 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -289,3 +289,13 @@ Run `test_gain_map.py` with a viewer URL. Reload Pelican Delta offline and inspe
 Run `test_rms_engine.py` with a viewer URL in Chromium with SwiftShader. Reload Pelican Delta offline. Pause after the first 455 traces, resume, check 171 tiles and 2,907 direct comparisons, then navigate from Result QC to the maximum sampled relative error. Check light and dark layouts at laptop and desktop widths. Cancel a repeat job and verify the previous result and gate mask are retained.
 
 Load the generated descending SEG-Y grid with 2,088 traces, three missing bins, quiet intervals and gaps across both tile boundaries. Check all 534,528 samples against direct NumPy gates at 1e-5 relative and 1e-6 absolute tolerance, matching NaNs, packed statuses and counts. Verify source identities and the sample 88 NPZ in ascending bin order. Repeat with a 1e25 spike in the third tile. Require two discarded tiles, a complete CPU restart and equality to the float32 reference. Radius 65 must fall back before any GPU tile completes. This test exercises a software adapter.
+
+## 4.56.0 · Diagnostics and import
+
+Run `test_signal.py` with the Nordbank URL to check linked traces, injected findings, downloads and synthetic fixed-length SEG-D record selection, truncation and encodings 8036, 8038, 8058 and 8080. Ensure the OpenVDS 3.4.9 `SEGYImport` executable is on PATH for `test_vds_import.py`. It checks local conversion of uncompressed and ZIP data, including a ZIP case with a missing trace. These fixtures cover specific layouts only.
+
+## 4.57.0 · Spectral band power
+
+Run `test_band_power.py` with the viewer URL. Reload Pelican Delta offline and check map navigation, trace sorting, linked inspection, invalid bands and exports. Compare the CSV with a two-sided NumPy FFT to within 1e-8 percentage points, requiring identical exclusion masks. Time and depth fixtures exercise a 96-sample gate padded to 128, Nyquist, non-finite samples, constant traces and reversed grid axes.
+
+The three checksum-verified field fixtures in `validate_field.py` also passed this comparison on the full loaded gate. F3 SEG-Y used 414 × 75 and Viking used 480 × 600 at 4 ms, both over 10–40 Hz. F3 NumPy used 2,500 × 463 over 0.04–0.16 cycles/sample. Maximum absolute error across 3,394 traces was below 4e-13 percentage points. Both SEG-Y cases reported fixed-length conflicts. Viking used the explicit 600-sample override despite a 1,500-sample trace header and had coordinates outside the declared angular range. The comparison checks arithmetic on these reads. Geometry, header intent and field acquisition quality remain unresolved.

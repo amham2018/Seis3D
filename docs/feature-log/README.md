@@ -2,6 +2,8 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2027-01-01 | [4.57.0 PDF](4.57.0.pdf) | Map band power, compare spectra, rank traces and export QC evidence |
+| 2027-01-01 | [4.56.0 PDF](4.56.0.pdf) | Inspect original traces, select a SEG-D record and open a converted OpenVDS volume |
 | 2027-01-01 | [4.55.0 PDF](4.55.0.pdf) | Review WebGPU RMS checks, inspect the largest sampled error and verify a full CPU restart |
 | 2027-01-01 | [4.54.0 PDF](4.54.0.pdf) | Locate gain limits and rejected RMS gates, compare linked traces and save slice evidence for NumPy |
 | 2027-01-01 | [4.53.0 PDF](4.53.0.pdf) | Compare signed slopes, inspect vertical shifts and export calibrated maps with range counts |
