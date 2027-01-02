@@ -2,6 +2,7 @@
 
 | Date | Release | Workflow |
 | --- | --- | --- |
+| 2027-01-02 | [4.62.0 PDF](4.62.0.pdf) | Reopen multi-survey header checkpoints, verify source identity and undo restored edits |
 | 2027-01-02 | [4.61.0 PDF](4.61.0.pdf) | Pick a CMP velocity, apply residual statics and stretch mute, inspect the mean stack and replay the flow |
 | 2027-01-02 | [4.60.0 PDF](4.60.0.pdf) | Compare SPS stations and channels against SEG-Y, map fold differences and inspect missing traces |
 | 2027-01-01 | [4.59.0 PDF](4.59.0.pdf) | Preview selected SEG-Y header words, apply or undo changes and save an original-format copy |

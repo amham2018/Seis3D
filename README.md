@@ -1,8 +1,31 @@
-# Seis3D 4.61.0 · Survey workstation
+# Seis3D 4.62.0 · Survey workstation
 
 [Open the viewer](https://amham2018.github.io/Seis3D/) · [Deployment settings](https://github.com/amham2018/Seis3D/settings/pages) · [Proprietary evaluation license](LICENSE.txt)
 
 This public repository contains proprietary software. All rights reserved. Check the license before using it. Survey files are read in your browser. Keep originals and verify header definitions, timing, axes and exported samples against a known reference before using results operationally.
+
+## 4.62.0 · Project recovery for SEG-Y header edits
+
+Choose **Project → Project recovery** or **Survey → Edit headers → Project recovery**. Give the current survey and edit stage a label, then choose **Capture current**. Capture each survey before switching files. Choose **Save recovery** to download all checkpoints together before closing or reloading the tab.
+
+Open the original SEG-Y, choose **Project → Project recovery → Open recovery** and select the saved JSON. Review the matching checkpoint, compare the grid, timing and units, and page through all changed header bytes. Byte and trace numbers start at 1. The table shows hexadecimal values in file order. Confirm the review and choose **Restore edits**. Use **Save edited copy** in the header editor to write a new SEG-Y, or **Undo edit** to reverse the restore in one step. Open the next original to review another checkpoint. If multiple checkpoints share a source, select the intended label.
+
+A rename is allowed. A changed source, different recorded settings, protected bytes, conflicting original values or existing net edits block restoration. The check reads the entire original locally and compares its block fingerprint. Checksums detect accidental changes. Only open trusted recovery files. They include source names, survey details and changed bytes. Keep them private.
+
+The separate **Download project JSON** command still writes a metadata report. Recovery v1 contains applied net header changes across all selections. It omits samples, pending input, processing, picks, layouts, undo history and file handles. Choose the same import settings before restoring. The original-format copy limits apply, including a complete supported SEG-Y of at most 128 MiB and 100,000 traces. Use localhost or HTTPS. Maximum 16 checkpoints, 100,000 changed bytes each and 8 MiB total per file.
+
+To reproduce the [illustrated walkthrough](docs/feature-log/4.62.0.pdf), run this snippet at the repository root with the [test dependencies](ACCEPTANCE.md) installed.
+
+```python
+from pathlib import Path
+from test_recovery import survey
+for region, order in [("North", ">"), ("South", "<")]:
+    folder = Path("Recovery-" + region)
+    folder.mkdir()
+    (folder / "Shelf.sgy").write_bytes(survey(order))
+```
+
+For each file, use **Skip · use defaults** on import. In the header editor, set instrument gain constant (byte 121) to 36 for North and 48 for South on all traces. Filter to traces 1–8 and set initial instrument gain (byte 123) to 17. Capture each checkpoint with the region in its label. Save recovery, reload and try a renamed copy of the North original. Each synthetic survey should show 104 changed bytes across 96 traces. The gain values are test markers only.
 
 ## 4.61.0 · CMP velocity analysis and stack
 

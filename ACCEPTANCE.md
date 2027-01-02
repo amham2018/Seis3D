@@ -44,7 +44,7 @@ Obtain the [three public field fixtures](README.md#reproduce-the-public-data-che
 python acceptance.py --fields ../field-fixtures --output ../seis3d-results
 ```
 
-The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 86 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
+The runner starts an isolated loopback server using the desktop application's file allowlist. It runs each top-level `test_*.py` in a fresh Python process and runs the three field cases separately. It requires the 87 baseline scripts even if one has been deleted. The timeout is 300 seconds per script by default. Use `--timeout 600` for a slower machine. A missing script, fixture, dependency, checksum mismatch, failed assertion, timeout or changed application asset prevents a passing result. The process returns zero only on success.
 
 Keep the output private. Each log may include local paths, survey metadata or error details. The runner updates `report.json` after each check, including the runtime versions, application hashes, elapsed wall time and results. The report begins with `passed` set to false. If psutil is available, `peak_tree_mib` samples the combined resident memory of the test process and its descendants roughly every 250 ms. Shared pages may be counted multiple times and brief peaks missed. This is a diagnostic for the browser and test harness together.
 
@@ -339,14 +339,22 @@ At 480 ms both cases recovered 2200 m/s and fold 41. The maximum corrected arriv
 
 The separate F3 and Viking export checks do not validate velocity analysis. This is synthetic single-CMP evidence. Field statics, multi-time velocity functions, line-wide processing, memory and throughput on target devices remain open.
 
+## 4.62.0 · Project recovery and source identity
+
+Run `python test_recovery.py http://127.0.0.1:8173/#nordbank` with the local server above. The test captures two same-named, same-size synthetic SEG-Y files with different units, byte order and inline ranges, then reloads offline. Both restored copies match the Python byte reference for 104 changed bytes across 96 traces. Undo restores each entire original header array. A renamed file matches. A one-byte sample mutation, a different shot-line mapping, a modified checkpoint and a correctly checksummed edit to a protected byte are blocked. The test also checks a source spanning two read blocks. Both themes were reviewed at 1200 × 760 and 1440 × 900.
+
+For a reproducible source fingerprint, partition consecutive whole records into blocks of `floor(4194304 / stride)` records. Include the 3600-byte file header in the first block. Hash each block with SHA-256 and encode the ordered lowercase hexadecimal digests as an array. Hash compact UTF-8 JSON of `[fileSize, stride, digests]` with SHA-256. The file name is independent of this check. A separate checksum covers the checkpoint. Neither proves who created the file.
+
+The three-fixture `validate_field.py` command also captures F3 and Viking together, reloads, opens both originals in reverse order, restores byte 121 on traces 3–10, saves copies and checks undo. Both copies matched independent Python byte references. segyio verified the changed gain words and all 319,050 decoded amplitudes across 894 traces. This preserves existing record length conflicts and Viking coordinate flags. Project-wide processing, interpretation and large-file recovery remain open.
+
 ## Professional workflow benchmarks
 
-Status at 4.61.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. The focused checks for this entry covered CMP processing and replay, desktop navigation, public sample and export comparisons, offline startup and responsive dialogs.
+Status at 4.62.0 uses the named workflows as acceptance targets. A partial result covers only the listed evidence. The product names identify workflows and imply no vendor certification. The focused checks for this entry covered project recovery, selective edits, public sample and export comparisons, offline startup and responsive dialogs.
 
 | Workflow | Status | Evidence and open acceptance criteria |
 | --- | --- | --- |
 | SeiSee · Header editing and copies | Partial | The bounded edit and export workflow passed the 4.58.0 and 4.59.0 comparisons above. Large surveys, extended headers and broader field layouts remain open. |
-| Landmark · Project recovery | Partial | `test_project.py` checks multi-survey snapshots, units and geometry. Require reopen with verified source lineage and recoverable session edits. |
+| Landmark · Project recovery | Partial | `test_project.py` checks metadata. `test_recovery.py` and `validate_field.py` verify source identity, multi-survey header recovery and undo. Require larger surveys and integrated processing and interpretation recovery. |
 | ProMAX · Processing flow | Partial | `test_cmp_flow.py` recovered the known velocity, applied signed residuals, matched NMO and stack and replayed one CMP. Verify multi-time picks, field statics and a multi-gather flow. |
 | Omega · Imaging and scale | Partial | `test_volume_batches.py` and `test_rms_engine.py` cover tiled attributes and restart. Require reference migration accuracy, memory ceilings, throughput and recovery on target hardware. |
 | VISTA · Acquisition QC | Partial | `test_fold.py`, `test_receiver.py` and `test_fold_scan.py` exercise header geometry. `test_sps_review.py` matched synthetic SPS 2.1 geometry and planted defects above. Verify a paired field survey, larger spreads, other units and multicomponent records. |

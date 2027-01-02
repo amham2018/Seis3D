@@ -1,12 +1,66 @@
 """Usage: python validate_field.py folder_with_three_public_files [viewer_url [fixture_name]]"""
 
 import shutil
+import struct
 from test_band_power import check_band
 from test_record_review import verify_copy
-from test_header_copy import verify_edit
+from test_header_copy import verify_edit, apply_word
 import segyio, numpy as np, sys, base64
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+
+
+def check_recovery(page, paths):
+    """Round-trip a local checkpoint file, then compare the entire copied SEG-Y."""
+    def load(path):
+        page.evaluate('window.beforeRecovery=D;true')
+        page.set_input_files('#file', path)
+        page.click('#skipSegy')
+        if path.name.startswith('viking'):
+            page.click('#acceptFixed')
+        page.wait_for_function('name=>D!==window.beforeRecovery&&D.name===name&&!D.preview', arg=path.name)
+
+    for i, path in enumerate(paths):
+        load(path)
+        page.evaluate('usePool([2,3,4,5,6,7,8,9]);editPanel()')
+        apply_word(page, 121, 36)
+        page.click('#wordRecovery')
+        page.click('#recAdd')
+        page.wait_for_function('n=>recEntries.rows.length===n&&!recSave.disabled', arg=i+1)
+        if i==len(paths)-1:
+            with page.expect_download() as dl:
+                page.click('#recSave')
+            bundle = dl.value.path().read_bytes()
+        page.keyboard.press('Escape')
+
+    page.reload()
+    page.wait_for_function('D.demo')
+    assert page.evaluate('!recoveryEntries.length')
+    for i, path in enumerate(reversed(paths)):
+        load(path)
+        page.click('#projectList')
+        page.click('#openRecovery')
+        page.wait_for_function('!recAdd.disabled')
+        if not i:
+            page.set_input_files('#recFile', dict(name='recovery.json', mimeType='application/json', buffer=bundle))
+        page.wait_for_function('!recAgree.disabled')
+        page.check('#recAgree')
+        page.click('#recRestore')
+        with page.expect_download() as dl:
+            page.click('#wordSave')
+        out = dl.value.path()
+        expected = bytearray(path.read_bytes())
+        with segyio.open(str(path), ignore_geometry=True) as source, segyio.open(str(out), ignore_geometry=True) as copy:
+            stride = 240 + source.bin[3221] * {1:4, 3:2}[source.bin[3225]]
+            for j in range(2, 10):
+                struct.pack_into('>h', expected, 3600+j*stride+120, 36)
+            assert out.read_bytes()==expected
+            np.testing.assert_array_equal(copy.trace.raw[:], source.trace.raw[:])
+            np.testing.assert_equal(copy.attributes(121)[2:10], 36)
+            print('Recovered original-format copy', path.name, source.tracecount, 'traces', flush=True)
+        page.click('#wordUndo')
+        assert page.evaluate('headerJournals.get(D).size===0')
+
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=shutil.which("chromium"))
@@ -149,5 +203,8 @@ with sync_playwright() as p:
         if name == "f3.sgy":
             ev("switchTab(3)")
             t.select_option("#columnGroup", index=1)
+    originals = [Path(sys.argv[1])/name for name in names if name.endswith(('.sgy','.segy'))]
+    if originals:
+        check_recovery(t, originals)
     assert not errors, errors
     b.close()

@@ -727,6 +727,7 @@ function projectReview(focusIndex=null,added=false,differences=false){
  const count=surveyPins.length
  panel('Project surveys',`<div id=projectReview>
  <div class=row><button id=pinCurrent class=primary>Pin current survey</button>
+ <button id=openRecovery onclick="recoveryPanel()">Project recovery…</button>
  <button id=saveProject ${count?'':'disabled'}>Download project JSON</button>
  <label><input type=checkbox id=changesOnly ${count>1?'':'disabled'}> Differences only</label></div>
  <p>Current survey · <strong>${escapeText(D.name)}</strong></p>

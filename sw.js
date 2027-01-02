@@ -1,5 +1,5 @@
-const version = 'seis3d-shell-109'
-const files = ['./','./delta.js','./formats.js','./exchange.js','./h5wasm.js','./h5core.wasm','./containers.js','./zfp.wasm','./parquet.js','./THIRD_PARTY.txt','./studio.js','./proj4.js','./coordinates.js','./earth.js','./location.js','./interpret.js','./cmp.js','./sps.js','./signal.js','./appearance.js','./index.html','./manifest.webmanifest','./icon192.png','./icon512.png','./LICENSE.txt']
+const version = 'seis3d-shell-110'
+const files = ['./','./delta.js','./formats.js','./exchange.js','./h5wasm.js','./h5core.wasm','./containers.js','./zfp.wasm','./parquet.js','./THIRD_PARTY.txt','./studio.js','./proj4.js','./coordinates.js','./earth.js','./location.js','./interpret.js','./recovery.js','./cmp.js','./sps.js','./signal.js','./appearance.js','./index.html','./manifest.webmanifest','./icon192.png','./icon512.png','./LICENSE.txt']
 self.addEventListener('install', e => e.waitUntil(
   caches.open(version).then(cache => cache.addAll(files)).then(() => self.skipWaiting())
 ))
@@ -29,7 +29,7 @@ self.addEventListener('message',event=>{
  if(event.data?.type!=='shell-check'||!port)return
  event.waitUntil((async()=>{
   try{
-   if(event.data.release!=='4.61.0')throw Error('Version changed. Save edits and reopen Seis3D.')
+   if(event.data.release!=='4.62.0')throw Error('Version changed. Save edits and reopen Seis3D.')
    const cache=await caches.open(version)
    async function missingFiles(){
     const present=new Set((await cache.keys()).map(r=>r.url))
